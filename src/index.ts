@@ -5,6 +5,7 @@ import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
 import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete } from './schema'
 import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
+import { COACH_EXERCISES_SQL } from './coachSql'
 import { cargaDe, columnaMarca, medidaDe, validarSerie, sqlCarga, MEDIDA_DEFECTO, type Medida } from './medidas'
 import { INTERVIEW_PERSONA, INTERVIEW_TOOLS, INTERVIEW_TOOL_DEFS, buildInterviewContext } from './coachInterview'
 import { createProvider, formatUsage, MODEL_CATALOG, DEFAULT_MODEL_ID, findModel, modelAvailable } from './llm'
@@ -103,6 +104,8 @@ async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exercici
 
   // Récord: se compara con el máximo real de las series (la columna Exercici.PR puede estar desfasada).
   // Solo si hay récord nuevo se quitan las marcas de PR anteriores; si no, la serie récord la conserva.
+  // Misma regla que checkPr: la serie lleva PR si iguala o supera el máximo; solo un récord nuevo (estricto) desmarca las anteriores.
+  const maxAntesStmt = c.env.DB.prepare(`SELECT ${maxMarcaSql(col)} AS maxAntes`).bind(userId, exerciciId);
   const updatePrStmt = c.env.DB.prepare(`UPDATE Exercici SET PR=? WHERE UserId=? AND ExerciciId=? AND ? > ${maxMarcaSql(col)}`)
     .bind(marca, userId, exerciciId, marca, userId, exerciciId);
   const resetPrStmt = c.env.DB.prepare(`UPDATE Series SET PR=0 WHERE UserId=? AND ExerciciId=? AND ? > ${maxMarcaSql(col)}`)
@@ -110,14 +113,17 @@ async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exercici
   const maxOrdenStmt = c.env.DB.prepare('SELECT COALESCE(MAX(Orden), 0) + 1 AS newOrden FROM Series WHERE UserId=? AND EntrenoId=?')
     .bind(userId, entrenoId);
 
-  const [prResult, , ordenResult] = await c.env.DB.batch([updatePrStmt, resetPrStmt, maxOrdenStmt]);
+  const [maxAntesResult, prResult, , ordenResult] = await c.env.DB.batch([maxAntesStmt, updatePrStmt, resetPrStmt, maxOrdenStmt]);
 
+  // Récord nuevo (estricto): avisa al usuario. Empate con el récord: la serie también queda marcada, sin aviso.
   const prUpdated = (prResult.meta?.rows_written ?? 0) > 0;
+  const maxAntes = Number((maxAntesResult.results?.[0] as any)?.maxAntes ?? 0) || 0;
+  const marcaPr = marca > 0 && marca >= maxAntes;
   const newOrden = Number((ordenResult.results?.[0] as any)?.newOrden || 1);
 
   const insertStmt = c.env.DB.prepare(
     'INSERT INTO Series (UserId,EntrenoId,ExerciciId,Kg,Reps,Carga,PR,Completada,Data,Orden,DescansoSeg) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING SerieId'
-  ).bind(userId, entrenoId, exerciciId, kg, reps, carga, prUpdated ? 1 : 0, 0, data, newOrden, descansoSeg);
+  ).bind(userId, entrenoId, exerciciId, kg, reps, carga, marcaPr ? 1 : 0, 0, data, newOrden, descansoSeg);
 
   const updateCargaStmt = c.env.DB.prepare(
     'UPDATE Entreno SET CargaTotal=CargaTotal+? WHERE UserId=? AND EntrenoId=? RETURNING CargaTotal'
@@ -178,13 +184,13 @@ app.post('/api/editExercici', zValidator('json', editExercici), async (c) => {
       unitat: unitat ?? actual.unitat,
       usaPes: usaPes === undefined ? actual.usaPes : usaPes,
     }
-    const cambiaMedida = nueva.unitat !== actual.unitat || nueva.usaPes !== actual.usaPes
+    const tocaMedida = unitat !== undefined || usaPes !== undefined
 
     // descansoSeg: ausente = no tocar (clientes antiguos), null = borrar, número = fijar
     const tocaDescanso = descansoSeg !== undefined ? 1 : 0
     const result = await c.env.DB.prepare('UPDATE Exercici SET Nom=?, GrupMuscular1=?, GrupMuscular2=?, GrupMuscular3=?, GrupMuscular4=?, GrupMuscular5=?, DescansoSeg=CASE WHEN ?=1 THEN ? ELSE DescansoSeg END, Unitat=?, UsaPes=? WHERE ExerciciId=? AND UserId=?').bind(nom, GM1 || null, GM2 || null, GM3 || null, GM4 || null, GM5 || null, tocaDescanso, descansoSeg ?? null, nueva.unitat, nueva.usaPes ? 1 : 0, exerciciId, userId).run()
-    if (cambiaMedida) await recalcularEjercicio(c, userId, exerciciId, nueva)
-    return c.json({ message: 'exercici actualitzat', recalculat: cambiaMedida })
+    if (tocaMedida) await recalcularEjercicio(c, userId, exerciciId, nueva)
+    return c.json({ message: 'exercici actualitzat', recalculat: tocaMedida })
   } catch (error) {
     if (error instanceof HTTPException) throw error
     console.error('editExercici error:', error)
@@ -1116,7 +1122,7 @@ async function checkPr(c: DbCtx, userId: any, exerciciId: any, _kg?: any) {
 function updateCargaTotal(c: DbCtx,userId: any, entrenoId: any) {
 
   try {
-    const updateCarga = c.env.DB.prepare('UPDATE Entreno SET CargaTotal=(SELECT SUM(Carga) From Series WHERE EntrenoId=?) WHERE UserId=? AND EntrenoId=?  RETURNING *').bind(entrenoId, userId, entrenoId).run()
+    const updateCarga = c.env.DB.prepare('UPDATE Entreno SET CargaTotal=(SELECT COALESCE(SUM(Carga), 0) From Series WHERE EntrenoId=?) WHERE UserId=? AND EntrenoId=?  RETURNING *').bind(entrenoId, userId, entrenoId).run()
 
     return updateCarga
 
@@ -1141,7 +1147,7 @@ async function getCoachData(userId: number, currentEntrenoId: number, c: DbCtx) 
     ORDER BY E.Data DESC, S.Orden ASC, S.SerieId ASC
   `).bind(userId, currentEntrenoId);
   const exercisesStmt = c.env.DB.prepare(
-    'SELECT ExerciciId, Nom, PR, DescansoSeg, Archivat, GrupMuscular1, GrupMuscular2, GrupMuscular3, GrupMuscular4, GrupMuscular5 FROM Exercici WHERE UserId = ? ORDER BY Nom ASC'
+    COACH_EXERCISES_SQL
   ).bind(userId);
   const groupsStmt = c.env.DB.prepare('SELECT GrupMuscularId, Nom FROM GrupMuscular');
 

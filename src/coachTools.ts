@@ -286,14 +286,15 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
         const medidas = await medidasDe(ctx, p.data.sets.map(s => s.exerciseId));
         for (const [i, s] of p.data.sets.entries()) {
           const m = medidas.get(s.exerciseId) ?? medidaDe(null);
-          const err = validarSerie(round1(s.kg), s.reps, m);
+          const err = validarSerie(m.usaPes ? round1(s.kg) : 0, s.reps, m);
           if (err) return fail(`Serie ${i + 1} (exerciseId ${s.exerciseId}, la cantidad se mide en ${etiquetaUnitat(m.unitat)}${m.usaPes ? '' : ', ejercicio sin peso'}): ${err} No se ha añadido ninguna serie.`);
         }
         const added: { serieId: number; exerciseId: number; kg: number; reps: number; restSec: number | null; newPr: boolean }[] = [];
         let cargaTotal = 0;
         try {
           for (const s of p.data.sets) {
-            const kg = round1(s.kg);
+            // Sin peso: kg 0 aunque el modelo (o el historial antiguo con un 1 kg de relleno) mande otro valor
+            const kg = (medidas.get(s.exerciseId) ?? medidaDe(null)).usaPes ? round1(s.kg) : 0;
             const restSec = s.restSec ?? null;
             const r = await ctx.deps.addSerie(s.exerciseId, kg, s.reps, restSec);
             ctx.state.workoutUpdated = true;
@@ -315,9 +316,9 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
         if (!ctx.validExerciseIds.has(exerciseId)) return fail(`exerciseId no válido: ${exerciseId}`);
         // Pasar una serie a un ejercicio archivado no; corregir kg/reps de una serie que ya era de él, sí
         if (exerciseId !== row.ExerciciId && ctx.archivedExerciseIds?.has(exerciseId)) return fail(`${archivedMessage([exerciseId])} No se ha modificado la serie.`);
-        const kg = round1(p.data.kg ?? row.Kg);
-        const reps = p.data.reps ?? row.Reps;
         const medida = (await medidasDe(ctx, [exerciseId])).get(exerciseId) ?? medidaDe(null);
+        const kg = medida.usaPes ? round1(p.data.kg ?? row.Kg) : 0;
+        const reps = p.data.reps ?? row.Reps;
         const errSerie = validarSerie(kg, reps, medida);
         if (errSerie) return fail(`${errSerie} (la cantidad de este ejercicio se mide en ${etiquetaUnitat(medida.unitat)}${medida.usaPes ? '' : ', ejercicio sin peso'}). No se ha modificado la serie.`);
         const carga = medida.usaPes ? cargaDe(kg, reps, medida.unitat) : 0;

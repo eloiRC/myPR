@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   cargaDe, columnaMarca, medidaDe, normalizarUnitat, repsEquivalentes, sqlCarga, textoCantidad, validarSerie,
-  SEGUNDOS_POR_REP, METROS_POR_REP, MEDIDA_DEFECTO,
+  SEGUNDOS_POR_REP, METROS_POR_REP, MEDIDA_DEFECTO, LIMITE_CANTIDAD as LIMITE_CANTIDAD_SERVIDOR,
 } from '../medidas';
 import { fmtSerie, buildSessions, analyzeTraining, formatSeriesHoy, type HistoryRow } from '../coachAnalysis';
 import { executeTool, type ToolContext } from '../coachTools';
+import { COACH_EXERCISES_SQL } from '../coachSql';
+import * as web from '../../mypr-fr/src/utils/medidas';
 
 describe('medidas de una serie', () => {
   it('por defecto: repeticiones con peso', () => {
@@ -43,7 +45,7 @@ describe('medidas de una serie', () => {
     expect(validarSerie(80, 8.5, peso)).toMatch(/entero/);
     expect(validarSerie(0, 60, { unitat: 's', usaPes: false })).toBeNull();
     expect(validarSerie(10, 60, { unitat: 's', usaPes: false })).toMatch(/no usa peso/);
-    expect(validarSerie(0, 40, { unitat: 'm', usaPes: true })).toBeNull(); // acarreo con peso corporal
+    expect(validarSerie(0, 40, { unitat: 'm', usaPes: true })).toMatch(/mayor que 0/); // con peso, siempre kg > 0
     expect(validarSerie(100, 50, { unitat: 'm', usaPes: true })).toBeNull();
     expect(validarSerie(0, 7201, { unitat: 's', usaPes: false })).toMatch(/Máximo 7200/);
     expect(validarSerie(0, 2000, { unitat: 'm', usaPes: false })).toBeNull();
@@ -118,16 +120,26 @@ describe('herramientas con segundos y metros', () => {
   };
   const filas = [{ ExerciciId: 1, Unitat: 'reps', UsaPes: 1 }, { ExerciciId: 2, Unitat: 's', UsaPes: 0 }];
 
-  it('add_sets acepta segundos sin peso y rechaza kg en un ejercicio sin peso', async () => {
+  it('add_sets en un ejercicio sin peso guarda kg 0 aunque llegue un kg de relleno (como el 1 kg del historial)', async () => {
     const { ctx, calls } = mk(filas);
-    const ok = await executeTool(ctx, 'add_sets', { sets: [{ exerciseId: 2, kg: 0, reps: 60 }] });
+    const ok = await executeTool(ctx, 'add_sets', { sets: [{ exerciseId: 2, kg: 0, reps: 60 }, { exerciseId: 2, kg: 1, reps: 90 }] });
     expect(ok.isError).toBe(false);
-    expect(calls).toEqual([[2, 0, 60, null]]);
-    const { ctx: ctx2, calls: calls2 } = mk(filas);
-    const mal = await executeTool(ctx2, 'add_sets', { sets: [{ exerciseId: 2, kg: 10, reps: 60 }] });
-    expect(mal.isError).toBe(true);
-    expect(mal.content).toMatch(/no usa peso/);
-    expect(calls2).toEqual([]);
+    expect(calls).toEqual([[2, 0, 60, null], [2, 0, 90, null]]);
+  });
+
+  it('edit_set solo de reps sobre una serie antigua con Kg 1 de un ejercicio sin peso funciona y guarda kg 0', async () => {
+    const binds: any[][] = [];
+    const db = { prepare: (sql: string) => ({ bind: (...a: any[]) => { binds.push([sql, ...a]); return {
+      all: async () => ({ results: [{ ExerciciId: 2, Unitat: 's', UsaPes: 0 }] }),
+      first: async () => ({ SerieId: 9, ExerciciId: 2, Kg: 1, Reps: 60, DescansoSeg: null }),
+      run: async () => ({ meta: { changes: 1 } }),
+    }; } }) };
+    const ctx = { db, userId: 1, entrenoId: 1, validExerciseIds: new Set([2]), validMuscleGroupIds: new Set<number>(), archivedExerciseIds: new Set<number>(),
+      deps: { checkPr: async () => ({}), updateCargaTotal: async () => ({ results: [{ CargaTotal: 0 }] }) } as any, state: { workoutUpdated: false } } as unknown as ToolContext;
+    const r = await executeTool(ctx, 'edit_set', { serieId: 9, reps: 75 });
+    expect(r.isError).toBe(false);
+    const upd = binds.find(b => String(b[0]).startsWith('UPDATE Series SET ExerciciId'))!;
+    expect(upd.slice(1, 5)).toEqual([2, 0, 75, 0]); // ejercicio, kg 0, reps, carga 0
   });
 
   it('create_exercise guarda unidad y uso de peso', async () => {
@@ -139,5 +151,33 @@ describe('herramientas con segundos y metros', () => {
     expect(JSON.parse(r.content)).toMatchObject({ exerciseId: 77, unit: 'm', usesWeight: true });
     const ins = binds.find(b => String(b[0]).startsWith('INSERT INTO Exercici'))!;
     expect(ins.slice(-2)).toEqual(['m', 1]);
+  });
+});
+
+describe('consulta de ejercicios del entrenador', () => {
+  it('incluye la medida de cada ejercicio', () => {
+    expect(COACH_EXERCISES_SQL).toMatch(/\bUnitat\b/);
+    expect(COACH_EXERCISES_SQL).toMatch(/\bUsaPes\b/);
+  });
+});
+
+describe('paridad entre las medidas del servidor y las de la app', () => {
+  it('mismas constantes y mismos resultados de carga y validación', () => {
+    expect(web.SEGUNDOS_POR_REP).toBe(SEGUNDOS_POR_REP);
+    expect(web.METROS_POR_REP).toBe(METROS_POR_REP);
+    for (const u of ['reps', 's', 'm'] as const) {
+      expect(web.LIMITE_CANTIDAD[u]).toBe(LIMITE_CANTIDAD_SERVIDOR[u]);
+      for (const usaPes of [true, false]) {
+        const m = { unitat: u, usaPes };
+        for (const [kg, cant] of [[0, 10], [1, 10], [22.5, 7], [100, 50], [1000, 1], [1001, 1], [50, 0], [50, 7201], [50, 1001]] as const) {
+          const srv = validarSerie(usaPes ? kg : 0, cant, m);
+          const app = web.validarSerie(usaPes ? kg : 0, cant, m);
+          expect(app === null).toBe(srv === null);
+        }
+        for (const [kg, cant] of [[100, 8], [22.5, 7], [60, 45], [160, 20]] as const) {
+          expect(web.cargaDe(kg, cant, m)).toBe(usaPes ? cargaDe(kg, cant, u) : 0);
+        }
+      }
+    }
   });
 });

@@ -63,7 +63,8 @@ export function sqlCarga(unitat: Unitat): string {
 export function validarSerie(kg: number, cantidad: number, m: Medida): string | null {
   if (!Number.isFinite(kg) || kg < 0 || kg > 1000) return 'Peso no válido (0 a 1000 kg).';
   if (!m.usaPes && kg !== 0) return 'Este ejercicio no usa peso: kg debe ser 0.';
-  if (m.usaPes && m.unitat === 'reps' && kg <= 0) return 'El peso debe ser mayor que 0.';
+  // Con peso, kg > 0 siempre: una serie con kg 0 no tendría carga ni podría ser récord (para «sin carga» existe UsaPes 0)
+  if (m.usaPes && kg <= 0) return 'El peso debe ser mayor que 0.';
   if (!Number.isFinite(cantidad) || !Number.isInteger(cantidad) || cantidad <= 0) return 'La cantidad debe ser un entero mayor que 0.';
   const max = LIMITE_CANTIDAD[m.unitat];
   if (cantidad > max) return `Máximo ${max} ${etiquetaUnitat(m.unitat)} por serie.`;

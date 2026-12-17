@@ -84,7 +84,7 @@ export function textoSerie(kg: number, cantidad: number, m: Medida): string {
 /** Valida kg y cantidad según la medida del ejercicio; devuelve el mensaje de error o null */
 export function validarSerie(kg: number, cantidad: number, m: Medida): string | null {
   if (!Number.isFinite(kg) || kg < 0 || kg > 1000) return 'Peso no válido (0 a 1000 kg).';
-  if (m.usaPes && m.unitat === 'reps' && kg <= 0) return 'El peso debe ser mayor que 0.';
+  if (m.usaPes && kg <= 0) return 'El peso debe ser mayor que 0.';
   if (!Number.isFinite(cantidad) || !Number.isInteger(cantidad) || cantidad <= 0) return 'La cantidad debe ser un entero mayor que 0.';
   const max = LIMITE_CANTIDAD[m.unitat];
   if (cantidad > max) return `Máximo ${max} ${m.unitat === 's' ? 'segundos' : m.unitat === 'm' ? 'metros' : 'repeticiones'} por serie.`;

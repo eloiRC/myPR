@@ -4,16 +4,23 @@
 -- 4 s ≈ 1 rep, 5 m ≈ 1 rep), la carga total de los entrenos afectados y los récords (peso si el ejercicio lo usa;
 -- si no, segundos o metros). Ejercicios por id, comprobados contra producción el 2026-12-17.
 --   Segundos, sin peso : 28 Planxa · 29 Planxes Laterals
---   Metros, con peso   : 80 Sled Push · 81 Sled Pull · 83 Farmer Carry · 84 Sandbag Lunges
+--   Metros, con peso   : 80 Sled Push · 81 Sled Pull · 83 Farmer Carry
 --   Metros, sin peso   : 79 SkiErg · 92 Row Erg
---   Sin cambios        : 82 Burpee Broad Jump (cantidades 5-8: ¿saltos o metros?) · 85 Wall Balls (reps con peso)
--- Los kg de relleno (1 kg) de ejercicios «sin peso» se conservan en las series, pero dejan de contar (carga 0).
+--   Sin cambios        : 84 Sandbag Lunges (siempre 20 kg × 16: ¿repeticiones o metros?) · 82 Burpee Broad Jump y 89 Y Prona (¿repeticiones sin peso?) · 85 Wall Balls
+--                        Esos ids se pueden migrar después con «Cómo se mide» en la app (recalcula) o con una 0013.
+-- El 1 kg de relleno de los ejercicios «sin peso» pasa a 0 (la exportación previa lo conserva).
 -- Se puede repetir: solo convierte los ejercicios que siguen en «repeticiones con peso».
+
+-- 0) Planchas con kg y segundos intercambiados (series 80 kg × 1 que son 80 s con el 1 kg de relleno)
+UPDATE Series SET Kg = 1, Reps = 80 WHERE UserId = 13 AND ExerciciId = 28 AND SerieId IN (839, 1389, 1390, 1391) AND Kg = 80 AND Reps = 1;
 
 -- 1) Medida de cada ejercicio
 UPDATE Exercici SET Unitat = 's', UsaPes = 0 WHERE UserId = 13 AND ExerciciId IN (28, 29) AND Unitat = 'reps' AND UsaPes = 1;
-UPDATE Exercici SET Unitat = 'm', UsaPes = 1 WHERE UserId = 13 AND ExerciciId IN (80, 81, 83, 84) AND Unitat = 'reps' AND UsaPes = 1;
+UPDATE Exercici SET Unitat = 'm', UsaPes = 1 WHERE UserId = 13 AND ExerciciId IN (80, 81, 83) AND Unitat = 'reps' AND UsaPes = 1;
 UPDATE Exercici SET Unitat = 'm', UsaPes = 0 WHERE UserId = 13 AND ExerciciId IN (79, 92) AND Unitat = 'reps' AND UsaPes = 1;
+
+-- 1b) El 1 kg de relleno de los ejercicios sin peso pasa a 0 (invariante: sin peso, kg 0)
+UPDATE Series SET Kg = 0 WHERE UserId = 13 AND Kg <> 0 AND ExerciciId IN (SELECT ExerciciId FROM Exercici WHERE UserId = 13 AND UsaPes = 0);
 
 -- 2) Carga de las series de los ejercicios con medida propia (misma fórmula que src/medidas.ts)
 UPDATE Series SET Carga = (
