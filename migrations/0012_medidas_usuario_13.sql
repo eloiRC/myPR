@@ -1,27 +1,21 @@
 -- Adapta los ejercicios ya registrados del usuario 13 a las medidas por ejercicio (migración 0011).
--- Hasta ahora usaba «reps» como segundos (isométricos) o metros (Hyrox): los datos no cambian de columna, solo se
--- marca cada ejercicio con su unidad y se recalcula la carga (equivalente al peso: 4 s ≈ 1 rep, 5 m ≈ 1 rep),
--- la carga total de los entrenos y los récords (peso si el ejercicio lo usa; si no, segundos o metros).
--- Revisa antes la vista previa: docs/sql/0012_preview_medidas_usuario_13.sql. Se puede repetir sin problema.
--- Los kg de series de ejercicios «sin peso» se conservan, pero dejan de contar (carga 0, récord por cantidad).
+-- Hasta ahora usaba «reps» como segundos (planchas) o metros (Hyrox) y un 1 kg de relleno cuando no había peso.
+-- Los datos no cambian de columna: se marca cada ejercicio con su unidad y se recalcula la carga (equivalente al peso:
+-- 4 s ≈ 1 rep, 5 m ≈ 1 rep), la carga total de los entrenos afectados y los récords (peso si el ejercicio lo usa;
+-- si no, segundos o metros). Ejercicios por id, comprobados contra producción el 2026-12-17.
+--   Segundos, sin peso : 28 Planxa · 29 Planxes Laterals
+--   Metros, con peso   : 80 Sled Push · 81 Sled Pull · 83 Farmer Carry · 84 Sandbag Lunges
+--   Metros, sin peso   : 79 SkiErg · 92 Row Erg
+--   Sin cambios        : 82 Burpee Broad Jump (cantidades 5-8: ¿saltos o metros?) · 85 Wall Balls (reps con peso)
+-- Los kg de relleno (1 kg) de ejercicios «sin peso» se conservan en las series, pero dejan de contar (carga 0).
+-- Se puede repetir: solo convierte los ejercicios que siguen en «repeticiones con peso».
 
 -- 1) Medida de cada ejercicio
-UPDATE Exercici SET Unitat = 's', UsaPes = 0 WHERE UserId = 13 AND (
-     LOWER(Nom) LIKE '%plancha%' OR LOWER(Nom) LIKE '%plank%' OR LOWER(Nom) LIKE '%hollow%' OR LOWER(Nom) LIKE '%dead hang%'
-  OR LOWER(Nom) LIKE '%colgado%' OR LOWER(Nom) LIKE '%suspensi_n%' OR LOWER(Nom) LIKE '%wall sit%' OR LOWER(Nom) LIKE '%sentadilla en pared%'
-  OR LOWER(Nom) LIKE '%isom_tric%' OR LOWER(Nom) LIKE '%isometric%');
+UPDATE Exercici SET Unitat = 's', UsaPes = 0 WHERE UserId = 13 AND ExerciciId IN (28, 29) AND Unitat = 'reps' AND UsaPes = 1;
+UPDATE Exercici SET Unitat = 'm', UsaPes = 1 WHERE UserId = 13 AND ExerciciId IN (80, 81, 83, 84) AND Unitat = 'reps' AND UsaPes = 1;
+UPDATE Exercici SET Unitat = 'm', UsaPes = 0 WHERE UserId = 13 AND ExerciciId IN (79, 92) AND Unitat = 'reps' AND UsaPes = 1;
 
-UPDATE Exercici SET Unitat = 'm', UsaPes = 1 WHERE UserId = 13 AND (
-     LOWER(Nom) LIKE '%trineo%' OR LOWER(Nom) LIKE '%sled%' OR LOWER(Nom) LIKE '%farmer%' OR LOWER(Nom) LIKE '%granjero%'
-  OR LOWER(Nom) LIKE '%saco%' OR LOWER(Nom) LIKE '%sandbag%' OR LOWER(Nom) LIKE '%carry%' OR LOWER(Nom) LIKE '%acarreo%')
-  AND Unitat = 'reps';
-
-UPDATE Exercici SET Unitat = 'm', UsaPes = 0 WHERE UserId = 13 AND (
-     LOWER(Nom) LIKE '%skierg%' OR LOWER(Nom) LIKE '%ski erg%' OR LOWER(Nom) LIKE '%rowerg%' OR LOWER(Nom) LIKE '%remo erg%'
-  OR LOWER(Nom) LIKE '%rowing%' OR LOWER(Nom) LIKE '%burpee%' OR LOWER(Nom) LIKE '%broad jump%')
-  AND Unitat = 'reps';
-
--- 2) Carga de las series de esos ejercicios (misma fórmula que src/medidas.ts)
+-- 2) Carga de las series de los ejercicios con medida propia (misma fórmula que src/medidas.ts)
 UPDATE Series SET Carga = (
   SELECT CASE
     WHEN E.UsaPes = 0 THEN 0

@@ -87,10 +87,12 @@ async function medidaEjercicio(c: DbCtx, userId: number, exerciciId: number): Pr
 }
 
 // Función auxiliar para añadir series (Refactorizada para usar en API y en las herramientas del coach)
-async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exerciciId: number, kg: number, reps: number, descansoSeg: number | null = null) {
+async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exerciciId: number, kgEntrada: number, reps: number, descansoSeg: number | null = null) {
   const data = Math.floor(Date.now() / 1000)
   const medida = await medidaEjercicio(c, userId, exerciciId)
   if (!medida) throw new HTTPException(404, { message: 'Ejercicio no encontrado' })
+  // Sin peso: se guarda kg 0 aunque un cliente antiguo (caché del PWA) mande un kg de relleno, como 1
+  const kg = medida.usaPes ? kgEntrada : 0
   const errorSerie = validarSerie(kg, reps, medida)
   if (errorSerie) throw new HTTPException(400, { message: errorSerie })
   // Carga equivalente al peso (los segundos y metros se convierten en repeticiones equivalentes; sin peso, 0)
@@ -249,13 +251,15 @@ app.post('/api/novaSerie', zValidator('json', novaSerie), async (c, next) => {
 
 //edit serie nou pes i reps
 app.post('/api/editSerie', zValidator('json', editSerie), async (c) => {
-  const { exerciciId, kg, reps, serieId, entrenoId, descansoSeg } = await c.req.json()
+  const { exerciciId, kg: kgEntrada, reps, serieId, entrenoId, descansoSeg } = await c.req.json()
   const userId = await c.get('jwtPayload').UserId
   let newPr = false
 
   try {
     const medida = await medidaEjercicio(c, userId, exerciciId)
     if (!medida) throw new HTTPException(404, { message: 'Ejercicio no encontrado' })
+    // Sin peso: kg 0 aunque un cliente antiguo mande un kg de relleno
+    const kg = medida.usaPes ? kgEntrada : 0
     const errorSerie = validarSerie(kg, reps, medida)
     if (errorSerie) throw new HTTPException(400, { message: errorSerie })
     const carga = medida.usaPes ? cargaDe(kg, reps, medida.unitat) : 0
