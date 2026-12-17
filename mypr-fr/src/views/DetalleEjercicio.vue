@@ -6,6 +6,7 @@ import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement
 import { applyChartTheme, roundedLineDataset, roundedChartOptions, CHART_COLORS } from '../utils/chartTheme';
 import { useAuthStore } from '../stores/auth';
 import { apiFetch } from '../services/api';
+import * as datos from '../services/datos';
 import { DURACION_MIN_SEG, DURACION_MAX_SEG, descansoAceptable, textoDescanso, useRestTimer } from '../composables/useRestTimer';
 
 import { ArrowLeft, Pencil, Timer, ChevronRight, Archive, ArchiveRestore } from 'lucide-vue-next';
@@ -160,7 +161,7 @@ const guardarEdicionEjercicio = async () => {
     errorEdicion.value = `El descanso debe ser 0 (sin descanso) o estar entre ${DURACION_MIN_SEG} y ${DURACION_MAX_SEG} s`; return;
   }
   try {
-    await apiFetch('/api/editExercici', {
+    await datos.editarEjercicio({
       exerciciId: ejercicio.value.ExerciciId,
       nom: ejercicioEditado.value.Nom.trim(),
       grupsMusculars: groups,
@@ -183,7 +184,7 @@ const archivando = ref(false);
 const errorArchivo = ref('');
 
 const enviarArchivat = (archivat: boolean) =>
-  apiFetch('/api/archivarExercici', { exerciciId: Number(route.params.id), archivat });
+  datos.archivarEjercicio(Number(route.params.id), archivat);
 
 const fijarArchivatLocal = (archivat: boolean) => {
   if (ejercicio.value) ejercicio.value = { ...ejercicio.value, Archivat: archivat ? 1 : 0 };

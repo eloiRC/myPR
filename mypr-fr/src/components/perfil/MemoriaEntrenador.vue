@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, nextTick, watch } from 'vue';
 import { apiFetch } from '../../services/api';
+import * as datos from '../../services/datos';
 import { eliminarConDeshacer } from '../../composables/useDeshacer';
 import { Check, RotateCcw, Trash2, Plus, MessageSquareText } from 'lucide-vue-next';
 
@@ -55,7 +56,7 @@ const updateMemory = async (m: CoachMemory, patch: MemoryPatch) => {
   if (patch.kind !== undefined) m.Kind = patch.kind;
   try {
     memoryBusyId.value = m.MemoryId;
-    await apiFetch('/api/memory/update', { memoryId: m.MemoryId, ...patch });
+    await datos.actualizarMemoria(m.MemoryId, patch);
     memoryError.value = '';
   } catch (err) {
     console.error('Error updating memory', err);
@@ -97,7 +98,7 @@ const addMemory = async () => {
   if (text.length < 3) return;
   try {
     isAddingMemory.value = true;
-    const { memoryId } = await apiFetch<{ memoryId: number }>('/api/memory/create', { kind: newKind.value, text });
+    const { memoryId } = await datos.crearMemoria({ kind: newKind.value, text });
     const now = Math.floor(Date.now() / 1000);
     memories.value = [{ MemoryId: memoryId, Kind: newKind.value, Text: text, Status: 'activa', CreatedAt: now }, ...memories.value];
     newText.value = '';
@@ -121,7 +122,7 @@ const deleteMemory = (m: CoachMemory) => {
       copia.splice(Math.min(Math.max(idx, 0), copia.length), 0, m);
       memories.value = copia;
     },
-    confirmar: async () => { await apiFetch('/api/memory/delete', { memoryId: m.MemoryId }); },
+    confirmar: async () => { await datos.borrarMemoria(m.MemoryId); },
   });
 };
 

@@ -12,11 +12,21 @@ import '@fontsource/barlow-condensed/latin-700.css'
 import './style.css'
 import App from './App.vue'
 import router from './router'
+import { setUnauthorizedHandler } from './services/api'
+import { useAuthStore } from './stores/auth'
 
 const app = createApp(App)
 const pinia = createPinia()
 
 app.use(pinia)
 app.use(router)
+
+// 401 en una llamada autenticada: sesión caducada o revocada. Se limpia y se va a /login.
+// (api.ts nunca lo dispara por fallos de red o timeouts.)
+setUnauthorizedHandler(() => {
+  const auth = useAuthStore()
+  auth.logout()
+  if (router.currentRoute.value.path !== '/login') router.push('/login')
+})
 
 app.mount('#app')

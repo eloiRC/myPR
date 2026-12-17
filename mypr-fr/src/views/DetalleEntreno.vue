@@ -5,6 +5,7 @@ import { Plus, Flag } from 'lucide-vue-next';
 import { useAuthStore } from '../stores/auth';
 import { guardarNuevoEjercicio } from '../utils/ejercicioUtils';
 import { apiFetch } from '../services/api';
+import * as datos from '../services/datos';
 import { leerVista, guardarVista, resolverIndiceTarjeta, abiertoPersistido } from '../utils/vistaEntreno';
 import {
   agruparPorEjercicio, siguientePendiente, resumenSesion, inicioSesion, formatoSesion, elegirEntrenoActual, MAX_SESION_SEG,
@@ -236,7 +237,7 @@ const toggleCompletadoCard = async (serieId: number) => {
     avanzarTrasHecha(serieId);
   }
   try {
-    await apiFetch('/api/toggleSerieCompletada', { serieId, completada: newState });
+    await datos.marcarSerieCompletada(serieId, newState);
   } catch {
     setLocal(currentState);
     alertWindow('Error al guardar el estado de la serie');
@@ -349,7 +350,7 @@ const resolverActual = async () => {
     const lista = await apiFetch<any[]>('/api/getEntrenos', { dataInici: ahora - 30 * 24 * 3600, dataFi: ahora + 3600 });
     let id = elegirEntrenoActual(Array.isArray(lista) ? lista : [], ahora);
     if (id === null) {
-      const nuevo = await apiFetch<{ entrenoId: number }>('/api/nouEntreno', {});
+      const nuevo = await datos.crearEntreno();
       id = nuevo.entrenoId;
     }
     if (seq !== cargaSeq) return;
@@ -431,7 +432,7 @@ const crearSerie = async (valores: ValoresSerie): Promise<boolean> => {
   nuevaSerieError.value = '';
   try {
     isSaving.value = true;
-    const data = await apiFetch<any>('/api/novaSerie', {
+    const data = await datos.crearSerie({
       entrenoId: entrenoId.value, exerciciId: valores.ejercicioId, kg: valores.kg, reps: valores.reps, descansoSeg: valores.descansoSeg
     });
 
@@ -513,7 +514,7 @@ const guardarEdicion = async (valores: ValoresSerie) => {
   editGuardando.value = true;
   editError.value = '';
   try {
-    const data = await apiFetch<any>('/api/editSerie', {
+    const data = await datos.editarSerie({
       serieId: serie.SerieId,
       entrenoId: entreno.value.EntrenoId,
       exerciciId: valores.ejercicioId,
@@ -551,7 +552,7 @@ const eliminarSerie = (serie: Serie) => {
       ajustarTotal((serie.Carga || 0));
     },
     confirmar: async () => {
-      const data = await apiFetch<any>('/api/deleteSerie', { serieId });
+      const data = await datos.borrarSerie(serieId);
       if (entreno.value && data?.cargaTotal !== undefined) {
         entreno.value.CargaTotal = parseFloat((data.cargaTotal / 1000).toFixed(2));
       }
@@ -568,7 +569,7 @@ const eliminarDesdeEdicion = () => {
 // ---------- Datos y nombre del entreno ----------
 const guardarDatos = async (valores: { descripcio: string; puntuacio: number }) => {
   if (!entreno.value) return;
-  const data = await apiFetch<any>('/api/editEntreno', {
+  const data = await datos.editarEntreno({
     entrenoId: entreno.value.EntrenoId,
     descripcio: valores.descripcio,
     puntuacio: valores.puntuacio
@@ -587,7 +588,7 @@ const guardarNombre = async (nombre: string) => {
   const nuevoNom = nombre.trim() || 'Sin nombre';
   if (nuevoNom === entreno.value.Nom) return;
   try {
-    await apiFetch('/api/editEntreno', {
+    await datos.editarEntreno({
       entrenoId: entreno.value.EntrenoId,
       nom: nuevoNom,
       descripcio: entreno.value.Descripcio || '',
@@ -705,7 +706,7 @@ const onDrop = async (targetId: number) => {
   series.value.splice(toIdx, 0, moved);
 
   try {
-    await apiFetch('/api/reorderSerie', { entrenoId: entrenoId.value, serieId: moved.SerieId, newIndex: toIdx });
+    await datos.reordenarSerie(entrenoId.value, moved.SerieId, toIdx);
   } catch (e) {
     series.value = prevOrder;
     alertWindow('No se pudo reordenar. Inténtalo de nuevo.');

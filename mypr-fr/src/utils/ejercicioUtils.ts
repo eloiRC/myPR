@@ -1,4 +1,4 @@
-import { apiFetch } from '../services/api';
+import { crearEjercicio } from '../services/datos';
 import type { Unitat } from './medidas';
 
 // Función para formatear el texto (primera letra mayúscula, resto minúsculas)
@@ -42,7 +42,7 @@ export const guardarNuevoEjercicio = async (
     }
 
     try {
-        const ejercicioGuardado = await apiFetch<{ exerciciId: number }>('/api/nouExercici', {
+        const ejercicioGuardado = await crearEjercicio({
             nom: formatearTexto(nuevoEjercicio.Nom),
             grupsMusculars: nuevoEjercicio.gruposMusculares.filter(gm => gm !== null),
             unitat: nuevoEjercicio.unitat ?? 'reps',

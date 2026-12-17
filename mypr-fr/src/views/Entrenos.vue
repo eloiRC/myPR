@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth';
 import { Bar } from 'vue-chartjs';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
 import { apiFetch } from '../services/api';
+import * as datos from '../services/datos';
 import { eliminarConDeshacer } from '../composables/useDeshacer';
 import { applyChartTheme, roundedBarDataset, roundedChartOptions } from '../utils/chartTheme';
 
@@ -165,7 +166,7 @@ const verDetalleEntreno = (entrenoId: number) => {
 const crearNuevoEntreno = async () => {
   try {
     isLoading.value = true;
-    const data = await apiFetch<{ entrenoId: number }>('/api/nouEntreno', {});
+    const data = await datos.crearEntreno();
     router.push(`/entreno/${data.entrenoId}`);
   } catch (err: any) {
     error.value = err.message || 'Error al crear nuevo entreno';
@@ -191,7 +192,7 @@ const eliminarEntreno = (entrenoId: number) => {
     },
     confirmar: async () => {
       try {
-        await apiFetch('/api/deleteEntreno', { entrenoId });
+        await datos.borrarEntreno(entrenoId);
       } catch (err: any) {
         error.value = err.message || 'Error al eliminar entreno';
         throw err;

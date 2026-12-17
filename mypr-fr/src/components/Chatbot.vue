@@ -325,7 +325,7 @@ const sendText = async (raw: string) => {
     const requestId = crypto.randomUUID();
     const launch = await apiFetch<{ jobId: string }>('/api/coach', esEntrevista.value
       ? { message: userMessage, mode: 'entrevista', history, requestId }
-      : { message: userMessage, currentTraining, chatId: null, history, requestId });
+      : { message: userMessage, currentTraining, chatId: null, history, requestId }, { timeoutMs: 60_000 });
 
     // Se guarda el job en curso: si se bloquea la pantalla o se cierra la app, se retoma al volver
     savePending(scope.value, { jobId: launch.jobId, botMessageId, requestId, startedAt: Date.now() });

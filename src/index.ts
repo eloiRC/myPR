@@ -5,6 +5,7 @@ import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
 import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete } from './schema'
 import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
+import { SESION_SEGUNDOS } from './sesion'
 import { COACH_EXERCISES_SQL } from './coachSql'
 import { cargaDe, columnaMarca, medidaDe, validarSerie, sqlCarga, MEDIDA_DEFECTO, type Medida } from './medidas'
 import { INTERVIEW_PERSONA, INTERVIEW_TOOLS, INTERVIEW_TOOL_DEFS, buildInterviewContext } from './coachInterview'
@@ -626,10 +627,10 @@ app.post('/signup', zValidator('json', signup), async (c) => {
     const hashedPassword = await hashPassword(password);
 
     const { results } = await c.env.DB.prepare('INSERT INTO Users (Email,Password) VALUES (?,?) RETURNING *').bind(email, hashedPassword).run()
-    //const token = await generateJWT({ email: email, UserId: Number(results[0].UserId), exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60 }, c.env.jwt_secret)
+    //const token = await generateJWT({ email: email, UserId: Number(results[0].UserId), exp: Math.floor(Date.now() / 1000) + SESION_SEGUNDOS }, c.env.jwt_secret)
 
 
-    const token = await generateJWT({ email: email, UserId: Number(results[0].UserId), exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60 }, c.env.jwt_secret)
+    const token = await generateJWT({ email: email, UserId: Number(results[0].UserId), exp: Math.floor(Date.now() / 1000) + SESION_SEGUNDOS }, c.env.jwt_secret)
 
     return c.json({ message: 'signup succesfull', token: token })
   } catch (error: any) {
@@ -660,7 +661,7 @@ app.post('/login', zValidator('json', login), async (c) => {
     if (isPasswordValid) {
       console.log("log in succesfull")
 
-      const token = await generateJWT({ email: email, UserId: Number(results[0].UserId), exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60 }, c.env.jwt_secret)
+      const token = await generateJWT({ email: email, UserId: Number(results[0].UserId), exp: Math.floor(Date.now() / 1000) + SESION_SEGUNDOS }, c.env.jwt_secret)
       // Create a token
 
 

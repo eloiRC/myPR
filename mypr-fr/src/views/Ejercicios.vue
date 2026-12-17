@@ -5,6 +5,7 @@ import { Plus, Search, X, ChevronDown } from 'lucide-vue-next';
 import { useAuthStore } from '../stores/auth';
 import { formatearTexto, guardarNuevoEjercicio } from '../utils/ejercicioUtils';
 import { apiFetch } from '../services/api';
+import * as datos from '../services/datos';
 import BottomSheet from '../components/BottomSheet.vue';
 import FilaEjercicio from '../components/listas/FilaEjercicio.vue';
 import GrupoChips from '../components/listas/GrupoChips.vue';
@@ -262,7 +263,7 @@ const guardarEdicionEjercicio = async () => {
   try {
     guardando.value = true;
 
-    const resp = await apiFetch<{ recalculat?: boolean }>('/api/editExercici', {
+    const resp = await datos.editarEjercicio({
       exerciciId: editandoEjercicio.value.ExerciciId,
       nom: formatearTexto(ejercicioEditado.value.nombre),
       grupsMusculars: ejercicioEditado.value.gruposMusculares.filter(gm => gm !== null),

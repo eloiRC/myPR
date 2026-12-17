@@ -3,6 +3,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { Check } from 'lucide-vue-next';
 import { apiFetch } from '../../services/api';
+import * as datos from '../../services/datos';
 
 interface ModeloIa {
   id: string;
@@ -56,7 +57,7 @@ const elegir = async (m: ModeloIa) => {
   guardando.value = m.id;
   error.value = '';
   try {
-    await apiFetch('/api/updateLlmModel', { modelId: m.id });
+    await datos.guardarModeloIa(m.id);
   } catch (e: any) {
     elegido.value = antes;
     error.value = e?.message || 'No se pudo guardar el modelo.';

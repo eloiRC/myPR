@@ -1,12 +1,79 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8787';
 
+/** Tiempo máximo por defecto de una petición. */
+export const TIMEOUT_POR_DEFECTO_MS = 20_000;
+
 export function getToken(): string | null {
   return localStorage.getItem('token');
+}
+
+export type ApiErrorKind = 'red' | 'http' | 'auth' | 'timeout';
+
+/**
+ * Error tipado de la API. `message` conserva el texto que ya se mostraba
+ * (mensaje del servidor en errores HTTP), así que los `catch` existentes siguen valiendo.
+ */
+export class ApiError extends Error {
+  readonly kind: ApiErrorKind;
+  readonly status: number | null;
+
+  constructor(kind: ApiErrorKind, message: string, status: number | null = null) {
+    super(message);
+    this.name = 'ApiError';
+    this.kind = kind;
+    this.status = status;
+  }
+}
+
+// Se llama cuando una petición autenticada recibe 401 (lo registra main.ts: limpia la sesión y va a /login).
+// Nunca se llama por errores de red ni por timeouts.
+let onUnauthorized: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
 }
 
 interface ApiOptions {
   skipAuth?: boolean;
   headers?: Record<string, string>;
+  /** Tiempo máximo en ms (por defecto 20 s). */
+  timeoutMs?: number;
+}
+
+/** Hace la petición con timeout y traduce los fallos de transporte a ApiError. */
+async function enviar(path: string, body: any, options: ApiOptions): Promise<{ res: Response; conToken: boolean }> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...options.headers,
+  };
+
+  let conToken = false;
+  if (!options.skipAuth) {
+    const token = getToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+      conToken = true;
+    }
+  }
+
+  try {
+    const res = await fetch(API_URL + path, {
+      method: 'POST',
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_POR_DEFECTO_MS),
+    });
+    return { res, conToken };
+  } catch (e: any) {
+    if (e?.name === 'TimeoutError' || e?.name === 'AbortError') {
+      throw new ApiError('timeout', 'El servidor tarda demasiado en responder. Inténtalo de nuevo.');
+    }
+    throw new ApiError('red', 'Sin conexión con el servidor.');
+  }
+}
+
+function avisarSiNoAutorizado(res: Response, conToken: boolean): void {
+  if (res.status === 401 && conToken && onUnauthorized) onUnauthorized();
 }
 
 export async function apiFetch<T = any>(
@@ -14,23 +81,7 @@ export async function apiFetch<T = any>(
   body?: any,
   options: ApiOptions = {}
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...options.headers,
-  };
-
-  if (!options.skipAuth) {
-    const token = getToken();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-  }
-
-  const res = await fetch(API_URL + path, {
-    method: 'POST',
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  const { res, conToken } = await enviar(path, body, options);
 
   if (!res.ok) {
     let errorMsg: string;
@@ -40,7 +91,8 @@ export async function apiFetch<T = any>(
     } catch {
       errorMsg = (await res.text().catch(() => '')) || `Error ${res.status}`;
     }
-    throw new Error(errorMsg);
+    avisarSiNoAutorizado(res, conToken);
+    throw new ApiError(res.status === 401 ? 'auth' : 'http', errorMsg, res.status);
   }
 
   return res.json();
@@ -51,21 +103,7 @@ export async function apiFetchRaw(
   body: any,
   options: ApiOptions = {}
 ): Promise<Response> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...options.headers,
-  };
-
-  if (!options.skipAuth) {
-    const token = getToken();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-  }
-
-  return fetch(API_URL + path, {
-    method: 'POST',
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  const { res, conToken } = await enviar(path, body, options);
+  avisarSiNoAutorizado(res, conToken);
+  return res;
 }

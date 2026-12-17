@@ -1,5 +1,6 @@
 import { ref, computed, watch } from 'vue';
 import { apiFetch } from '../services/api';
+import { guardarAjustesTemporizador } from '../services/datos';
 
 // ---------- Lógica pura (testeable, sin dependencias de Vue ni del DOM) ----------
 
@@ -292,7 +293,7 @@ const ciclo = ref(0);
 
 const depsReales: DepsSync = {
   leerUsuario: () => apiFetch<AjustesServidor>('/api/getUser', {}),
-  guardar: (cambio) => apiFetch<AjustesServidor>('/api/updateRestTimer', cambio),
+  guardar: (cambio) => guardarAjustesTemporizador<AjustesServidor>(cambio),
 };
 
 export function useRestTimer() {
