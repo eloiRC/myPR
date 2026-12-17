@@ -6,6 +6,7 @@ import { Check, Pencil, Timer, Undo2 } from 'lucide-vue-next';
 import SegDisplay from '../SegDisplay.vue';
 import { textoDescanso } from '../../composables/useRestTimer';
 import { kgDisplay } from '../../utils/segmentos';
+import { medidaDe, cantidadDisplay, etiquetaCorta, textoCantidad, textoSerie, cargaSerie, type Medida } from '../../utils/medidas';
 
 interface Props {
   series: any[];
@@ -13,6 +14,8 @@ interface Props {
   hechas: Record<number, boolean>;
   nombreDe: (serie: any) => string;
   gruposDe: (serie: any) => string[];
+  /** Cómo se mide el ejercicio de la serie (reps/segundos/metros, con o sin peso); por defecto reps con peso */
+  medidaDe?: (serie: any) => Medida;
 }
 const props = defineProps<Props>();
 const emit = defineEmits<{
@@ -25,12 +28,16 @@ const emit = defineEmits<{
 const serie = computed(() => props.series[props.indice] ?? null);
 const hecha = (id: number) => props.hechas[id] ?? false;
 const total = computed(() => props.series.length);
+const medida = computed<Medida>(() => (serie.value && props.medidaDe ? props.medidaDe(serie.value) : medidaDe(null)));
+const cantidad = computed(() => (serie.value ? cantidadDisplay(serie.value.Reps, medida.value.unitat) : ''));
+const cargaTotal = computed(() => (serie.value ? cargaSerie(serie.value, medida.value) : 0));
 
 // Las cifras ocupan todo el ancho que dejan sus caracteres: más grandes cuando son pocos (45 × 8),
-// más ajustadas con decimales (82,5 × 12). Un dígito mide ~0,72 em y el punto decimal ~0,35.
+// más ajustadas con decimales (82,5 × 12). Un dígito mide ~0,72 em; el punto decimal y los dos puntos (1:30), ~0,35.
 const anchoEm = computed(() => {
   if (!serie.value) return 3;
-  return [...`${kgDisplay(serie.value.Kg)}${serie.value.Reps}`].reduce((a, c) => a + (c === '.' ? 0.35 : 0.72), 0);
+  const texto = `${medida.value.usaPes ? kgDisplay(serie.value.Kg) : ''}${cantidad.value}`;
+  return [...texto].reduce((a, c) => a + (c === '.' || c === ':' ? 0.35 : 0.72), 0);
 });
 
 const direccion = ref<'next' | 'prev'>('next');
@@ -94,21 +101,23 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
             <li v-for="g in gruposDe(serie)" :key="g" class="chip-m">{{ g }}</li>
           </ul>
 
-          <div class="cifras" :style="{ '--ancho-em': anchoEm }" role="group" :aria-label="`${kgDisplay(serie.Kg).replace('.', ',')} kilos por ${serie.Reps} repeticiones`">
+          <div class="cifras" :style="{ '--ancho-em': anchoEm }" role="group" :aria-label="textoSerie(serie.Kg, serie.Reps, medida)">
+            <template v-if="medida.usaPes">
+              <div class="cifra">
+                <SegDisplay :value="kgDisplay(serie.Kg)" :tone="hecha(serie.SerieId) ? 'white' : 'amber'" :label="`${kgDisplay(serie.Kg).replace('.', ',')} kilos`" class="seg-enorme" />
+                <span class="unidad">kg</span>
+              </div>
+              <span class="por" aria-hidden="true">×</span>
+            </template>
             <div class="cifra">
-              <SegDisplay :value="kgDisplay(serie.Kg)" :tone="hecha(serie.SerieId) ? 'white' : 'amber'" :label="`${kgDisplay(serie.Kg).replace('.', ',')} kilos`" class="seg-enorme" />
-              <span class="unidad">kg</span>
-            </div>
-            <span class="por" aria-hidden="true">×</span>
-            <div class="cifra">
-              <SegDisplay :value="serie.Reps" :tone="hecha(serie.SerieId) ? 'white' : 'amber'" :label="`${serie.Reps} repeticiones`" class="seg-enorme" />
-              <span class="unidad">reps</span>
+              <SegDisplay :value="cantidad" :tone="hecha(serie.SerieId) ? 'white' : 'amber'" :label="textoCantidad(serie.Reps, medida.unitat)" class="seg-enorme" />
+              <span class="unidad">{{ etiquetaCorta(medida.unitat) }}</span>
             </div>
           </div>
 
           <p class="carga">
             <span v-if="serie.PR" class="pr-tag">PR</span>
-            {{ serie.Carga }} kg en total
+            <template v-if="medida.usaPes">{{ cargaTotal }} kg en total</template>
             <span v-if="serie.DescansoSeg != null" class="descanso" title="Descanso propio de esta serie"><Timer :size="15" :stroke-width="2" />{{ textoDescanso(serie.DescansoSeg) }}</span>
           </p>
 

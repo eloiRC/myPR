@@ -5,6 +5,7 @@ import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
 import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete } from './schema'
 import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
+import { cargaDe, columnaMarca, medidaDe, validarSerie, sqlCarga, MEDIDA_DEFECTO, type Medida } from './medidas'
 import { INTERVIEW_PERSONA, INTERVIEW_TOOLS, INTERVIEW_TOOL_DEFS, buildInterviewContext } from './coachInterview'
 import { createProvider, formatUsage, MODEL_CATALOG, DEFAULT_MODEL_ID, findModel, modelAvailable } from './llm'
 import { runToolLoop, type LoopPhaseEvent } from './llm/loop'
@@ -76,20 +77,34 @@ app.use('/api/*', async (c, next) => {
   }
 })
 
-/** Máximo de kg registrado de un ejercicio (parámetros: UserId, ExerciciId) */
-const MAX_KG_SERIES = '(SELECT COALESCE(MAX(Kg), 0) FROM Series WHERE UserId=? AND ExerciciId=?)';
+/** Máximo de la marca (Kg o Reps según el ejercicio) registrado de un ejercicio (parámetros: UserId, ExerciciId) */
+const maxMarcaSql = (col: 'Kg' | 'Reps') => `(SELECT COALESCE(MAX(${col}), 0) FROM Series WHERE UserId=? AND ExerciciId=?)`;
+
+/** Medida del ejercicio de un usuario (null si no existe o no es suyo) */
+async function medidaEjercicio(c: DbCtx, userId: number, exerciciId: number): Promise<Medida | null> {
+  const row = await c.env.DB.prepare('SELECT Unitat, UsaPes FROM Exercici WHERE ExerciciId=? AND UserId=?').bind(exerciciId, userId).first();
+  return row ? medidaDe(row as any) : null;
+}
 
 // Función auxiliar para añadir series (Refactorizada para usar en API y en las herramientas del coach)
 async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exerciciId: number, kg: number, reps: number, descansoSeg: number | null = null) {
   const data = Math.floor(Date.now() / 1000)
-  const carga = kg * reps
+  const medida = await medidaEjercicio(c, userId, exerciciId)
+  if (!medida) throw new HTTPException(404, { message: 'Ejercicio no encontrado' })
+  const errorSerie = validarSerie(kg, reps, medida)
+  if (errorSerie) throw new HTTPException(400, { message: errorSerie })
+  // Carga equivalente al peso (los segundos y metros se convierten en repeticiones equivalentes; sin peso, 0)
+  const carga = medida.usaPes ? cargaDe(kg, reps, medida.unitat) : 0
+  // La marca del récord es el peso si el ejercicio lo usa y, si no, la cantidad (segundos, metros o reps)
+  const col = columnaMarca(medida)
+  const marca = medida.usaPes ? kg : reps
 
   // Récord: se compara con el máximo real de las series (la columna Exercici.PR puede estar desfasada).
   // Solo si hay récord nuevo se quitan las marcas de PR anteriores; si no, la serie récord la conserva.
-  const updatePrStmt = c.env.DB.prepare(`UPDATE Exercici SET PR=? WHERE UserId=? AND ExerciciId=? AND ? > ${MAX_KG_SERIES}`)
-    .bind(kg, userId, exerciciId, kg, userId, exerciciId);
-  const resetPrStmt = c.env.DB.prepare(`UPDATE Series SET PR=0 WHERE UserId=? AND ExerciciId=? AND ? > ${MAX_KG_SERIES}`)
-    .bind(userId, exerciciId, kg, userId, exerciciId);
+  const updatePrStmt = c.env.DB.prepare(`UPDATE Exercici SET PR=? WHERE UserId=? AND ExerciciId=? AND ? > ${maxMarcaSql(col)}`)
+    .bind(marca, userId, exerciciId, marca, userId, exerciciId);
+  const resetPrStmt = c.env.DB.prepare(`UPDATE Series SET PR=0 WHERE UserId=? AND ExerciciId=? AND ? > ${maxMarcaSql(col)}`)
+    .bind(userId, exerciciId, marca, userId, exerciciId);
   const maxOrdenStmt = c.env.DB.prepare('SELECT COALESCE(MAX(Orden), 0) + 1 AS newOrden FROM Series WHERE UserId=? AND EntrenoId=?')
     .bind(userId, entrenoId);
 
@@ -115,14 +130,30 @@ async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exercici
   }
 }
 
+/**
+ * Tras cambiar la medida de un ejercicio (unidad o uso de peso): recalcula la carga de sus series, la carga total
+ * de los entrenos que lo contienen y su récord. Las series conservan Kg y Reps; solo cambia cómo se interpretan.
+ */
+async function recalcularEjercicio(c: DbCtx, userId: number, exerciciId: number, medida: Medida) {
+  const db = c.env.DB
+  const cargaSql = medida.usaPes ? sqlCarga(medida.unitat) : '0'
+  await db.batch([
+    db.prepare(`UPDATE Series SET Carga=${cargaSql} WHERE UserId=? AND ExerciciId=?`).bind(userId, exerciciId),
+    db.prepare(`UPDATE Entreno SET CargaTotal=(SELECT COALESCE(SUM(Carga), 0) FROM Series WHERE Series.EntrenoId=Entreno.EntrenoId) WHERE UserId=? AND EntrenoId IN (SELECT DISTINCT EntrenoId FROM Series WHERE UserId=? AND ExerciciId=?)`).bind(userId, userId, exerciciId),
+  ])
+  await checkPr(c, userId, exerciciId, 0)
+}
+
 //crear un exercisi nou, requerim nom y grup muscular(id del grup)
 app.post('/api/nouExercici', zValidator('json', nouExercici), async (c) => {
-  const { nom, grupsMusculars } = await c.req.json();
+  const { nom, grupsMusculars, unitat, usaPes } = await c.req.json();
 
   const [GM1, GM2, GM3, GM4, GM5] = grupsMusculars
+  // Un ejercicio de repeticiones sin peso es válido (p. ej. fondos o dominadas con el propio cuerpo)
+  const medida = medidaDe({ Unitat: unitat, UsaPes: usaPes === undefined ? 1 : (usaPes ? 1 : 0) })
 
   try {
-    const result = await c.env.DB.prepare('INSERT INTO Exercici (Nom, UserId, PR, GrupMuscular1, GrupMuscular2, GrupMuscular3, GrupMuscular4, GrupMuscular5) VALUES (?, ?, 0, ?, ?, ?, ?, ?);').bind(nom, await c.get('jwtPayload').UserId, GM1 || null, GM2 || null, GM3 || null, GM4 || null, GM5 || null).run()
+    const result = await c.env.DB.prepare('INSERT INTO Exercici (Nom, UserId, PR, GrupMuscular1, GrupMuscular2, GrupMuscular3, GrupMuscular4, GrupMuscular5, Unitat, UsaPes) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?);').bind(nom, await c.get('jwtPayload').UserId, GM1 || null, GM2 || null, GM3 || null, GM4 || null, GM5 || null, medida.unitat, medida.usaPes ? 1 : 0).run()
     return c.json({ message: 'exercici creat', exerciciId: result.meta.last_row_id })
 
   } catch (error) {
@@ -131,17 +162,30 @@ app.post('/api/nouExercici', zValidator('json', nouExercici), async (c) => {
 })
 
 app.post('/api/editExercici', zValidator('json', editExercici), async (c) => {
-  const { exerciciId, nom, grupsMusculars, descansoSeg } = await c.req.json()
+  const { exerciciId, nom, grupsMusculars, descansoSeg, unitat, usaPes } = await c.req.json()
+  const userId = await c.get('jwtPayload').UserId
 
 
   const [GM1, GM2, GM3, GM4, GM5] = grupsMusculars
 
   try {
+    // Medida: ausente = no tocar. Si cambia, se recalculan la carga de sus series, la de los entrenos y su récord
+    const actual = await medidaEjercicio(c, userId, exerciciId)
+    if (!actual) throw new HTTPException(404, { message: 'Ejercicio no encontrado' })
+    const nueva: Medida = {
+      unitat: unitat ?? actual.unitat,
+      usaPes: usaPes === undefined ? actual.usaPes : usaPes,
+    }
+    const cambiaMedida = nueva.unitat !== actual.unitat || nueva.usaPes !== actual.usaPes
+
     // descansoSeg: ausente = no tocar (clientes antiguos), null = borrar, número = fijar
     const tocaDescanso = descansoSeg !== undefined ? 1 : 0
-    const result = await c.env.DB.prepare('UPDATE Exercici SET Nom=?, GrupMuscular1=?, GrupMuscular2=?, GrupMuscular3=?, GrupMuscular4=?, GrupMuscular5=?, DescansoSeg=CASE WHEN ?=1 THEN ? ELSE DescansoSeg END WHERE ExerciciId=? AND UserId=?').bind(nom, GM1 || null, GM2 || null, GM3 || null, GM4 || null, GM5 || null, tocaDescanso, descansoSeg ?? null, exerciciId, await c.get('jwtPayload').UserId).run()
-    return c.json({ message: 'exercici actualitzat' })
+    const result = await c.env.DB.prepare('UPDATE Exercici SET Nom=?, GrupMuscular1=?, GrupMuscular2=?, GrupMuscular3=?, GrupMuscular4=?, GrupMuscular5=?, DescansoSeg=CASE WHEN ?=1 THEN ? ELSE DescansoSeg END, Unitat=?, UsaPes=? WHERE ExerciciId=? AND UserId=?').bind(nom, GM1 || null, GM2 || null, GM3 || null, GM4 || null, GM5 || null, tocaDescanso, descansoSeg ?? null, nueva.unitat, nueva.usaPes ? 1 : 0, exerciciId, userId).run()
+    if (cambiaMedida) await recalcularEjercicio(c, userId, exerciciId, nueva)
+    return c.json({ message: 'exercici actualitzat', recalculat: cambiaMedida })
   } catch (error) {
+    if (error instanceof HTTPException) throw error
+    console.error('editExercici error:', error)
     throw new HTTPException(500, { message: 'error sql query' })
   }
 })
@@ -198,6 +242,7 @@ app.post('/api/novaSerie', zValidator('json', novaSerie), async (c, next) => {
       cargaTotal: result.cargaTotal
     })
   } catch (error) {
+    if (error instanceof HTTPException) throw error
     throw new HTTPException(500, { message: 'error sql query' })
   }
 })
@@ -205,11 +250,15 @@ app.post('/api/novaSerie', zValidator('json', novaSerie), async (c, next) => {
 //edit serie nou pes i reps
 app.post('/api/editSerie', zValidator('json', editSerie), async (c) => {
   const { exerciciId, kg, reps, serieId, entrenoId, descansoSeg } = await c.req.json()
-  const carga = kg * reps
   const userId = await c.get('jwtPayload').UserId
   let newPr = false
 
   try {
+    const medida = await medidaEjercicio(c, userId, exerciciId)
+    if (!medida) throw new HTTPException(404, { message: 'Ejercicio no encontrado' })
+    const errorSerie = validarSerie(kg, reps, medida)
+    if (errorSerie) throw new HTTPException(400, { message: errorSerie })
+    const carga = medida.usaPes ? cargaDe(kg, reps, medida.unitat) : 0
     //actualitzem la serie
     // descansoSeg: ausente = no tocar (clientes antiguos), null = borrar, número = fijar
     const tocaDescanso = descansoSeg !== undefined ? 1 : 0
@@ -231,6 +280,7 @@ app.post('/api/editSerie', zValidator('json', editSerie), async (c) => {
     return c.json({ message: 'Serie Actualitzada', serieId: updateSerie.results[0].SerieId, newPr: newPr, cargaTotal: updateCT.results[0].CargaTotal })
 
   } catch (error) {
+    if (error instanceof HTTPException) throw error
     throw new HTTPException(500, { message: 'error sql query' })
   }
 })
@@ -334,7 +384,8 @@ app.post('/api/downloadHistorial', zValidator('json', petition), async (c) => {
         DATE(T1.Data, 'unixepoch') AS FechaEntreno,
         T3.Nom AS NombreEjercicio,
         T2.Kg,
-        T2.Reps
+        T2.Reps,
+        T3.Unitat AS Unitat
       FROM
         Entreno AS T1
       LEFT JOIN
@@ -467,9 +518,12 @@ app.post('/api/getPesosHistorial', zValidator('json', getPesosHistorial), async 
 
   try {
     const results = await c.env.DB.prepare(`
-      SELECT e.Data, MAX(s.Kg) as PesoMaximo
+      SELECT e.Data,
+        MAX(CASE WHEN x.UsaPes = 1 THEN s.Kg ELSE s.Reps END) as PesoMaximo,
+        MAX(CASE WHEN x.UsaPes = 1 THEN s.Kg ELSE s.Reps END) as Marca
       FROM Entreno e
       JOIN Series s ON e.EntrenoId = s.EntrenoId
+      JOIN Exercici x ON x.ExerciciId = s.ExerciciId
       WHERE s.ExerciciId = ? AND e.UserId = ?
       GROUP BY e.EntrenoId
       ORDER BY e.Data DESC
@@ -490,7 +544,7 @@ app.post('/api/getCargaHistorial', zValidator('json', getCargaHistorial), async 
     const results = await c.env.DB.prepare(`
       SELECT 
         e.Data,
-        COALESCE(SUM(s.Kg * s.Reps), 0) as CargaTotal
+        COALESCE(SUM(s.Carga), 0) as CargaTotal
       FROM Entreno e
       JOIN Series s ON e.EntrenoId = s.EntrenoId
       WHERE s.ExerciciId = ? AND e.UserId = ?
@@ -1025,18 +1079,20 @@ export default {
 }
 
 /**
- * Recalcula el récord de un ejercicio desde sus series: Exercici.PR = máximo de kg (0 si no quedan series)
- * y marca PR=1 solo en las series con ese máximo. prUpdated indica si el récord ha subido.
- * El kg de la serie ya no hace falta (se mantiene el parámetro por compatibilidad con las herramientas).
+ * Recalcula el récord de un ejercicio desde sus series: Exercici.PR = máxima marca (0 si no quedan series) y marca PR=1
+ * solo en las series que la alcanzan. La marca es el peso si el ejercicio lo usa y, si no, la cantidad (segundos, metros
+ * o repeticiones). prUpdated indica si el récord ha subido. El kg de la serie ya no hace falta (se mantiene el
+ * parámetro por compatibilidad con las herramientas).
  */
 async function checkPr(c: DbCtx, userId: any, exerciciId: any, _kg?: any) {
   try {
     const db = c.env.DB;
+    const col = columnaMarca((await medidaEjercicio(c, userId, exerciciId)) ?? MEDIDA_DEFECTO);
     const [antes, despues, , marcadas] = await db.batch([
       db.prepare('SELECT PR FROM Exercici WHERE UserId=? AND ExerciciId=?').bind(userId, exerciciId),
-      db.prepare(`UPDATE Exercici SET PR=${MAX_KG_SERIES} WHERE UserId=? AND ExerciciId=? RETURNING PR`).bind(userId, exerciciId, userId, exerciciId),
+      db.prepare(`UPDATE Exercici SET PR=${maxMarcaSql(col)} WHERE UserId=? AND ExerciciId=? RETURNING PR`).bind(userId, exerciciId, userId, exerciciId),
       db.prepare('UPDATE Series SET PR=0 WHERE UserId=? AND ExerciciId=?').bind(userId, exerciciId),
-      db.prepare(`UPDATE Series SET PR=1 WHERE UserId=? AND ExerciciId=? AND Kg>0 AND Kg=${MAX_KG_SERIES} RETURNING SerieId`).bind(userId, exerciciId, userId, exerciciId),
+      db.prepare(`UPDATE Series SET PR=1 WHERE UserId=? AND ExerciciId=? AND ${col}>0 AND ${col}=${maxMarcaSql(col)} RETURNING SerieId`).bind(userId, exerciciId, userId, exerciciId),
     ]);
     const prAntes = Number((antes.results?.[0] as any)?.PR ?? 0) || 0;
     const prAhora = Number((despues.results?.[0] as any)?.PR ?? 0) || 0;
@@ -1071,7 +1127,7 @@ function updateCargaTotal(c: DbCtx,userId: any, entrenoId: any) {
 async function getCoachData(userId: number, currentEntrenoId: number, c: DbCtx) {
   // Últimos 40 entrenos (excluyendo el actual, que va aparte); limitamos por entreno, no por filas
   const historyStmt = c.env.DB.prepare(`
-    SELECT E.EntrenoId, E.Nom, E.Data, S.ExerciciId, Ex.Nom AS NomExercici, S.Kg, S.Reps
+    SELECT E.EntrenoId, E.Nom, E.Data, S.ExerciciId, Ex.Nom AS NomExercici, S.Kg, S.Reps, Ex.Unitat, Ex.UsaPes
     FROM Entreno E
     JOIN Series S ON E.EntrenoId = S.EntrenoId AND S.UserId = E.UserId
     LEFT JOIN Exercici Ex ON S.ExerciciId = Ex.ExerciciId
@@ -1103,6 +1159,8 @@ Series.SerieId,
   Series.EntrenoId,
   Series.ExerciciId,
   Exercici.Nom AS NomExercici,
+    Exercici.Unitat,
+    Exercici.UsaPes,
     Series.Kg,
     Series.Reps,
     Series.Data,

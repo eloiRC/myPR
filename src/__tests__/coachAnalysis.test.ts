@@ -24,7 +24,7 @@ function row(entrenoId: number, daysAgo: number, exId: number, kg: number, reps:
 describe('buildSessions', () => {
   it('drops warm-up sets below 50% of the session max', () => {
     const [s] = buildSessions([row(1, 1, 1, 20, 10), row(1, 1, 1, 80, 8), row(1, 1, 1, 80, 8)]);
-    expect(s.exercises.get(1)).toEqual([{ kg: 80, reps: 8 }, { kg: 80, reps: 8 }]);
+    expect(s.exercises.get(1)).toMatchObject([{ kg: 80, reps: 8 }, { kg: 80, reps: 8 }]);
   });
 
   it('orders sessions newest first', () => {

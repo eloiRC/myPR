@@ -1,4 +1,5 @@
 import { apiFetch } from '../services/api';
+import type { Unitat } from './medidas';
 
 // Función para formatear el texto (primera letra mayúscula, resto minúsculas)
 export const formatearTexto = (texto: string): string => {
@@ -13,6 +14,10 @@ export const formatearTexto = (texto: string): string => {
 export interface NuevoEjercicio {
     Nom: string;
     gruposMusculares: number[];
+    /** Cómo se mide la serie: repeticiones, segundos o metros (por defecto repeticiones) */
+    unitat?: Unitat;
+    /** Si usa peso externo (por defecto sí) */
+    usaPes?: boolean;
 }
 
 // Función para guardar un nuevo ejercicio
@@ -39,7 +44,9 @@ export const guardarNuevoEjercicio = async (
     try {
         const ejercicioGuardado = await apiFetch<{ exerciciId: number }>('/api/nouExercici', {
             nom: formatearTexto(nuevoEjercicio.Nom),
-            grupsMusculars: nuevoEjercicio.gruposMusculares.filter(gm => gm !== null)
+            grupsMusculars: nuevoEjercicio.gruposMusculares.filter(gm => gm !== null),
+            unitat: nuevoEjercicio.unitat ?? 'reps',
+            usaPes: nuevoEjercicio.usaPes ?? true
         });
         onSuccess(ejercicioGuardado.exerciciId);
     } catch (error) {

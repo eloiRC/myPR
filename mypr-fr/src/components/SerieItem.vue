@@ -6,6 +6,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { Pencil, Timer } from 'lucide-vue-next';
 import { textoDescanso } from '../composables/useRestTimer';
 import { kgTexto } from '../utils/entreno';
+import { MEDIDA_DEFECTO, cantidadDisplay, etiquetaCorta, textoSerie, type Medida } from '../utils/medidas';
 import {
   PULSACION_LARGA_MS, siguienteFase, autoScrollDelta, debeIgnorarClick, type FaseToque,
 } from '../utils/reordenarTactil';
@@ -17,8 +18,10 @@ interface Props {
   completada?: boolean;
   /** Es la siguiente serie pendiente (la del bloque «ahora») */
   actual?: boolean;
+  /** Cómo se mide el ejercicio de la serie; por defecto repeticiones con peso */
+  medida?: Medida;
 }
-const props = withDefaults(defineProps<Props>(), { completada: false, actual: false });
+const props = withDefaults(defineProps<Props>(), { completada: false, actual: false, medida: () => MEDIDA_DEFECTO });
 
 const emit = defineEmits<{
   (e: 'toggle', serieId: number): void;
@@ -169,7 +172,7 @@ onBeforeUnmount(() => {
 const estilo = computed(() => (levantada.value ? { transform: `translateY(${desplazamientoY.value}px)` } : undefined));
 const descanso = computed(() => (props.serie.DescansoSeg != null ? textoDescanso(props.serie.DescansoSeg) : ''));
 const resumenAria = computed(() =>
-  `Serie ${props.n}: ${kgTexto(props.serie.Kg)} kilos por ${props.serie.Reps} repeticiones. ${props.completada ? 'Hecha' : 'Pendiente'}${props.serie.PR ? ', récord personal' : ''}`);
+  `Serie ${props.n}: ${textoSerie(props.serie.Kg, props.serie.Reps, props.medida)}. ${props.completada ? 'Hecha' : 'Pendiente'}${props.serie.PR ? ', récord personal' : ''}`);
 </script>
 
 <template>
@@ -189,8 +192,9 @@ const resumenAria = computed(() =>
       <span class="fila-num" aria-hidden="true">{{ n }}</span>
       <span class="fila-datos">
         <span class="fila-cifras" aria-hidden="true">
-          <span class="kg">{{ kgTexto(serie.Kg) }}</span><span class="por">×</span><span class="reps">{{ serie.Reps }}</span>
-          <span class="uds">kg · reps</span>
+          <template v-if="medida.usaPes"><span class="kg">{{ kgTexto(serie.Kg) }}</span><span class="por">×</span></template>
+          <span class="reps">{{ cantidadDisplay(serie.Reps, medida.unitat) }}</span>
+          <span class="uds">{{ medida.usaPes ? `kg · ${etiquetaCorta(medida.unitat)}` : etiquetaCorta(medida.unitat) }}</span>
         </span>
         <span v-if="descanso || serie.PR" class="fila-meta" aria-hidden="true">
           <span v-if="serie.PR" class="fila-pr">PR</span>

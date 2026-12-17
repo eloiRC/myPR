@@ -14,6 +14,10 @@ import JudgeLights from '../components/JudgeLights.vue';
 import BottomSheet from '../components/BottomSheet.vue';
 import GrupoChips from '../components/listas/GrupoChips.vue';
 import { kgDisplay } from '../utils/segmentos';
+import ControlMedida from '../components/ControlMedida.vue';
+import {
+  medidaDe, mismaMedida, marcaDisplay, marcaTexto, rotuloMarca, tituloMarca, nombreMarca, unidadMarca, marcaDeFila, type Unitat,
+} from '../utils/medidas';
 import { recordEjercicio } from '../utils/record';
 import { esArchivado } from '../utils/archivado';
 import { eliminarConDeshacer } from '../composables/useDeshacer';
@@ -35,6 +39,9 @@ interface Ejercicio {
   DescansoSeg?: number | null;
   /** 1 = archivado (no disponible para series nuevas; su historial se conserva) */
   Archivat?: number;
+  /** Cómo se mide la serie (reps, s o m) y si usa peso; ausentes en datos antiguos = reps con peso */
+  Unitat?: Unitat | null;
+  UsaPes?: number | null;
   GrupMuscular1: number | null;
   GrupMuscular2: number | null;
   GrupMuscular3: number | null;
@@ -61,6 +68,8 @@ interface GrupoMuscular {
 interface PesoHistorial {
   Data: number;
   PesoMaximo: number;
+  /** Máximo de la métrica del ejercicio (kg o cantidad); en respuestas antiguas solo está PesoMaximo */
+  Marca?: number;
 }
 
 // Definir la interfaz para el historial de carga
@@ -80,7 +89,11 @@ const error = ref('');
 const editando = ref(false);
 const cargadoCompleto = computed(() => ejercicio.value !== null && gruposMusculares.value.length > 0);
 const errorEdicion = ref('');
-const ejercicioEditado = ref({ Nom: '' });
+const ejercicioEditado = ref<{ Nom: string; unitat: Unitat; usaPes: boolean }>({ Nom: '', unitat: 'reps', usaPes: true });
+// Cómo se mide el ejercicio (guardado): define unidad del récord y de las gráficas
+const medida = computed(() => medidaDe(ejercicio.value));
+const medidaCambiada = computed(() => editando.value
+  && !mismaMedida(medida.value, { unitat: ejercicioEditado.value.unitat, usaPes: ejercicioEditado.value.usaPes }));
 const gruposSeleccionados = ref<(number | null)[]>([]);
 // Descanso por defecto (opcional): vacío = el global del usuario
 const descansoEditado = ref<number | null>(null);
@@ -91,7 +104,7 @@ const onDescansoInput = (e: Event) => {
 
 const iniciarEdicion = () => {
   if (!ejercicio.value) return;
-  ejercicioEditado.value = { Nom: ejercicio.value.Nom };
+  ejercicioEditado.value = { Nom: ejercicio.value.Nom, unitat: medida.value.unitat, usaPes: medida.value.usaPes };
   descansoEditado.value = ejercicio.value.DescansoSeg ?? null;
   gruposSeleccionados.value = [
     ejercicio.value.GrupMuscular1,
@@ -110,6 +123,8 @@ const cancelarEdicion = () => { editando.value = false; };
 // Foto del formulario al abrirlo, para saber si hay cambios sin guardar
 const instantanea = () => JSON.stringify([
   ejercicioEditado.value.Nom,
+  ejercicioEditado.value.unitat,
+  ejercicioEditado.value.usaPes,
   descansoEditado.value,
   [...gruposSeleccionados.value].filter(g => g !== null).sort(),
 ]);
@@ -149,7 +164,9 @@ const guardarEdicionEjercicio = async () => {
       exerciciId: ejercicio.value.ExerciciId,
       nom: ejercicioEditado.value.Nom.trim(),
       grupsMusculars: groups,
-      descansoSeg: d
+      descansoSeg: d,
+      unitat: ejercicioEditado.value.unitat,
+      usaPes: ejercicioEditado.value.usaPes
     });
     await loadEjercicio();
     editando.value = false;
@@ -233,12 +250,12 @@ const chartData = computed(() => {
     });
   });
   
-  const data = sortedData.map(h => h.PesoMaximo);
+  const data = sortedData.map(marcaDeFila);
   
   return {
     labels,
     datasets: [
-      roundedLineDataset('Peso máximo (kg)', data, CHART_COLORS.pr)
+      roundedLineDataset(`${nombreMarca(medida.value)} (${unidadMarca(medida.value)})`, data, CHART_COLORS.pr)
     ]
   };
 });
@@ -269,10 +286,10 @@ const chartDataCarga = computed(() => {
 });
 
 // Opciones para la gráfica de PR
-const chartOptions = roundedChartOptions({
-  yTitle: 'Peso máximo (kg)',
-  tooltipLabel: (v) => `Peso: ${v} kg`,
-});
+const chartOptions = computed(() => roundedChartOptions({
+  yTitle: `${nombreMarca(medida.value)} (${unidadMarca(medida.value)})`,
+  tooltipLabel: (v) => `${nombreMarca(medida.value)}: ${marcaTexto(v, medida.value)}`,
+}));
 
 // Opciones para la gráfica de carga
 const chartOptionsCarga = roundedChartOptions({
@@ -396,12 +413,12 @@ onMounted(loadEjercicio);
           <JudgeLights :lit="record.valor > 0 ? 3 : 0" size="md" rotulo="Récord" :label="record.valor > 0 ? 'Récord registrado' : 'Sin récord'" />
         </div>
         <div v-if="record.valor > 0" class="hero-valor">
-          <SegDisplay :value="kgDisplay(record.valor)" tone="white" :label="`${kgDisplay(record.valor).replace('.', ',')} kg`" class="hero-seg" />
-          <span class="hero-unidad">kg</span>
+          <SegDisplay :value="marcaDisplay(record.valor, medida)" tone="white" :label="marcaTexto(record.valor, medida)" class="hero-seg" />
+          <span class="hero-unidad">{{ rotuloMarca(medida) }}</span>
         </div>
         <div v-else class="hero-valor">
           <SegDisplay value="--" tone="muted" label="Sin récord" class="hero-seg" />
-          <span class="hero-unidad">kg</span>
+          <span class="hero-unidad">{{ rotuloMarca(medida) }}</span>
         </div>
         <div class="hero-grupos" v-if="gruposActuales.length">
           <span v-for="(g, i) in gruposActuales" :key="i" class="grupo">{{ g }}</span>
@@ -433,7 +450,7 @@ onMounted(loadEjercicio);
 
       <!-- Gráfica de evolución -->
       <div class="chart-panel">
-        <h2>Evolución del peso máximo</h2>
+        <h2>{{ tituloMarca(medida) }}</h2>
         <div v-if="chartData" class="chart-wrap">
           <Line :data="chartData" :options="chartOptions" />
         </div>
@@ -443,7 +460,7 @@ onMounted(loadEjercicio);
       </div>
 
       <!-- Gráfica de carga -->
-      <div class="chart-panel">
+      <div v-if="medida.usaPes" class="chart-panel">
         <h2>Evolución de la carga total</h2>
         <div v-if="chartDataCarga" class="chart-wrap">
           <Line :data="chartDataCarga" :options="chartOptionsCarga" />
@@ -474,6 +491,7 @@ onMounted(loadEjercicio);
           <label>Grupos musculares</label>
           <GrupoChips v-model="gruposSeleccionados" :grupos="gruposMusculares" />
         </div>
+        <ControlMedida id="detalle" v-model:unitat="ejercicioEditado.unitat" v-model:usa-pes="ejercicioEditado.usaPes" :aviso-cambio="medidaCambiada && historialPesos.length > 0" />
         <div class="form-group descanso-ejercicio">
           <label for="edit-descanso">Descanso por defecto (s), opcional</label>
           <input id="edit-descanso" type="number" inputmode="numeric" class="form-control" min="0" :max="DURACION_MAX_SEG" step="5" :value="descansoEditado ?? ''" placeholder="Global (0 = sin descanso)" @input="onDescansoInput" />

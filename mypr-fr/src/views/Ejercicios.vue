@@ -8,7 +8,9 @@ import { apiFetch } from '../services/api';
 import BottomSheet from '../components/BottomSheet.vue';
 import FilaEjercicio from '../components/listas/FilaEjercicio.vue';
 import GrupoChips from '../components/listas/GrupoChips.vue';
+import ControlMedida from '../components/ControlMedida.vue';
 import { separarArchivados } from '../utils/archivado';
+import { medidaDe, mismaMedida, type Unitat } from '../utils/medidas';
 
 const authStore = useAuthStore();
 
@@ -20,6 +22,9 @@ interface Ejercicio {
   PR: number;
   /** 1 = archivado (no disponible para series nuevas; su historial se conserva) */
   Archivat?: number;
+  /** Cómo se mide la serie (reps, s o m) y si usa peso; ausentes en datos antiguos = reps con peso */
+  Unitat?: Unitat | null;
+  UsaPes?: number | null;
   GrupMuscular1: number | null;
   GrupMuscular2: number | null;
   GrupMuscular3: number | null;
@@ -53,14 +58,21 @@ const verArchivados = ref(false);
 // Estado del formulario
 const nuevoEjercicio = ref({
   nombre: '',
-  gruposMusculares: [] as (number | null)[]
+  gruposMusculares: [] as (number | null)[],
+  unitat: 'reps' as Unitat,
+  usaPes: true
 });
 
 // Estado para edición de ejercicio
 const ejercicioEditado = ref({
   nombre: '',
-  gruposMusculares: [] as (number | null)[]
+  gruposMusculares: [] as (number | null)[],
+  unitat: 'reps' as Unitat,
+  usaPes: true
 });
+// El aviso de «se reinterpreta el historial» sale cuando la medida elegida difiere de la guardada
+const medidaCambiada = computed(() => !!editandoEjercicio.value
+  && !mismaMedida(medidaDe(editandoEjercicio.value), { unitat: ejercicioEditado.value.unitat, usaPes: ejercicioEditado.value.usaPes }));
 
 const gruposDe = (e: Ejercicio): (number | null)[] =>
   [e.GrupMuscular1, e.GrupMuscular2, e.GrupMuscular3, e.GrupMuscular4, e.GrupMuscular5];
@@ -133,7 +145,9 @@ const loadGruposMusculares = async () => {
 const resetForm = () => {
   nuevoEjercicio.value = {
     nombre: '',
-    gruposMusculares: []
+    gruposMusculares: [],
+    unitat: 'reps',
+    usaPes: true
   };
   formError.value = '';
 };
@@ -170,7 +184,9 @@ const guardarEjercicio = async () => {
   await guardarNuevoEjercicio(
     {
       Nom: nuevoEjercicio.value.nombre,
-      gruposMusculares: nuevoEjercicio.value.gruposMusculares.filter((gm): gm is number => gm !== null)
+      gruposMusculares: nuevoEjercicio.value.gruposMusculares.filter((gm): gm is number => gm !== null),
+      unitat: nuevoEjercicio.value.unitat,
+      usaPes: nuevoEjercicio.value.usaPes
     },
     async () => {
       // Recargar la lista de ejercicios
@@ -212,6 +228,9 @@ const iniciarEdicionEjercicio = (ejercicio: Ejercicio) => {
   // Preparar el estado de edición
   ejercicioEditado.value.nombre = ejercicio.Nom;
   ejercicioEditado.value.gruposMusculares = gruposDe(ejercicio).filter((g): g is number => !!g);
+  const medida = medidaDe(ejercicio);
+  ejercicioEditado.value.unitat = medida.unitat;
+  ejercicioEditado.value.usaPes = medida.usaPes;
 };
 
 // Cancelar edición de ejercicio
@@ -220,7 +239,9 @@ const cancelarEdicionEjercicio = () => {
   formError.value = '';
   ejercicioEditado.value = {
     nombre: '',
-    gruposMusculares: []
+    gruposMusculares: [],
+    unitat: 'reps',
+    usaPes: true
   };
 };
 
@@ -241,14 +262,21 @@ const guardarEdicionEjercicio = async () => {
   try {
     guardando.value = true;
 
-    await apiFetch('/api/editExercici', {
+    const resp = await apiFetch<{ recalculat?: boolean }>('/api/editExercici', {
       exerciciId: editandoEjercicio.value.ExerciciId,
       nom: formatearTexto(ejercicioEditado.value.nombre),
-      grupsMusculars: ejercicioEditado.value.gruposMusculares.filter(gm => gm !== null)
+      grupsMusculars: ejercicioEditado.value.gruposMusculares.filter(gm => gm !== null),
+      unitat: ejercicioEditado.value.unitat,
+      usaPes: ejercicioEditado.value.usaPes
     });
 
     cancelarEdicionEjercicio();
     await loadEjercicios();
+    if (resp?.recalculat) {
+      ejercicioAlertMessage.value = 'Historial recalculado con la nueva medida';
+      showEjercicioAlert.value = true;
+      setTimeout(() => { showEjercicioAlert.value = false; }, 3000);
+    }
   } catch (err: any) {
     formError.value = err.message || 'Error al editar el ejercicio';
     console.error('Error al editar ejercicio:', err);
@@ -343,6 +371,7 @@ onMounted(() => {
         :key="ejercicio.ExerciciId"
         :nombre="ejercicio.Nom"
         :pr="ejercicio.PR"
+        :medida="medidaDe(ejercicio)"
         :grupos="nombresGrupos(ejercicio)"
         @abrir="verDetalleEjercicio(ejercicio.ExerciciId)"
         @editar="iniciarEdicionEjercicio(ejercicio)"
@@ -367,6 +396,7 @@ onMounted(() => {
             :key="ejercicio.ExerciciId"
             :nombre="ejercicio.Nom"
             :pr="ejercicio.PR"
+            :medida="medidaDe(ejercicio)"
             :grupos="nombresGrupos(ejercicio)"
             archivado
             @abrir="verDetalleEjercicio(ejercicio.ExerciciId)"
@@ -387,6 +417,7 @@ onMounted(() => {
           <label>Grupos musculares</label>
           <GrupoChips v-model="nuevoEjercicio.gruposMusculares" :grupos="gruposMusculares" />
         </div>
+        <ControlMedida id="nuevo" v-model:unitat="nuevoEjercicio.unitat" v-model:usa-pes="nuevoEjercicio.usaPes" />
         <div v-if="formError" class="error-message" role="alert">{{ formError }}</div>
         <div class="form-actions">
           <button type="button" @click="cerrarForm" class="btn btn-secondary">Cancelar</button>
@@ -406,6 +437,7 @@ onMounted(() => {
           <label>Grupos musculares</label>
           <GrupoChips v-model="ejercicioEditado.gruposMusculares" :grupos="gruposMusculares" />
         </div>
+        <ControlMedida id="edit" v-model:unitat="ejercicioEditado.unitat" v-model:usa-pes="ejercicioEditado.usaPes" :aviso-cambio="medidaCambiada" />
         <div v-if="formError" class="error-message" role="alert">{{ formError }}</div>
         <div class="form-actions">
           <button type="button" @click="cancelarEdicionEjercicio" class="btn btn-secondary">Cancelar</button>

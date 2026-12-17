@@ -32,8 +32,12 @@ describe('Schema validation', () => {
       expect(result.reps).toBe(10);
     });
 
-    it('should reject zero kg', () => {
-      expect(() => novaSerie.parse({ entrenoId: 1, exerciciId: 1, kg: 0, reps: 10 })).toThrow();
+    it('acepta kg 0 (ejercicios sin peso); si ese ejercicio exige peso lo rechaza el servidor según su medida', () => {
+      expect(() => novaSerie.parse({ entrenoId: 1, exerciciId: 1, kg: 0, reps: 10 })).not.toThrow();
+    });
+
+    it('rechaza kg negativo', () => {
+      expect(() => novaSerie.parse({ entrenoId: 1, exerciciId: 1, kg: -1, reps: 10 })).toThrow();
     });
 
     it('should reject negative reps', () => {

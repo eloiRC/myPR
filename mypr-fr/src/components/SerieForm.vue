@@ -5,8 +5,11 @@ import { Plus, Minus, Timer, Trash2 } from 'lucide-vue-next';
 import BuscadorSelect from './BuscadorSelect.vue';
 import { formatKgInput } from '../utils/pesoFormula';
 import { DURACIONES_PRESET, DURACION_MIN_SEG, DURACION_MAX_SEG, descansoAceptable, textoDescanso } from '../composables/useRestTimer';
-import { parseKgEscrito, resolverKgAlSalir, sumarKg, sumarReps, PASO_KG, PASO_REPS } from '../utils/kgInput';
+import { parseKgEscrito, resolverKgAlSalir, sumarKg, sumarReps, PASO_KG } from '../utils/kgInput';
 import { ejerciciosSeleccionables } from '../utils/archivado';
+import {
+  medidaDe, mismaMedida, validarSerie, textoSerie, nombreUnitat, pasoCantidad, cantidadInicial, cargaDe, type Medida,
+} from '../utils/medidas';
 
 // Contador a nivel de módulo: ids únicos por instancia para que cada <label for> apunte a su input
 let contadorInstancias = 0;
@@ -52,8 +55,22 @@ watch(() => props.ejercicioId, v => { ejercicioIdLocal.value = v; });
 watch(() => props.kg, v => { kgLocal.value = v; });
 watch(() => props.reps, v => { repsLocal.value = v; });
 
-watch(ejercicioIdLocal, (v) => {
+// Al elegir otro ejercicio con otra medida los campos se reinician (8 reps no son 8 segundos); si hay una
+// serie anterior de ese ejercicio, el padre la envía en ultimaSerie y se parte de ella.
+watch(ejercicioIdLocal, (v, antes) => {
+  const previa = medidaDe(props.ejercicios.find((e: any) => e.ExerciciId === antes));
+  const nueva = medidaDe(props.ejercicios.find((e: any) => e.ExerciciId === v));
+  if (!mismaMedida(previa, nueva)) {
+    if (!nueva.usaPes) kgLocal.value = 0;
+    if (previa.unitat !== nueva.unitat) repsLocal.value = cantidadInicial(nueva.unitat);
+    errorLocal.value = '';
+  }
   if (v !== props.ejercicioId) emit('ejercicioChange', v);
+});
+watch(() => props.ultimaSerie, (u) => {
+  if (props.mode !== 'crear' || !u) return;
+  kgLocal.value = medida.value.usaPes ? u.Kg : 0;
+  repsLocal.value = u.Reps;
 });
 
 const textos = computed(() => props.mode === 'crear'
@@ -63,7 +80,13 @@ const textos = computed(() => props.mode === 'crear'
 // Sin archivados; al editar se mantiene el ejercicio original de la serie para que su nombre se vea
 const opcionesEjercicio = computed(() => ejerciciosSeleccionables(props.ejercicios, props.mode === 'editar' ? props.ejercicioId : null));
 
-const cargaCalculada = computed(() => kgLocal.value * repsLocal.value);
+// Cómo se mide el ejercicio elegido: define si hay campo de peso y qué significa la cantidad
+const medida = computed<Medida>(() => medidaDe(props.ejercicios.find((e: any) => e.ExerciciId === ejercicioIdLocal.value)));
+const pasoCant = computed(() => pasoCantidad(medida.value.unitat));
+const nombreCant = computed(() => nombreUnitat(medida.value.unitat));
+const kgEfectivo = computed(() => (medida.value.usaPes ? kgLocal.value : 0));
+const cargaCalculada = computed(() => cargaDe(kgEfectivo.value, repsLocal.value, medida.value));
+const textoUltima = computed(() => (props.ultimaSerie ? textoSerie(props.ultimaSerie.Kg, props.ultimaSerie.Reps, medida.value) : ''));
 const mensajeError = computed(() => errorLocal.value || props.error);
 
 const ajustarKg = (delta: number) => { kgLocal.value = sumarKg(kgLocal.value, delta); errorLocal.value = ''; };
@@ -101,6 +124,7 @@ const onDescansoInput = (e: Event) => {
   errorLocal.value = '';
 };
 
+// Cantidad entera: se descartan decimales y signos al escribir
 const onRepsInput = (e: Event) => {
   const n = parseInt((e.target as HTMLInputElement).value, 10);
   repsLocal.value = isNaN(n) ? 0 : n;
@@ -109,8 +133,13 @@ const onRepsInput = (e: Event) => {
 
 const enviar = () => {
   if (props.saving) return;
-  if (!ejercicioIdLocal.value || kgLocal.value <= 0 || repsLocal.value <= 0) {
-    errorLocal.value = 'Completa todos los campos correctamente (mínimo 0.5kg)';
+  if (!ejercicioIdLocal.value) {
+    errorLocal.value = 'Elige un ejercicio';
+    return;
+  }
+  const fallo = validarSerie(kgEfectivo.value, repsLocal.value, medida.value);
+  if (fallo) {
+    errorLocal.value = fallo;
     return;
   }
   const d = descansoLocal.value;
@@ -119,7 +148,7 @@ const enviar = () => {
     return;
   }
   errorLocal.value = '';
-  emit('submit', { ejercicioId: ejercicioIdLocal.value, kg: kgLocal.value, reps: repsLocal.value, descansoSeg: d });
+  emit('submit', { ejercicioId: ejercicioIdLocal.value, kg: kgEfectivo.value, reps: repsLocal.value, descansoSeg: d });
 };
 </script>
 
@@ -133,10 +162,10 @@ const enviar = () => {
       </div>
     </div>
     <p v-if="ultimaSerie" class="ultima">
-      Última serie <strong>{{ ultimaSerie.Kg }} kg × {{ ultimaSerie.Reps }}</strong>
+      Última serie <strong>{{ textoUltima }}</strong>
     </p>
-    <div class="steppers">
-      <div class="campo">
+    <div class="steppers" :class="{ 'steppers--uno': !medida.usaPes }">
+      <div v-if="medida.usaPes" class="campo">
         <label class="rotulo" :for="`${uid}-kg`">Peso (kg)</label>
         <div class="stepper">
           <button type="button" @click="ajustarKg(-PASO_KG)" aria-label="Restar 2,5 kg"><Minus :size="20" :stroke-width="2.5" /></button>
@@ -145,15 +174,15 @@ const enviar = () => {
         </div>
       </div>
       <div class="campo">
-        <label class="rotulo" :for="`${uid}-reps`">Reps</label>
+        <label class="rotulo" :for="`${uid}-reps`">{{ nombreCant }}</label>
         <div class="stepper">
-          <button type="button" @click="ajustarReps(-PASO_REPS)" aria-label="Restar una repetición"><Minus :size="20" :stroke-width="2.5" /></button>
-          <input :id="`${uid}-reps`" type="number" inputmode="numeric" :value="repsLocal || ''" @input="onRepsInput" min="1" step="1">
-          <button type="button" @click="ajustarReps(PASO_REPS)" aria-label="Sumar una repetición"><Plus :size="20" :stroke-width="2.5" /></button>
+          <button type="button" @click="ajustarReps(-pasoCant)" :aria-label="`Restar ${pasoCant} ${medida.unitat === 'reps' ? 'repetición' : nombreCant.toLowerCase()}`"><Minus :size="20" :stroke-width="2.5" /></button>
+          <input :id="`${uid}-reps`" type="number" inputmode="numeric" :value="repsLocal || ''" @input="onRepsInput" min="1" step="1" :title="`Cantidad en ${nombreCant.toLowerCase()}`">
+          <button type="button" @click="ajustarReps(pasoCant)" :aria-label="`Sumar ${pasoCant} ${medida.unitat === 'reps' ? 'repetición' : nombreCant.toLowerCase()}`"><Plus :size="20" :stroke-width="2.5" /></button>
         </div>
       </div>
     </div>
-    <div v-if="kgLocal > 0 && repsLocal > 0" class="total"><span class="rotulo">Total</span><span class="total-valor">{{ cargaCalculada }} kg</span></div>
+    <div v-if="medida.usaPes && kgLocal > 0 && repsLocal > 0" class="total"><span class="rotulo">Total</span><span class="total-valor">{{ cargaCalculada }} kg</span></div>
     <details class="mas-opciones">
       <summary>Más opciones<span v-if="resumenDescanso" class="mas-opciones-resumen"><Timer :size="13" :stroke-width="2" />{{ resumenDescanso }}</span></summary>
       <div class="campo descanso-group">
@@ -207,6 +236,7 @@ const enviar = () => {
 .ultima strong { color: var(--n8); font-variant-numeric: tabular-nums; }
 
 .steppers { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.steppers--uno { grid-template-columns: 1fr; }
 .stepper {
   display: grid;
   grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;

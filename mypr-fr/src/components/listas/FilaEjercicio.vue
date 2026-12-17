@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Pencil } from 'lucide-vue-next';
 import SegDisplay from '../SegDisplay.vue';
-import { kgDisplay } from '../../utils/segmentos';
+import { marcaDisplay, marcaTexto, rotuloMarca, MEDIDA_DEFECTO, type Medida } from '../../utils/medidas';
 
 // Fila del índice de ejercicios: nombre, grupos musculares y récord en segmentos.
 // archivado: ejercicio ya no disponible (se muestra apagado, con su historial intacto).
-defineProps<{ nombre: string; pr: number; grupos: string[]; archivado?: boolean }>();
+// medida: cómo se mide el ejercicio; el récord es el peso (kg) o, sin peso, la cantidad (reps, seg o m).
+withDefaults(defineProps<{ nombre: string; pr: number; grupos: string[]; archivado?: boolean; medida?: Medida }>(), { medida: () => MEDIDA_DEFECTO });
 const emit = defineEmits<{ (e: 'abrir'): void; (e: 'editar'): void }>();
 </script>
 
@@ -21,8 +22,8 @@ const emit = defineEmits<{ (e: 'abrir'): void; (e: 'editar'): void }>();
       </span>
       <span class="fe-pr">
         <template v-if="pr > 0">
-          <SegDisplay :value="kgDisplay(pr)" tone="white" :label="`Récord ${kgDisplay(pr).replace('.', ',')} kg`" class="fe-seg" />
-          <span class="fe-unidad">kg</span>
+          <SegDisplay :value="marcaDisplay(pr, medida)" tone="white" :label="`Récord ${marcaTexto(pr, medida)}`" class="fe-seg" />
+          <span class="fe-unidad">{{ rotuloMarca(medida) }}</span>
         </template>
         <span v-else class="fe-sinpr">sin PR</span>
       </span>

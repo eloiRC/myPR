@@ -33,16 +33,24 @@ export const petition = z.object({})
 
 export const getGrupsMusculars = z.object({})
 
+// Medida del ejercicio: qué significa «reps» (repeticiones, segundos o metros) y si usa peso. Ausente = no tocar / por defecto
+export const unitatOpt = z.enum(['reps', 's', 'm']).optional()
+export const usaPesOpt = z.boolean().optional()
+
 export const nouExercici = z.object({
   nom: z.string().min(3),
-  grupsMusculars: z.number().int().positive().array().min(1).max(5)
+  grupsMusculars: z.number().int().positive().array().min(1).max(5),
+  unitat: unitatOpt,
+  usaPes: usaPesOpt
 })
 
 export const editExercici = z.object({
   exerciciId: z.number().min(1),
   nom: z.string().min(3),
   grupsMusculars: z.number().int().positive().array().min(1).max(5),
-  descansoSeg: descansoOpt
+  descansoSeg: descansoOpt,
+  unitat: unitatOpt,
+  usaPes: usaPesOpt
 })
 
 export const getEntreno = z.object({
@@ -72,8 +80,8 @@ export const editEntreno = z.object({
 export const novaSerie = z.object({
   entrenoId: z.number().min(1),
   exerciciId: z.number().min(1),
-  kg: z.number().positive().max(1000),
-  reps: z.number().int().positive().max(1000),
+  kg: z.number().min(0).max(1000),
+  reps: z.number().int().positive().max(100000),
   descansoSeg: descansoOpt
 })
 
@@ -81,8 +89,8 @@ export const editSerie = z.object({
   serieId: z.number().min(1),
   entrenoId: z.number().min(1),
   exerciciId: z.number().min(1),
-  kg: z.number().positive().max(1000),
-  reps: z.number().int().positive().max(1000),
+  kg: z.number().min(0).max(1000),
+  reps: z.number().int().positive().max(100000),
   descansoSeg: descansoOpt
 })
 

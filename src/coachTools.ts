@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import type { LlmToolDef } from './llm/types';
 import { restSegOrNoneSchema, REST_MIN_SEG, REST_MAX_SEG } from './schema';
+import { cargaDe, medidaDe, validarSerie, etiquetaUnitat, type Medida } from './medidas';
 import { MEMORY_KINDS, MEMORY_STATUSES, MAX_MEMORY_TEXT, deleteMemory, insertMemory, updateMemory } from './coachMemory';
 
 export const MAX_SETS_PER_CALL = 30;
@@ -12,7 +13,8 @@ export const AUTO_NAME_REGEX = /^Entreno #\d+$/;
 // ---------- Schemas de entrada (zod) ----------
 
 const kgSchema = z.number().min(0).max(1000);
-const repsSchema = z.number().int().positive().max(1000);
+// «reps» es la cantidad de la serie: repeticiones, segundos o metros según el ejercicio (el tope real lo pone validarSerie)
+const repsSchema = z.number().int().positive().max(100000);
 const idSchema = z.number().int().positive();
 // Descanso en segundos (15-900). En edit_set / set_exercise_rest, null = borrar el valor.
 const restSchema = restSegOrNoneSchema;
@@ -36,6 +38,9 @@ export const updateWorkoutInput = z.object({
 }).refine(v => v.name !== undefined || v.description !== undefined || v.rating !== undefined, { message: 'Indica al menos un campo a cambiar' });
 export const createExerciseInput = z.object({
   name: z.string().trim().min(3).max(80),
+  // Medida del ejercicio: qué mide «reps» y si usa peso (por defecto, repeticiones con peso)
+  unit: z.enum(['reps', 's', 'm']).optional(),
+  usesWeight: z.boolean().optional(),
   muscleGroupIds: z.array(idSchema).min(1).max(5),
   /** true solo si el usuario confirmó que es distinto de los ejercicios parecidos que devolvió el aviso */
   confirmedNew: z.boolean().optional(),
@@ -65,7 +70,7 @@ const obj = (properties: Record<string, unknown>, required: string[]) => ({
 export const TOOL_DEFS: LlmToolDef[] = [
   {
     name: 'add_sets',
-    description: `Añade series al entreno actual. Una entrada por serie individual (4 series iguales = 4 entradas). Máximo ${MAX_SETS_PER_CALL} por llamada. Usa SOLO exerciseId del catálogo del usuario (o de un ejercicio creado antes con create_exercise). kg con máximo 1 decimal (0 permitido solo para peso corporal), reps entero positivo. restSec (opcional, úsalo solo cuando aporte algo): descanso en segundos de ESA serie (${REST_MIN_SEG} a ${REST_MAX_SEG}), o 0 para "sin descanso" (superserie/circuito: el temporizador no arranca). Omítelo para heredar el del ejercicio o el del usuario.`,
+    description: `Añade series al entreno actual. Una entrada por serie individual (4 series iguales = 4 entradas). Máximo ${MAX_SETS_PER_CALL} por llamada. Usa SOLO exerciseId del catálogo del usuario (o de un ejercicio creado antes con create_exercise). kg con máximo 1 decimal; reps es la CANTIDAD de la serie, entero positivo, y su unidad depende del ejercicio (en el catálogo: sin marca = repeticiones, "[segundos]" = segundos, "[metros]" = metros) y los ejercicios marcados "sin peso" llevan kg 0. restSec (opcional, úsalo solo cuando aporte algo): descanso en segundos de ESA serie (${REST_MIN_SEG} a ${REST_MAX_SEG}), o 0 para "sin descanso" (superserie/circuito: el temporizador no arranca). Omítelo para heredar el del ejercicio o el del usuario.`,
     parameters: obj({
       sets: { type: 'array', items: obj({ exerciseId: { type: 'integer' }, kg: { type: 'number' }, reps: { type: 'integer' }, restSec: { type: ['integer', 'null'] } }, ['exerciseId', 'kg', 'reps']) },
     }, ['sets']),
@@ -92,8 +97,8 @@ export const TOOL_DEFS: LlmToolDef[] = [
   },
   {
     name: 'create_exercise',
-    description: 'Crea un ejercicio nuevo en el catálogo del usuario. Úsalo solo si no existe uno equivalente en el catálogo. muscleGroupIds: de 1 a 5 ids del catálogo de grupos musculares. Devuelve el exerciseId para usarlo en add_sets. Si el nombre se parece a ejercicios existentes, falla y los lista: usa uno de ellos o, solo si el usuario confirma que es un ejercicio realmente distinto, repite la llamada con confirmedNew: true.',
-    parameters: obj({ name: { type: 'string' }, muscleGroupIds: { type: 'array', items: { type: 'integer' } }, confirmedNew: { type: 'boolean' } }, ['name', 'muscleGroupIds']),
+    description: 'Crea un ejercicio nuevo en el catálogo del usuario. Úsalo solo si no existe uno equivalente en el catálogo. unit: lo que mide la cantidad de cada serie: "reps" (repeticiones, por defecto), "s" (segundos, isométricos) o "m" (metros, acarreos, trineo, remo, ski erg). usesWeight: false si el ejercicio no lleva carga externa (plancha, remo ergómetro, burpee broad jump); por defecto true. muscleGroupIds: de 1 a 5 ids del catálogo de grupos musculares. Devuelve el exerciseId para usarlo en add_sets. Si el nombre se parece a ejercicios existentes, falla y los lista: usa uno de ellos o, solo si el usuario confirma que es un ejercicio realmente distinto, repite la llamada con confirmedNew: true.',
+    parameters: obj({ name: { type: 'string' }, muscleGroupIds: { type: 'array', items: { type: 'integer' } }, unit: { type: 'string', enum: ['reps', 's', 'm'] }, usesWeight: { type: 'boolean' }, confirmedNew: { type: 'boolean' } }, ['name', 'muscleGroupIds']),
   },
   {
     name: 'save_memory',
@@ -248,6 +253,21 @@ function zodMessage(e: z.ZodError): string {
   return e.issues.map(i => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ');
 }
 
+/** Medidas (unidad y uso de peso) de varios ejercicios del usuario, por id */
+async function medidasDe(ctx: ToolContext, ids: number[]): Promise<Map<number, Medida>> {
+  const out = new Map<number, Medida>();
+  const uniq = Array.from(new Set(ids));
+  if (!uniq.length) return out;
+  try {
+    const { results } = await ctx.db.prepare(`SELECT ExerciciId, Unitat, UsaPes FROM Exercici WHERE UserId = ? AND ExerciciId IN (${uniq.map(() => '?').join(',')})`).bind(ctx.userId, ...uniq).all();
+    for (const r of (results || []) as any[]) out.set(Number(r.ExerciciId), medidaDe(r));
+  } catch (e) {
+    // Sin lectura de medidas se asume repeticiones con peso; addSerie vuelve a validar con la medida real
+    console.error('No se pudieron leer las medidas de los ejercicios:', e);
+  }
+  return out;
+}
+
 async function getOwnSet(ctx: ToolContext, serieId: number) {
   return ctx.db.prepare('SELECT * FROM Series WHERE SerieId = ? AND UserId = ? AND EntrenoId = ?')
     .bind(serieId, ctx.userId, ctx.entrenoId).first<any>();
@@ -263,6 +283,12 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
         if (invalid.length) return fail(`exerciseId no válidos (no están en el catálogo): ${invalid.join(', ')}. No se ha añadido ninguna serie.`);
         const archived = Array.from(new Set(p.data.sets.map(s => s.exerciseId).filter(id => ctx.archivedExerciseIds?.has(id))));
         if (archived.length) return fail(`${archivedMessage(archived)} No se ha añadido ninguna serie.`);
+        const medidas = await medidasDe(ctx, p.data.sets.map(s => s.exerciseId));
+        for (const [i, s] of p.data.sets.entries()) {
+          const m = medidas.get(s.exerciseId) ?? medidaDe(null);
+          const err = validarSerie(round1(s.kg), s.reps, m);
+          if (err) return fail(`Serie ${i + 1} (exerciseId ${s.exerciseId}, la cantidad se mide en ${etiquetaUnitat(m.unitat)}${m.usaPes ? '' : ', ejercicio sin peso'}): ${err} No se ha añadido ninguna serie.`);
+        }
         const added: { serieId: number; exerciseId: number; kg: number; reps: number; restSec: number | null; newPr: boolean }[] = [];
         let cargaTotal = 0;
         try {
@@ -291,11 +317,15 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
         if (exerciseId !== row.ExerciciId && ctx.archivedExerciseIds?.has(exerciseId)) return fail(`${archivedMessage([exerciseId])} No se ha modificado la serie.`);
         const kg = round1(p.data.kg ?? row.Kg);
         const reps = p.data.reps ?? row.Reps;
+        const medida = (await medidasDe(ctx, [exerciseId])).get(exerciseId) ?? medidaDe(null);
+        const errSerie = validarSerie(kg, reps, medida);
+        if (errSerie) return fail(`${errSerie} (la cantidad de este ejercicio se mide en ${etiquetaUnitat(medida.unitat)}${medida.usaPes ? '' : ', ejercicio sin peso'}). No se ha modificado la serie.`);
+        const carga = medida.usaPes ? cargaDe(kg, reps, medida.unitat) : 0;
         // Mirror de /api/editSerie
         // restSec: ausente = no tocar, null = borrar, número = fijar
         const restSec = p.data.restSec === undefined ? (row.DescansoSeg ?? null) : p.data.restSec;
         await ctx.db.prepare('UPDATE Series SET ExerciciId=?, Kg=?, Reps=?, Carga=?, DescansoSeg=? WHERE UserId=? AND SerieId=? AND EntrenoId=?')
-          .bind(exerciseId, kg, reps, kg * reps, restSec, ctx.userId, row.SerieId, ctx.entrenoId).run();
+          .bind(exerciseId, kg, reps, carga, restSec, ctx.userId, row.SerieId, ctx.entrenoId).run();
         const pr = await ctx.deps.checkPr(exerciseId, kg) as { prUpdated?: boolean; serieId?: number } | undefined;
         // Si cambió de ejercicio, el PR del ejercicio anterior también se recalcula
         if (exerciseId !== row.ExerciciId) await ctx.deps.checkPr(row.ExerciciId, 0);
@@ -361,13 +391,15 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
           return fail(`No se ha creado "${nombre}": se parece a ${similar.slice(0, 5).map(label).join(', ')}. Usa uno de ellos con su exerciseId. Solo si el usuario confirma que es un ejercicio realmente distinto, vuelve a llamar a create_exercise con confirmedNew: true.`);
         }
         const [g1, g2, g3, g4, g5] = groups;
+        const unidad = p.data.unit ?? 'reps';
+        const usaPes = p.data.usesWeight ?? true;
         const ins = await ctx.db.prepare(
-          'INSERT INTO Exercici (Nom, UserId, PR, GrupMuscular1, GrupMuscular2, GrupMuscular3, GrupMuscular4, GrupMuscular5) VALUES (?, ?, 0, ?, ?, ?, ?, ?)'
-        ).bind(nombre, ctx.userId, g1 ?? null, g2 ?? null, g3 ?? null, g4 ?? null, g5 ?? null).run();
+          'INSERT INTO Exercici (Nom, UserId, PR, GrupMuscular1, GrupMuscular2, GrupMuscular3, GrupMuscular4, GrupMuscular5, Unitat, UsaPes) VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(nombre, ctx.userId, g1 ?? null, g2 ?? null, g3 ?? null, g4 ?? null, g5 ?? null, unidad, usaPes ? 1 : 0).run();
         const exerciseId = Number(ins.meta.last_row_id);
         ctx.validExerciseIds.add(exerciseId); // válido para el resto del bucle
         ctx.state.workoutUpdated = true;
-        return ok({ exerciseId, name: nombre });
+        return ok({ exerciseId, name: nombre, unit: unidad, usesWeight: usaPes });
       }
 
       case 'save_memory': {

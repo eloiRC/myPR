@@ -3,14 +3,19 @@
 // y la marca parpadea dos veces (sin movimiento si el usuario lo pide).
 import JudgeLights from '../JudgeLights.vue';
 import { kgDisplay } from '../../utils/segmentos';
+import { MEDIDA_DEFECTO, cantidadDisplay, sufijoUnitat, textoRecord, type Medida } from '../../utils/medidas';
 
-defineProps<{ open: boolean; ejercicio: string; kg: number; reps: number }>();
+// kg y reps son los de la serie; reps es la cantidad (reps, segundos o metros según la medida del ejercicio).
+// Con peso el récord es «82,5 kg × 12»; sin peso, solo la cantidad («75 s», «500 m»).
+const props = withDefaults(defineProps<{ open: boolean; ejercicio: string; kg: number; reps: number; medida?: Medida }>(), { medida: () => MEDIDA_DEFECTO });
+// m:ss a partir de 60 s: su rótulo es «min»
+const sufijoToast = (m: Medida) => (m.unitat === 's' && props.reps >= 60 ? 'min' : sufijoUnitat(m.unitat));
 </script>
 
 <template>
   <!-- Región viva siempre presente para que el lector de pantalla anuncie el récord -->
   <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
-    <template v-if="open">Nuevo récord personal. {{ ejercicio }}, {{ kgDisplay(kg).replace('.', ',') }} kilos por {{ reps }}.</template>
+    <template v-if="open">Nuevo récord personal. {{ ejercicio }}, {{ textoRecord(kg, reps, medida) }}.</template>
   </div>
   <Transition name="pr">
     <div v-if="open" class="pr-toast" aria-hidden="true">
@@ -19,7 +24,10 @@ defineProps<{ open: boolean; ejercicio: string; kg: number; reps: number }>();
         <span class="pr-rotulo">Nuevo récord</span>
         <span class="pr-ejercicio">{{ ejercicio }}</span>
       </div>
-      <span class="pr-cifras">{{ kgDisplay(kg).replace('.', ',') }}<small>kg</small> × {{ reps }}</span>
+      <span class="pr-cifras">
+        <template v-if="medida.usaPes">{{ kgDisplay(kg).replace('.', ',') }}<small>kg</small> × {{ cantidadDisplay(reps, medida.unitat) }}<small v-if="medida.unitat !== 'reps'">{{ sufijoToast(medida) }}</small></template>
+        <template v-else>{{ cantidadDisplay(reps, medida.unitat) }}<small>{{ sufijoToast(medida) }}</small></template>
+      </span>
     </div>
   </Transition>
 </template>

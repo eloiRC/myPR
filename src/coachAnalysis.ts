@@ -3,6 +3,8 @@
 // le damos señales ya digeridas: frescura por grupo muscular, estancamientos,
 // candidatos de rotación y un enfoque de sesión que va cambiando.
 
+import { medidaDe, repsEquivalentes, type Medida } from './medidas';
+
 export interface HistoryRow {
   EntrenoId: number;
   Nom: string | null;
@@ -10,13 +12,20 @@ export interface HistoryRow {
   ExerciciId: number | null;
   NomExercici: string | null;
   Kg: number | null;
+  /** Cantidad de la serie: repeticiones, segundos o metros según la medida del ejercicio */
   Reps: number | null;
+  /** Medida del ejercicio (ausente = repeticiones con peso) */
+  Unitat?: string | null;
+  UsaPes?: number | null;
 }
 
 export interface ExerciseRow {
   ExerciciId: number;
   Nom: string;
   PR: number | null;
+  /** Qué mide la cantidad de sus series ('reps' | 's' | 'm') y si usa peso (1/0); ausente = repeticiones con peso */
+  Unitat?: string | null;
+  UsaPes?: number | null;
   /** Descanso por defecto del ejercicio (s); null/ausente = usa el global */
   DescansoSeg?: number | null;
   /** 1 = archivado (ya no está disponible, p. ej. cambio de gimnasio); su historial se conserva */
@@ -28,7 +37,7 @@ export interface ExerciseRow {
   GrupMuscular5?: number | null;
 }
 
-interface SetInfo { kg: number; reps: number }
+interface SetInfo { kg: number; reps: number; medida: Medida }
 interface Session {
   entrenoId: number;
   nom: string;
@@ -62,7 +71,8 @@ export function buildSessions(rows: HistoryRow[]): Session[] {
     }
     if (r.ExerciciId && r.Reps) {
       const list = s.exercises.get(r.ExerciciId) || [];
-      list.push({ kg: Number(r.Kg) || 0, reps: Number(r.Reps) || 0 });
+      const medida = medidaDe(r);
+      list.push({ kg: medida.usaPes ? Number(r.Kg) || 0 : 0, reps: Number(r.Reps) || 0, medida });
       s.exercises.set(r.ExerciciId, list);
     }
   }
@@ -83,6 +93,13 @@ function daysAgo(ts: number, now: number): number {
   return Math.max(0, Math.floor((now - ts) / DAY));
 }
 
+/** Una serie en texto compacto según la medida del ejercicio: 80kg×8 · 20kg×45s · 100kg×25m · 60s · 500m */
+export function fmtSerie(kg: number, cantidad: number, m: Medida): string {
+  if (m.unitat === 'reps') return m.usaPes ? `${kg}kg×${cantidad}` : `${cantidad} reps sin peso`;
+  const u = m.unitat === 's' ? 's' : 'm';
+  return m.usaPes ? `${kg}kg×${cantidad}${u}` : `${cantidad}${u}`;
+}
+
 function fmtSets(sets: SetInfo[]): string {
   // Agrupa series consecutivas iguales: 80kg×8 ×3
   const out: string[] = [];
@@ -91,13 +108,15 @@ function fmtSets(sets: SetInfo[]): string {
     let j = i;
     while (j + 1 < sets.length && sets[j + 1].kg === sets[i].kg && sets[j + 1].reps === sets[i].reps) j++;
     const n = j - i + 1;
-    out.push(`${n > 1 ? n + '×' : ''}${sets[i].kg}kg×${sets[i].reps}`);
+    out.push(`${n > 1 ? n + '×' : ''}${fmtSerie(sets[i].kg, sets[i].reps, sets[i].medida)}`);
     i = j + 1;
   }
   return out.join(', ');
 }
 
-const e1rm = (s: SetInfo) => s.kg * (1 + s.reps / 30); // Epley
+// Puntuación de una serie para detectar progreso: e1RM de Epley con repeticiones equivalentes si usa peso
+// (segundos y metros se convierten en repeticiones) y, sin peso, la propia cantidad (más tiempo o distancia = mejor)
+const e1rm = (s: SetInfo) => (s.medida.usaPes ? s.kg * (1 + repsEquivalentes(s.reps, s.medida.unitat) / 30) : s.reps); // Epley
 
 function bestSet(sets: SetInfo[]): SetInfo {
   return sets.reduce((best, s) => (e1rm(s) > e1rm(best) ? s : best), sets[0]);
@@ -196,8 +215,14 @@ export function analyzeTraining(opts: {
   // El uso reciente ya está resumido en frescura, estancados, progresando y rotación.
   const catalog = active.map(ex => {
     const groups = muscleGroupsOf(ex).map(g => gmName.get(g) ?? g).join('/') || 'sin grupo';
+    const m = medidaDe(ex);
+    const etiquetaMedida = [
+      m.unitat === 's' ? 'segundos' : m.unitat === 'm' ? 'metros' : '',
+      m.usaPes ? '' : 'sin peso',
+    ].filter(Boolean).join(', ');
     const extra = [
-      ex.PR ? `PR ${ex.PR} kg` : '',
+      etiquetaMedida,
+      ex.PR ? `PR ${ex.PR} ${m.usaPes ? 'kg' : m.unitat === 's' ? 's' : m.unitat === 'm' ? 'm' : 'reps'}` : '',
       ex.DescansoSeg != null ? (ex.DescansoSeg === 0 ? 'sin descanso' : `descanso ${ex.DescansoSeg} s`) : '',
     ].filter(Boolean).join(' · ');
     return `- ${ex.ExerciciId}: ${ex.Nom} [${groups}]${extra ? ` · ${extra}` : ''}`;
@@ -249,6 +274,8 @@ export interface SerieHoyRow {
   Kg: number;
   Reps: number;
   PR?: number | boolean | null;
+  Unitat?: string | null;
+  UsaPes?: number | null;
   Completada?: number | null;
   DescansoSeg?: number | null;
 }
@@ -266,6 +293,6 @@ export function formatSeriesHoy(rows: SerieHoyRow[]): string {
       r.PR ? 'PR' : '',
       r.DescansoSeg != null ? (r.DescansoSeg === 0 ? 'sin descanso' : `descanso ${r.DescansoSeg} s`) : '',
     ].filter(Boolean).join(' · ');
-    return `- serie ${r.SerieId}: ${r.NomExercici ?? 'Ejercicio'} (ej. ${r.ExerciciId}) ${r.Kg}kg×${r.Reps}${flags ? ` · ${flags}` : ''}`;
+    return `- serie ${r.SerieId}: ${r.NomExercici ?? 'Ejercicio'} (ej. ${r.ExerciciId}) ${fmtSerie(r.Kg, r.Reps, medidaDe(r))}${flags ? ` · ${flags}` : ''}`;
   }).join('\n');
 }

@@ -87,7 +87,7 @@ describe('create_exercise evita duplicados', () => {
 
     const r2 = await executeTool(ctx, 'create_exercise', { name: 'Jalon pecho agarre estrecho', muscleGroupIds: [1], confirmedNew: true });
     expect(r2.isError).toBe(false);
-    expect(JSON.parse(r2.content)).toEqual({ exerciseId: 99, name: 'Jalon Pecho Agarre Estrecho' });
+    expect(JSON.parse(r2.content)).toMatchObject({ exerciseId: 99, name: 'Jalon Pecho Agarre Estrecho' });
     expect(ctx.validExerciseIds.has(99)).toBe(true);
   });
 

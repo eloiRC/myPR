@@ -76,7 +76,7 @@ export interface ResumenSesion {
 
 export function resumenSesion<S extends SerieBase>(series: S[], esHecha: EsHecha, duracionSeg: number): ResumenSesion {
   const hechas = series.filter(s => esHecha(s.SerieId));
-  const kg = hechas.reduce((acc, s) => acc + (s.Carga || s.Kg * s.Reps), 0);
+  const kg = hechas.reduce((acc, s) => acc + (s.Carga ?? s.Kg * s.Reps), 0);
   return {
     volumenT: Math.round(kg / 10) / 100,
     hechas: hechas.length,

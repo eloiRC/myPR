@@ -13,6 +13,7 @@ import Chatbot from '../components/Chatbot.vue';
 import BottomSheet from '../components/BottomSheet.vue';
 import SerieForm from '../components/SerieForm.vue';
 import { ejerciciosSeleccionables } from '../utils/archivado';
+import { medidaDe, cargaDe, type Medida, type Unitat } from '../utils/medidas';
 import SerieItem from '../components/SerieItem.vue';
 import RestTimer from '../components/RestTimer.vue';
 import MarcadorSesion from '../components/entreno/MarcadorSesion.vue';
@@ -59,6 +60,9 @@ interface Ejercicio {
   PR: number;
   /** Descanso por defecto del ejercicio (s) */
   DescansoSeg?: number | null;
+  /** Cómo se mide la serie (reps, s o m) y si usa peso; ausentes en datos antiguos = reps con peso */
+  Unitat?: Unitat | null;
+  UsaPes?: number | null;
   GrupMuscular1: number | null;
   GrupMuscular2: number | null;
   GrupMuscular3: number | null;
@@ -99,7 +103,7 @@ const editGuardando = ref(false);
 const editError = ref('');
 
 // Avisos
-const pr = ref({ open: false, ejercicio: '', kg: 0, reps: 0 });
+const pr = ref<{ open: boolean; ejercicio: string; kg: number; reps: number; medida: Medida }>({ open: false, ejercicio: '', kg: 0, reps: 0, medida: medidaDe(null) });
 let prTimer: ReturnType<typeof setTimeout> | null = null;
 const avisoOk = ref('');
 const avisoError = ref('');
@@ -151,6 +155,9 @@ const gruposMuscularesDeSerie = (serie: { ExerciciId: number }): string[] =>
 const gruposDeId = (id: number): string[] => gruposDeEjercicio(ejercicios.value.find(e => e.ExerciciId === id));
 const nombreEjercicioId = (id: number) => ejercicios.value.find(e => e.ExerciciId === id)?.Nom || 'Ejercicio desconocido';
 const nombreEjercicio = (serie: { ExerciciId: number }) => nombreEjercicioId(serie.ExerciciId);
+// Cómo se mide cada ejercicio (reps/segundos/metros y con o sin peso)
+const medidaEjercicioId = (id: number): Medida => medidaDe(ejercicios.value.find(e => e.ExerciciId === id));
+const medidaDeSerie = (serie: { ExerciciId: number }): Medida => medidaEjercicioId(serie.ExerciciId);
 
 const grupos = computed(() => agruparPorEjercicio(series.value, isCompletada));
 const pendiente = computed(() => siguientePendiente(series.value, isCompletada));
@@ -173,7 +180,7 @@ const serieActual = computed(() => seriesCardOrder.value[serieActualIdx.value] |
 // ---------- Avisos ----------
 const PR_TOAST_MS = 4000;
 const celebrarPr = (exerciciId: number, kg: number, reps: number) => {
-  pr.value = { open: true, ejercicio: nombreEjercicioId(exerciciId), kg, reps };
+  pr.value = { open: true, ejercicio: nombreEjercicioId(exerciciId), kg, reps, medida: medidaEjercicioId(exerciciId) };
   if (navigator.vibrate) navigator.vibrate([80, 60, 160]);
   if (prTimer) clearTimeout(prTimer);
   prTimer = setTimeout(() => { pr.value.open = false; }, PR_TOAST_MS);
@@ -436,7 +443,7 @@ const crearSerie = async (valores: ValoresSerie): Promise<boolean> => {
       const nuevaSerieLocal: Serie = {
         SerieId: data.serieId, UserId: entreno.value.UserId, EntrenoId: entreno.value.EntrenoId,
         ExerciciId: valores.ejercicioId, Kg: valores.kg, Reps: valores.reps,
-        Carga: valores.kg * valores.reps, PR: data.newPr, DescansoSeg: valores.descansoSeg, Data: Math.floor(Date.now() / 1000)
+        Carga: cargaDe(valores.kg, valores.reps, medidaEjercicioId(valores.ejercicioId)), PR: data.newPr, DescansoSeg: valores.descansoSeg, Data: Math.floor(Date.now() / 1000)
       };
       series.value.push(nuevaSerieLocal);
       completadasMap.value = { ...completadasMap.value, [nuevaSerieLocal.SerieId]: false };
@@ -487,7 +494,7 @@ const onSerieUpdated = (payload: any) => {
     series.value[idx].ExerciciId = exerciciId;
     series.value[idx].Kg = kg;
     series.value[idx].Reps = reps;
-    series.value[idx].Carga = kg * reps;
+    series.value[idx].Carga = cargaDe(kg, reps, medidaEjercicioId(exerciciId));
     if (descansoSeg !== undefined) series.value[idx].DescansoSeg = descansoSeg;
 
     // Actualizar PR de la serie específica si el servidor devuelve nueva información
@@ -516,8 +523,8 @@ const guardarEdicion = async (valores: ValoresSerie) => {
     });
     onSerieUpdated({ data, serieId: serie.SerieId, entrenoId: entreno.value.EntrenoId, exerciciId: valores.ejercicioId, kg: valores.kg, reps: valores.reps, descansoSeg: valores.descansoSeg });
     editOpen.value = false;
-  } catch {
-    editError.value = 'No se pudieron guardar los cambios. Inténtalo de nuevo.';
+  } catch (e: any) {
+    editError.value = e?.message || 'No se pudieron guardar los cambios. Inténtalo de nuevo.';
   } finally {
     editGuardando.value = false;
   }
@@ -711,7 +718,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
 <template>
   <div class="detalle-entreno">
     <!-- Avisos (la región viva del récord está dentro de PrToast) -->
-    <PrToast :open="pr.open" :ejercicio="pr.ejercicio" :kg="pr.kg" :reps="pr.reps" />
+    <PrToast :open="pr.open" :ejercicio="pr.ejercicio" :kg="pr.kg" :reps="pr.reps" :medida="pr.medida" />
     <div v-if="avisoOk" class="aviso aviso--ok" role="status">{{ avisoOk }}</div>
     <div v-if="avisoError" class="aviso aviso--alerta" role="alert">{{ avisoError }}</div>
 
@@ -765,6 +772,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
               v-for="f in g.filas"
               :key="f.serie.SerieId"
               :serie="f.serie"
+              :medida="medidaDeSerie(f.serie)"
               :n="f.n"
               :completada="isCompletada(f.serie.SerieId)"
               :actual="f.serie.SerieId === pendiente?.SerieId"
@@ -785,6 +793,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
         :indice="serieActualIdx"
         :hechas="completadasMap"
         :nombre-de="nombreEjercicio"
+        :medida-de="medidaDeSerie"
         :grupos-de="gruposMuscularesDeSerie"
         @update:indice="serieActualIdx = $event"
         @toggle="toggleCompletadoCard"

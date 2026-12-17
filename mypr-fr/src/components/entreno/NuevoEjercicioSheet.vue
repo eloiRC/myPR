@@ -2,6 +2,8 @@
 // Crear ejercicio nuevo sin salir del entreno (hoja inferior; sustituye al modal).
 import { ref, watch } from 'vue';
 import BottomSheet from '../BottomSheet.vue';
+import ControlMedida from '../ControlMedida.vue';
+import type { Unitat } from '../../utils/medidas';
 
 const props = defineProps<{
   open: boolean;
@@ -11,16 +13,18 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   (e: 'close'): void;
-  (e: 'guardar', valores: { Nom: string; gruposMusculares: number[] }): void;
+  (e: 'guardar', valores: { Nom: string; gruposMusculares: number[]; unitat: Unitat; usaPes: boolean }): void;
 }>();
 
 const nombre = ref('');
 const seleccion = ref<number[]>([]);
+const unitat = ref<Unitat>('reps');
+const usaPes = ref(true);
 watch(() => props.open, (abierta) => {
-  if (abierta) { nombre.value = ''; seleccion.value = []; }
+  if (abierta) { nombre.value = ''; seleccion.value = []; unitat.value = 'reps'; usaPes.value = true; }
 });
 
-const enviar = () => emit('guardar', { Nom: nombre.value, gruposMusculares: [...seleccion.value] });
+const enviar = () => emit('guardar', { Nom: nombre.value, gruposMusculares: [...seleccion.value], unitat: unitat.value, usaPes: usaPes.value });
 </script>
 
 <template>
@@ -39,6 +43,7 @@ const enviar = () => emit('guardar', { Nom: nombre.value, gruposMusculares: [...
           </label>
         </div>
       </fieldset>
+      <ControlMedida id="nuevo-ej" v-model:unitat="unitat" v-model:usa-pes="usaPes" />
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="acciones">
         <button type="submit" class="btn btn-primary" :disabled="guardando">{{ guardando ? 'Guardando…' : 'Guardar ejercicio' }}</button>

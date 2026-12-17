@@ -2,6 +2,7 @@
 // Datos del entreno (hoja inferior): resumen, reparto por músculo, fecha, descripción y puntuación.
 import { ref, computed } from 'vue';
 import { Star } from 'lucide-vue-next';
+import { medidaDe, repsContables, cargaSerie } from '../../utils/medidas';
 
 interface Props {
   entreno: { EntrenoId: number; Data: number; CargaTotal: number; Nom: string; Descripcio: string | null; Puntuacio: number | null };
@@ -38,8 +39,10 @@ const musculoStats = computed(() => {
       if (!stats.has(grupo.Nom)) stats.set(grupo.Nom, { series: 0, reps: 0, carga: 0 });
       const st = stats.get(grupo.Nom)!;
       st.series++;
-      st.reps += s.Reps;
-      st.carga += (s.Carga || s.Kg * s.Reps);
+      // Segundos y metros no son repeticiones: solo las de ejercicios medidos en reps; la carga ya los equipara
+      const medida = medidaDe(ej);
+      st.reps += repsContables(s.Reps, medida);
+      st.carga = Math.round((st.carga + cargaSerie(s, medida)) * 10) / 10;
     });
   });
   const vals = Array.from(stats.values());
