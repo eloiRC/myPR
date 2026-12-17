@@ -87,3 +87,19 @@ Carga total de los 8 ejercicios afectados: **129.876 → 24.371** (24 entrenos a
 ## 9. Archivos
 
 `src/medidas.ts`, `src/index.ts` (`addSerieToDb`, `editSerie`, `editExercici`, `recalcularEjercicio`, `checkPr`), `src/coachTools.ts`, `src/coachAnalysis.ts`, `src/coachPrompt.ts`, `migrations/0011_exercici_medida.sql`, `migrations/0012_medidas_usuario_13.sql`, `docs/sql/0012_preview_medidas_usuario_13.sql`, `mypr-fr/src/utils/medidas.ts`, `mypr-fr/src/components/ControlMedida.vue`, `SerieForm.vue`, `ModoTarjetas.vue`, `SerieItem.vue`, `PrToast.vue`, `DatosEntreno.vue`, `FilaEjercicio.vue`, `DetalleEjercicio.vue`.
+
+---
+
+## 10. Revisión y registro de aplicación (2026-12-17)
+
+**Revisión previa:** un agente Opus revisó este plan (`docs/research/revision-plan-medidas.md`, veredicto «GO con cambios»). Cambios aplicados: el catálogo del coach lee `Unitat`/`UsaPes`; `add_sets`/`edit_set` normalizan el kg de relleno; `editExercici` recalcula siempre que llega la medida; una sola regla de PR (los empates también); `COALESCE` en `CargaTotal`; con peso, kg > 0 en todas las unidades; prompt sin ejemplos contradictorios; `0012` corrige 4 planchas con kg y segundos al revés (series 839, 1389-1391), pone a 0 el 1 kg de relleno de los ejercicios sin peso y deja fuera 82, 84 y 89; ensayo previo de `0011`+`0012` (dos veces) sobre una copia exacta de producción en SQLite en memoria; tests de paridad servidor/app. La vuelta atrás preferente es código + SQL dirigido (revisión §4), no Time Travel.
+
+**Aplicación en producción** (sin sesión de entreno ni trabajos del coach en curso: última serie 112 min antes, ningún `ChatJob` pendiente):
+1. Copia completa: `C:\Users\eloir\Documents\respaldos-mypr\pre-medidas-2026-12-17.sql` (fuera del repo, contiene datos privados). Bookmark de Time Travel anterior a `0011`: `0000018d-00000000-00005144-ed2138a52346edd7b3e8e36dac331b6f`.
+2. `0011` (2 columnas): comprobado, 92 ejercicios en `reps/1`.
+3. Backend desplegado desde el commit `53f3f75` (versión de Worker `75e5a150-6e68-46bf-8134-00c638ae251c`).
+4. `0012` (9 sentencias, 317 filas escritas).
+5. Verificación: 7 ejercicios con medida propia (28 y 29 en s sin peso con récord 120 s; 79 y 92 en m sin peso con récord 500 m; 80, 81 y 83 en m con peso con récords 160, 160 y 64 kg); cargas 8.520 / 6.690 / 8.712,8 para trineo y farmer carry y 0 para los sin peso (idénticas al ensayo); `PR` coherente en los migrados; ningún ejercicio sin peso con kg o carga distintos de 0; ninguna plancha de 1 s; 85 ejercicios siguen en `reps/1`. El único `CargaTotal` incoherente es el del entreno 1 del usuario 1 (datos de prueba anteriores).
+6. Frontend desplegado (Pages `231c7a3c`), con las medidas y la paleta C.
+
+**Pendiente:** confirmar 84 Sandbag Lunges (¿repeticiones o metros?), 82 Burpee Broad Jump y 89 Y Prona (¿repeticiones sin peso?), y las cuatro series de Farmer Carry del 29-oct (×3); se cambian desde la app («Cómo se mide», recalcula) o con una `0013`. Revisar `wrangler tail` y el primer `ChatJob` tras el despliegue. Pedir al usuario que cierre y vuelva a abrir la PWA.
