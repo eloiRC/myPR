@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Download, LogOut } from 'lucide-vue-next';
+import { Download, LogOut, MonitorOff } from 'lucide-vue-next';
 import { useAuthStore } from '../stores/auth';
 import { apiFetch } from '../services/api';
 import TemporizadorDescanso from '../components/perfil/TemporizadorDescanso.vue';
@@ -27,6 +27,26 @@ const inicial = computed(() => (userInfo.value?.email?.trim()[0] || '?').toUpper
 const cerrarSesion = () => {
   authStore.logout();
   router.push('/login');
+};
+
+// Cerrar sesión en todos los dispositivos (con confirmación en línea: es irreversible y cierra también esta sesión)
+const confirmandoTodos = ref(false);
+const cerrandoTodos = ref(false);
+const errorTodos = ref('');
+const cerrarEnTodos = async () => {
+  cerrandoTodos.value = true;
+  errorTodos.value = '';
+  try {
+    await authStore.cerrarSesionEnTodos();
+    router.push('/login');
+  } catch (err: any) {
+    errorTodos.value = err?.kind === 'red' || err?.kind === 'timeout'
+      ? 'Sin conexión: no se ha cerrado ninguna sesión. Inténtalo de nuevo con red.'
+      : 'No se pudieron cerrar las sesiones. Inténtalo de nuevo.';
+  } finally {
+    cerrandoTodos.value = false;
+    confirmandoTodos.value = false;
+  }
 };
 
 // Descargar historial completo de entrenos
@@ -102,6 +122,30 @@ onMounted(() => {
       </button>
       <p v-if="error" id="datos-error" class="datos-error" role="alert">{{ error }}</p>
     </section>
+
+    <section class="panel" aria-labelledby="sesiones-h">
+      <h2 id="sesiones-h" class="panel-title">Sesiones</h2>
+      <p class="datos-desc">
+        Si has perdido un dispositivo o has entrado en uno que no es tuyo, cierra todas las sesiones. Tendrás que volver a iniciar sesión.
+      </p>
+      <button v-if="!confirmandoTodos" type="button" class="btn btn-secondary datos-btn"
+        :aria-describedby="errorTodos ? 'sesiones-error' : undefined" @click="confirmandoTodos = true">
+        <MonitorOff :size="18" :stroke-width="2.25" aria-hidden="true" />
+        Cerrar sesión en todos los dispositivos
+      </button>
+      <div v-else class="sesiones-confirma" role="group" aria-label="Confirmar cierre de todas las sesiones">
+        <p class="sesiones-aviso">Se cerrará tu sesión aquí y en todos los demás dispositivos. ¿Continuar?</p>
+        <div class="sesiones-acciones">
+          <button type="button" class="btn btn-danger" :disabled="cerrandoTodos" @click="cerrarEnTodos">
+            {{ cerrandoTodos ? 'Cerrando...' : 'Sí, cerrar todas' }}
+          </button>
+          <button type="button" class="btn btn-secondary" :disabled="cerrandoTodos" @click="confirmandoTodos = false">
+            Cancelar
+          </button>
+        </div>
+      </div>
+      <p v-if="errorTodos" id="sesiones-error" class="datos-error" role="alert">{{ errorTodos }}</p>
+    </section>
   </div>
   <!-- Al terminar cada respuesta se recarga la memoria: así se ve lo que la entrevista ha guardado -->
   <Chatbot v-if="coachHabilitado" modo="entrevista" @refresh="memoria?.loadMemories()" />
@@ -139,6 +183,8 @@ onMounted(() => {
 
 .datos-desc { margin: 0 0 0.75rem; font-size: 0.875rem; color: var(--n7); }
 .datos-btn { width: 100%; }
+.sesiones-aviso { margin: 0 0 0.75rem; font-size: 0.9rem; font-weight: 600; color: var(--n8); }
+.sesiones-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .datos-error { margin: 0.75rem 0 0; font-size: 0.875rem; color: var(--led-red); }
 
 @media (min-width: 768px) {

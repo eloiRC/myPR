@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8787';
+import { API_URL, CLIENTE } from './config';
 
 /** Tiempo máximo por defecto de una petición. */
 export const TIMEOUT_POR_DEFECTO_MS = 20_000;
@@ -25,6 +25,22 @@ export class ApiError extends Error {
   }
 }
 
+// El servidor renueva el token (sesión deslizante) en la cabecera X-Token-Renovado cuando le quedan pocos días.
+// main.ts registra un manejador que lo guarda en el store; sin él se guarda directamente en localStorage.
+let onTokenRenovado: ((token: string) => void) | null = null;
+
+export function setTokenRenovadoHandler(handler: ((token: string) => void) | null): void {
+  onTokenRenovado = handler;
+}
+
+function guardarTokenRenovado(res: Response): void {
+  const nuevo = res.headers.get('X-Token-Renovado');
+  // Solo si sigue habiendo sesión (si se cerró mientras la petición volaba, no se resucita)
+  if (!nuevo || !getToken()) return;
+  if (onTokenRenovado) onTokenRenovado(nuevo);
+  else localStorage.setItem('token', nuevo);
+}
+
 // Se llama cuando una petición autenticada recibe 401 (lo registra main.ts: limpia la sesión y va a /login).
 // Nunca se llama por errores de red ni por timeouts.
 let onUnauthorized: (() => void) | null = null;
@@ -44,6 +60,7 @@ interface ApiOptions {
 async function enviar(path: string, body: any, options: ApiOptions): Promise<{ res: Response; conToken: boolean }> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Cliente': CLIENTE,
     ...options.headers,
   };
 
@@ -63,6 +80,7 @@ async function enviar(path: string, body: any, options: ApiOptions): Promise<{ r
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_POR_DEFECTO_MS),
     });
+    if (conToken) guardarTokenRenovado(res);
     return { res, conToken };
   } catch (e: any) {
     if (e?.name === 'TimeoutError' || e?.name === 'AbortError') {

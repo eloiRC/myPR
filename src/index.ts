@@ -1,11 +1,13 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { logger } from 'hono/logger'
 import { zValidator } from '@hono/zod-validator'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
 import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete } from './schema'
 import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
-import { SESION_SEGUNDOS } from './sesion'
+import { setCookie, deleteCookie, getCookie } from 'hono/cookie'
+import { COOKIE_SESION, CABECERA_RENOVADO, EMITIR_COOKIE_WEB } from './sesion'
+import { crearSesion, validarSesion, revocarSesion, revocarSesionesDe, claveLogin, loginBloqueado, loginFallido, loginCorrecto } from './sesiones'
 import { COACH_EXERCISES_SQL } from './coachSql'
 import { cargaDe, columnaMarca, medidaDe, validarSerie, sqlCarga, MEDIDA_DEFECTO, type Medida } from './medidas'
 import { INTERVIEW_PERSONA, INTERVIEW_TOOLS, INTERVIEW_TOOL_DEFS, buildInterviewContext } from './coachInterview'
@@ -40,42 +42,75 @@ type Bindings = {
   LLM_MODEL?: string;
 }
 
-const app = new Hono<{ Bindings: Bindings; Variables: { jwtPayload: any } }>()
+type AppEnv = { Bindings: Bindings; Variables: { jwtPayload: any; sid?: string; viaCookie?: boolean } }
+const app = new Hono<AppEnv>()
 
 app.use(logger())
 
 // Configurar CORS
 app.use('*', cors({
-  origin: ['http://localhost:5175', 'https://myprfr.pages.dev'], // URL del frontend local y de Cloudflare Pages
+  // Frontend local, WebView del APK (Capacitor, https://localhost) y Cloudflare Pages
+  origin: ['http://localhost:5175', 'https://localhost', 'https://myprfr.pages.dev'],
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'Authorization'],
-  exposeHeaders: ['Content-Length'],
+  allowHeaders: ['Content-Type', 'Authorization', 'X-Cliente'],
+  exposeHeaders: ['Content-Length', CABECERA_RENOVADO],
   maxAge: 600,
   credentials: true,
 }))
 
 
-app.use('/api/*', async (c, next) => {
-  let token: string | null = null;
+/** Rutas de autenticación que no exigen un JWT válido (login/registro; logout limpia la cookie aunque el token esté caducado). */
+const RUTAS_AUTH_ABIERTAS = ['/api/auth/login', '/api/auth/signup', '/api/auth/logout']
 
+/** Token de la petición: cabecera Authorization, cookie de sesión (modo web) o, por compatibilidad, `token` en el cuerpo. */
+async function leerToken(c: Context<AppEnv>): Promise<{ token: string | null; viaCookie: boolean }> {
   const auth = c.req.header('Authorization');
-  if (auth?.startsWith('Bearer ')) {
-    token = auth.slice(7);
-  } else {
-    try {
-      const body = await c.req.json();
-      if (body?.token) token = body.token;
-    } catch { }
-  }
+  if (auth?.startsWith('Bearer ')) return { token: auth.slice(7), viaCookie: false };
+  const cookie = getCookie(c, COOKIE_SESION);
+  if (cookie) return { token: cookie, viaCookie: true };
+  try {
+    const body = await c.req.json();
+    if (body?.token) return { token: body.token, viaCookie: false };
+  } catch { }
+  return { token: null, viaCookie: false };
+}
 
+app.use('/api/*', async (c, next) => {
+  if (RUTAS_AUTH_ABIERTAS.includes(new URL(c.req.url).pathname)) return next()
+
+  const { token, viaCookie } = await leerToken(c);
   if (!token) return c.text('invalid token', 401);
 
+  let decodedPayload;
   try {
-    const decodedPayload = await verifyJWT(token, c.env.jwt_secret);
-    c.set('jwtPayload', decodedPayload)
-    await next()
+    decodedPayload = await verifyJWT(token, c.env.jwt_secret);
   } catch (error) {
     return c.text('invalid token', 401)
+  }
+
+  // Token con sid: la sesión debe seguir viva en D1. Los antiguos (7 días, sin sid) valen hasta que caduquen.
+  let renovadoHasta: number | undefined
+  if (decodedPayload.sid) {
+    let r
+    try {
+      r = await validarSesion(c.env.DB, decodedPayload.sid, decodedPayload.UserId, undefined, Number(decodedPayload.exp))
+    } catch (e) {
+      console.error('Error al validar la sesión:', e)
+      return c.text('error de sesión', 500)
+    }
+    if (!r.ok) return c.text('invalid token', 401)
+    renovadoHasta = r.renovadoHasta
+    c.set('sid', decodedPayload.sid)
+  }
+  c.set('jwtPayload', decodedPayload)
+  c.set('viaCookie', viaCookie)
+
+  await next()
+
+  if (renovadoHasta && decodedPayload.sid) {
+    const nuevo = await generateJWT({ email: decodedPayload.email, UserId: decodedPayload.UserId, sid: decodedPayload.sid, exp: renovadoHasta }, c.env.jwt_secret)
+    c.res.headers.set(CABECERA_RENOVADO, nuevo)
+    if (viaCookie) ponerCookieSesion(c, nuevo, renovadoHasta)
   }
 })
 
@@ -618,8 +653,30 @@ app.post('/api/editEntreno', zValidator('json', editEntreno), async (c) => {
 
 
 
-//new user
-app.post('/signup', zValidator('json', signup), async (c) => {
+// ---- Autenticación: /login y /signup (antiguos, se mantienen) y /api/auth/* (los usa el frontend) ----
+
+/** Dispositivo de la sesión: tipo de cliente (X-Cliente) y navegador, solo informativo. */
+function dispositivoDe(c: Context<AppEnv>): string {
+  return `${(c.req.header('X-Cliente') ?? '').slice(0, 20)} ${c.req.header('User-Agent') ?? ''}`.trim()
+}
+
+/** Cookie de sesión del modo web: HttpOnly, solo HTTPS, SameSite=Strict y limitada a /api. */
+function ponerCookieSesion(c: Context<AppEnv>, token: string, caducaEn: number) {
+  setCookie(c, COOKIE_SESION, token, {
+    httpOnly: true, secure: true, sameSite: 'Strict', path: '/api',
+    maxAge: Math.max(0, caducaEn - Math.floor(Date.now() / 1000)),
+  })
+}
+
+/** Crea la sesión en D1 y devuelve el JWT con su sid. Con `X-Cliente: web` también deja la cookie. */
+async function iniciarSesion(c: Context<AppEnv>, email: string, userId: number): Promise<string> {
+  const { sid, caducaEn } = await crearSesion(c.env.DB, userId, dispositivoDe(c))
+  const token = await generateJWT({ email, UserId: userId, sid, exp: caducaEn }, c.env.jwt_secret)
+  if (EMITIR_COOKIE_WEB && c.req.header('X-Cliente') === 'web') ponerCookieSesion(c, token, caducaEn)
+  return token
+}
+
+async function signupHandler(c: Context<AppEnv>) {
   const { email, password } = await c.req.json()
 
   try {
@@ -627,10 +684,7 @@ app.post('/signup', zValidator('json', signup), async (c) => {
     const hashedPassword = await hashPassword(password);
 
     const { results } = await c.env.DB.prepare('INSERT INTO Users (Email,Password) VALUES (?,?) RETURNING *').bind(email, hashedPassword).run()
-    //const token = await generateJWT({ email: email, UserId: Number(results[0].UserId), exp: Math.floor(Date.now() / 1000) + SESION_SEGUNDOS }, c.env.jwt_secret)
-
-
-    const token = await generateJWT({ email: email, UserId: Number(results[0].UserId), exp: Math.floor(Date.now() / 1000) + SESION_SEGUNDOS }, c.env.jwt_secret)
+    const token = await iniciarSesion(c, email, Number(results[0].UserId))
 
     return c.json({ message: 'signup succesfull', token: token })
   } catch (error: any) {
@@ -641,17 +695,29 @@ app.post('/signup', zValidator('json', signup), async (c) => {
     }
     throw new HTTPException(500, { message: 'error sql query' })
   }
+}
 
-})
-
-app.post('/login', zValidator('json', login), async (c) => {
+async function loginHandler(c: Context<AppEnv>) {
   const { email, password } = await c.req.json();
+
+  // Límite de intentos: 10 fallos por IP + email en 15 min
+  const clave = claveLogin(c.req.header('CF-Connecting-IP') ?? 'desconocida', email)
+  try {
+    const espera = await loginBloqueado(c.env.DB, clave)
+    if (espera > 0) {
+      c.header('Retry-After', String(espera))
+      return c.text('Demasiados intentos. Espera unos minutos antes de volver a probar.', 429)
+    }
+  } catch (e) {
+    console.error('Error en el límite de intentos de login:', e)
+  }
 
   try {
     // Buscar usuario en la DB y obtener la contraseña encriptada
     const { results } = await c.env.DB.prepare('SELECT * FROM Users WHERE Email=?').bind(email).run();
 
     if (results.length === 0) {
+      await loginFallido(c.env.DB, clave).catch(() => {})
       return c.text('invalid credentials', 401)
     }
 
@@ -660,24 +726,46 @@ app.post('/login', zValidator('json', login), async (c) => {
 
     if (isPasswordValid) {
       console.log("log in succesfull")
-
-      const token = await generateJWT({ email: email, UserId: Number(results[0].UserId), exp: Math.floor(Date.now() / 1000) + SESION_SEGUNDOS }, c.env.jwt_secret)
-      // Create a token
-
+      await loginCorrecto(c.env.DB, clave).catch(() => {})
+      const token = await iniciarSesion(c, email, Number(results[0].UserId))
 
       //retornem el jwt token al client
       return c.json({ message: 'authorized', token: token })
 
     }
     else {
+      await loginFallido(c.env.DB, clave).catch(() => {})
       return c.text('invalid credentials', 401)
     }
   } catch (error) {
     const message = "error " + error
     throw new HTTPException(500, { message: message })
   }
+}
 
+// Logout: revoca la sesión del token y limpia la cookie. Está fuera del middleware para poder limpiar la cookie aunque el token haya caducado.
+async function logoutHandler(c: Context<AppEnv>) {
+  const { token } = await leerToken(c)
+  if (token) {
+    try {
+      const p = await verifyJWT(token, c.env.jwt_secret)
+      if (p.sid) await revocarSesion(c.env.DB, p.sid)
+    } catch { /* token inválido o caducado: no hay nada que revocar */ }
+  }
+  deleteCookie(c, COOKIE_SESION, { path: '/api', secure: true, httpOnly: true, sameSite: 'Strict' })
+  return c.json({ message: 'logout' })
+}
 
+app.post('/signup', zValidator('json', signup), (c) => signupHandler(c as unknown as Context<AppEnv>))
+app.post('/login', zValidator('json', login), (c) => loginHandler(c as unknown as Context<AppEnv>))
+app.post('/api/auth/signup', zValidator('json', signup), (c) => signupHandler(c as unknown as Context<AppEnv>))
+app.post('/api/auth/login', zValidator('json', login), (c) => loginHandler(c as unknown as Context<AppEnv>))
+app.post('/api/auth/logout', logoutHandler)
+// Cierra todas las sesiones del usuario (también las de otros dispositivos). Los JWT antiguos sin sid no son revocables.
+app.post('/api/auth/logoutAll', async (c) => {
+  await revocarSesionesDe(c.env.DB, Number(c.get('jwtPayload').UserId))
+  deleteCookie(c, COOKIE_SESION, { path: '/api', secure: true, httpOnly: true, sameSite: 'Strict' })
+  return c.json({ message: 'logout all' })
 })
 
 app.post('/api/getUser', zValidator('json', getUser), async (c) => {
@@ -1073,6 +1161,7 @@ app.onError((err, c) => {
 
 
 // Worker con dos puntos de entrada: HTTP (Hono) y consumidor de la cola de generación del coach
+export { app }
 export default {
   fetch: app.fetch,
   async queue(batch: MessageBatch<CoachQueueMessage>, env: Bindings, _ctx: ExecutionContext) {

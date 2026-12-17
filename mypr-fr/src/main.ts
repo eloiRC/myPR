@@ -12,7 +12,7 @@ import '@fontsource/barlow-condensed/latin-700.css'
 import './style.css'
 import App from './App.vue'
 import router from './router'
-import { setUnauthorizedHandler } from './services/api'
+import { setUnauthorizedHandler, setTokenRenovadoHandler } from './services/api'
 import { useAuthStore } from './stores/auth'
 
 const app = createApp(App)
@@ -25,8 +25,11 @@ app.use(router)
 // (api.ts nunca lo dispara por fallos de red o timeouts.)
 setUnauthorizedHandler(() => {
   const auth = useAuthStore()
-  auth.logout()
+  auth.logout({ avisarServidor: false })
   if (router.currentRoute.value.path !== '/login') router.push('/login')
 })
+
+// Sesión deslizante: el servidor manda un token nuevo cuando al actual le quedan pocos días
+setTokenRenovadoHandler((nuevo) => useAuthStore().setSession(nuevo))
 
 app.mount('#app')

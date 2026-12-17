@@ -3,15 +3,15 @@ import { SignJWT, jwtVerify } from 'jose';
 const enc = new TextEncoder();
 const secretKey = (secret: string) => enc.encode(secret);
 
-export async function generateJWT(payload: { email: string; UserId: number; exp?: number }, secret: string): Promise<string> {
-  return await new SignJWT({ email: payload.email, UserId: payload.UserId })
+export async function generateJWT(payload: { email: string; UserId: number; exp?: number; sid?: string }, secret: string): Promise<string> {
+  return await new SignJWT({ email: payload.email, UserId: payload.UserId, ...(payload.sid ? { sid: payload.sid } : {}) })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setExpirationTime(payload.exp ?? Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60)
     .setIssuedAt()
     .sign(secretKey(secret));
 }
 
-export async function verifyJWT(token: string, secret: string): Promise<{ email: string; UserId: number; exp: number }> {
+export async function verifyJWT(token: string, secret: string): Promise<{ email: string; UserId: number; exp: number; sid?: string }> {
   const { payload } = await jwtVerify(token, secretKey(secret));
   return payload as unknown as { email: string; UserId: number; exp: number };
 }

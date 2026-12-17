@@ -35,3 +35,5 @@ lerna-debug.log*
 database.sql
 ./*.sql
 wrangler.jsonc
+# Config de Pages del frontend (sin secretos): sí se versiona
+!mypr-fr/wrangler.jsonc

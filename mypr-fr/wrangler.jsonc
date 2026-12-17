@@ -1,0 +1,12 @@
+// Configuración de Cloudflare Pages (proyecto `myprfr`). Se despliega desde esta carpeta (ver `deploy-front` en ../package.json).
+// OJO: con este archivo, los bindings de Pages los gobierna el archivo y no el panel.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "myprfr",
+  "compatibility_date": "2025-02-14",
+  "pages_build_output_dir": "./dist",
+  // /api/* se reenvía al Worker `mypr` (functions/api/[[path]].ts). El nombre debe coincidir con "name" de ../wrangler.jsonc.
+  "services": [
+    { "binding": "API", "service": "mypr" }
+  ]
+}

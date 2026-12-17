@@ -1,7 +1,10 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8787';
+import { API_URL, CLIENTE } from '../services/config';
+import { apiFetch } from '../services/api';
+
+const CABECERAS = { 'Content-Type': 'application/json', 'X-Cliente': CLIENTE };
 
 export const useAuthStore = defineStore('auth', () => {
 
@@ -59,7 +62,20 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     // Acciones públicas
-    function logout() {
+    function logout(opciones: { avisarServidor?: boolean } = {}) {
+        // Revoca la sesión en el servidor sin esperar y sin bloquear nunca el cierre local (sin red, 401, etc.)
+        const tokenAnterior = token.value;
+        if (opciones.avisarServidor !== false && tokenAnterior) {
+            try {
+                void fetch(`${API_URL}/api/auth/logout`, {
+                    method: 'POST',
+                    headers: { ...CABECERAS, Authorization: `Bearer ${tokenAnterior}` },
+                    credentials: 'include',
+                    keepalive: true,
+                    signal: AbortSignal.timeout(5000),
+                }).catch(() => { /* best-effort */ });
+            } catch { /* best-effort */ }
+        }
         token.value = null;
         userId.value = null;
         localStorage.removeItem('token');
@@ -75,17 +91,27 @@ export const useAuthStore = defineStore('auth', () => {
         // Opcional: router.push('/login');
     }
 
+    /** Cierra la sesión en todos los dispositivos. Si el servidor no responde, lanza y NO cierra la sesión local. */
+    async function cerrarSesionEnTodos() {
+        await apiFetch('/api/auth/logoutAll', {});
+        logout({ avisarServidor: false });
+    }
+
     async function login(data: { email: string, password: string }) {
-        const response = await fetch(`${API_URL}/login`, {
+        const response = await fetch(`${API_URL}/api/auth/login`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: CABECERAS,
             body: JSON.stringify(data),
             credentials: 'include',
         });
 
         if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(errorData.message || 'Error al iniciar sesión');
+            // El servidor responde en texto plano (401 «invalid credentials», 429 con el aviso de espera)
+            if (response.status === 401) throw new Error('Email o contraseña incorrectos.');
+            const texto = await response.text().catch(() => '');
+            let mensaje = texto;
+            try { mensaje = JSON.parse(texto).message ?? texto; } catch { /* texto plano */ }
+            throw new Error(mensaje || 'Error al iniciar sesión');
         }
 
         const responseData = await response.json();
@@ -93,10 +119,11 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     async function register(data: { email: string, password: string }) {
-        const response = await fetch(`${API_URL}/signup`, {
+        const response = await fetch(`${API_URL}/api/auth/signup`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: CABECERAS,
             body: JSON.stringify(data),
+            credentials: 'include',
         });
 
         if (!response.ok) {
@@ -113,6 +140,8 @@ export const useAuthStore = defineStore('auth', () => {
         userInfo,
         login,
         register,
-        logout
+        logout,
+        cerrarSesionEnTodos,
+        setSession
     };
 });
