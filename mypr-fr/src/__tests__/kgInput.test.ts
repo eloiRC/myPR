@@ -25,6 +25,9 @@ describe('entrada de kg', () => {
   it('parsea números y se salta fórmulas en curso', () => {
     expect(parseKgEscrito('12.5')).toBe(12.5);
     expect(parseKgEscrito('12.')).toBe(12);
+    expect(parseKgEscrito('82,5')).toBe(82.5);
+    expect(parseKgEscrito(' 7,25 ')).toBe(7.25);
+    expect(parseKgEscrito('12,')).toBe(12);
     expect(parseKgEscrito('=20x')).toBeNull();
     expect(parseKgEscrito('abc')).toBeNull();
     expect(parseKgEscrito('')).toBeNull();

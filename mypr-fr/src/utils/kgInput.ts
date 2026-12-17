@@ -6,7 +6,8 @@ export const PASO_REPS = 1;
 /** Mientras se escribe: devuelve el número, o null si es una fórmula en curso («=...») o no es un número. */
 export function parseKgEscrito(raw: string): number | null {
   if (raw.startsWith('=')) return null;
-  const num = parseFloat(raw);
+  // El teclado numérico en español escribe coma decimal: «82,5» debe valer 82.5 (parseFloat se quedaría en 82)
+  const num = parseFloat(raw.trim().replace(',', '.'));
   return isNaN(num) ? null : num;
 }
 
