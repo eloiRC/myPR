@@ -219,7 +219,7 @@ const posEtiqueta = computed(() => {
   outline: none;
 }
 
-.lecturas { display: grid; grid-template-columns: 7.25rem minmax(0, 1fr); gap: 0.5rem; padding: 0.25rem 0.5rem 0; }
+.lecturas { display: grid; grid-template-columns: min(7.25rem, 40%) minmax(0, 1fr); gap: 0.5rem; padding: 0.25rem 0.5rem 0; }
 /* Sin temporizador activado, SERIES ocupa todo el ancho */
 .lecturas:not(:has(> .lectura ~ .lectura)) { grid-template-columns: 1fr; }
 .lectura {
@@ -241,7 +241,8 @@ const posEtiqueta = computed(() => {
   color: var(--n6);
 }
 .valor { display: flex; align-items: center; gap: 0.5rem; height: 1.9rem; }
-.seg-valor { font-size: 1.9rem; }
+/* Las cifras son dibujos: no crecen con el texto del sistema (si no, el reloj no cabe a 150 %+) */
+.seg-valor { font-size: min(1.9rem, 30px); }
 .de {
   font-family: var(--font-display);
   font-size: 1.3rem;

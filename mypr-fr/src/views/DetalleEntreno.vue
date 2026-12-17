@@ -719,11 +719,12 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
   <div class="detalle-entreno">
     <!-- Avisos (la región viva del récord está dentro de PrToast) -->
     <PrToast :open="pr.open" :ejercicio="pr.ejercicio" :kg="pr.kg" :reps="pr.reps" :medida="pr.medida" />
-    <div v-if="avisoOk" class="aviso aviso--ok" role="status">{{ avisoOk }}</div>
-    <div v-if="avisoError" class="aviso aviso--alerta" role="alert">{{ avisoError }}</div>
+    <!-- Contenedores persistentes: los lectores solo anuncian de forma fiable cambios dentro de una región ya presente -->
+    <div role="status" aria-live="polite"><div v-if="avisoOk" class="aviso aviso--ok">{{ avisoOk }}</div></div>
+    <div role="alert"><div v-if="avisoError" class="aviso aviso--alerta">{{ avisoError }}</div></div>
 
-    <div v-if="isLoading" class="estado"><p>Cargando…</p></div>
-    <div v-else-if="error" class="estado estado--error">
+    <div v-if="isLoading" class="estado" role="status"><p>Cargando…</p></div>
+    <div v-else-if="error" class="estado estado--error" role="alert">
       <p>{{ error }}</p>
       <button type="button" class="btn btn-secondary" @click="cargarRuta">Reintentar</button>
       <button type="button" class="btn btn-quiet" @click="volver">Volver a entrenos</button>
@@ -762,7 +763,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
         <section v-for="g in grupos" :key="g.filas[0].serie.SerieId" class="grupo" :aria-label="nombreEjercicioId(g.ejercicioId)">
           <header class="grupo-cab">
             <button type="button" class="grupo-nombre" @click="irAEjercicio(g.ejercicioId)">{{ nombreEjercicioId(g.ejercicioId) }}</button>
-            <span class="grupo-cuenta" :aria-label="`${g.hechas} de ${g.filas.length} series hechas`">{{ g.hechas }}<span class="grupo-total">/{{ g.filas.length }}</span></span>
+            <span class="grupo-cuenta" role="img" :aria-label="`${g.hechas} de ${g.filas.length} series hechas`">{{ g.hechas }}<span class="grupo-total">/{{ g.filas.length }}</span></span>
           </header>
           <ul v-if="gruposDeId(g.ejercicioId).length" class="chips" aria-label="Músculos">
             <li v-for="m in gruposDeId(g.ejercicioId)" :key="m" class="chip-m">{{ m }}</li>

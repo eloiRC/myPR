@@ -11,33 +11,31 @@ const email = ref('');
 const password = ref('');
 const confirmPassword = ref('');
 const errorMessage = ref('');
+// Campos marcados como inválidos (solo los que fallan, no todo el formulario)
+const invalidos = ref<string[]>([]);
 const isLoading = ref(false);
 
+const falla = (mensaje: string, campos: string[]) => {
+  errorMessage.value = mensaje;
+  invalidos.value = campos;
+  return false;
+};
+
 const validateForm = () => {
+  // El error anterior se borra al reenviar
+  errorMessage.value = '';
+  invalidos.value = [];
+
   if (!email.value || !password.value || !confirmPassword.value) {
-    errorMessage.value = 'Por favor, completa todos los campos';
-    return false;
+    return falla('Por favor, completa todos los campos', [
+      !email.value && 'email', !password.value && 'password', !confirmPassword.value && 'confirmPassword',
+    ].filter((c): c is string => !!c));
   }
 
-  if (password.value !== confirmPassword.value) {
-    errorMessage.value = 'Las contraseñas no coinciden';
-    return false;
-  }
-
-  if (password.value.length < 8) {
-    errorMessage.value = 'La contraseña debe tener al menos 8 caracteres';
-    return false;
-  }
-
-  if (!/[A-Za-z]/.test(password.value)) {
-    errorMessage.value = 'La contraseña debe contener al menos una letra';
-    return false;
-  }
-
-  if (!/\d/.test(password.value)) {
-    errorMessage.value = 'La contraseña debe contener al menos un número';
-    return false;
-  }
+  if (password.value !== confirmPassword.value) return falla('Las contraseñas no coinciden', ['confirmPassword']);
+  if (password.value.length < 8) return falla('La contraseña debe tener al menos 8 caracteres', ['password']);
+  if (!/[A-Za-z]/.test(password.value)) return falla('La contraseña debe contener al menos una letra', ['password']);
+  if (!/\d/.test(password.value)) return falla('La contraseña debe contener al menos un número', ['password']);
 
   return true;
 };
@@ -56,6 +54,7 @@ const handleRegister = async () => {
     router.push('/login');
   } catch (error: any) {
     errorMessage.value = error.message || 'Error al registrar usuario. Inténtalo de nuevo.';
+    invalidos.value = ['email'];
     console.error('Error de registro:', error);
   } finally {
     isLoading.value = false;
@@ -75,9 +74,12 @@ const handleRegister = async () => {
           class="input"
           placeholder="tu@email.com"
           required
-          autocomplete="email"
-          :aria-invalid="errorMessage ? 'true' : undefined"
-          :aria-describedby="errorMessage ? 'auth-error' : undefined"
+          name="email"
+          autocomplete="username"
+          spellcheck="false"
+          autocapitalize="none"
+          :aria-invalid="invalidos.includes('email') ? 'true' : undefined"
+          :aria-describedby="invalidos.includes('email') ? 'auth-error' : undefined"
         />
       </div>
 
@@ -88,12 +90,16 @@ const handleRegister = async () => {
           type="password"
           v-model="password"
           class="input"
-          placeholder="Mínimo 8 caracteres, letra y número"
+          placeholder="Mínimo 8 caracteres"
           required
+          name="password"
+          minlength="8"
           autocomplete="new-password"
-          :aria-invalid="errorMessage ? 'true' : undefined"
-          :aria-describedby="errorMessage ? 'auth-error' : undefined"
+          spellcheck="false"
+          :aria-invalid="invalidos.includes('password') ? 'true' : undefined"
+          :aria-describedby="invalidos.includes('password') ? 'password-ayuda auth-error' : 'password-ayuda'"
         />
+        <p id="password-ayuda" class="au-help">Mínimo 8 caracteres, con al menos una letra y un número.</p>
       </div>
 
       <div class="form-group">
@@ -105,9 +111,12 @@ const handleRegister = async () => {
           class="input"
           placeholder="Repite tu contraseña"
           required
+          name="confirmPassword"
+          minlength="8"
           autocomplete="new-password"
-          :aria-invalid="errorMessage ? 'true' : undefined"
-          :aria-describedby="errorMessage ? 'auth-error' : undefined"
+          spellcheck="false"
+          :aria-invalid="invalidos.includes('confirmPassword') ? 'true' : undefined"
+          :aria-describedby="invalidos.includes('confirmPassword') ? 'auth-error' : undefined"
         />
       </div>
 

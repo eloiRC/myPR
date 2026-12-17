@@ -343,3 +343,13 @@
 .md-table tbody tr:first-child td { border-top: none; }
 .md-table .al-r { text-align: right; }
 .md-table .al-c { text-align: center; }
+
+/* Región viva solo para lectores de pantalla (inicio y fin de la respuesta) */
+.chat-anuncio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}

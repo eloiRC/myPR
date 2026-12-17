@@ -5,12 +5,15 @@ const { actual, deshacer } = useDeshacer();
 </script>
 
 <template>
-  <Transition name="deshacer">
-    <div v-if="actual" class="deshacer-toast" role="status" aria-live="polite">
-      <span class="deshacer-msg">{{ actual.mensaje }}</span>
-      <button type="button" class="deshacer-btn" @click="deshacer">Deshacer</button>
-    </div>
-  </Transition>
+  <!-- Región viva persistente: el aviso aparece dentro de ella -->
+  <div role="status" aria-live="polite">
+    <Transition name="deshacer">
+      <div v-if="actual" class="deshacer-toast">
+        <span class="deshacer-msg">{{ actual.mensaje }}</span>
+        <button type="button" class="deshacer-btn" @click="deshacer">Deshacer</button>
+      </div>
+    </Transition>
+  </div>
 </template>
 
 <style scoped>

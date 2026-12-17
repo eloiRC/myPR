@@ -43,3 +43,23 @@ export function sanitizeQuickReplies(raw: unknown): string[] | undefined {
     const list = raw.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map(x => x.trim()).slice(0, 4);
     return list.length ? list : undefined;
 }
+
+/** Texto del aviso para lectores de pantalla al empezar a responder el coach. */
+export const ANUNCIO_ESCRIBIENDO = 'Entrenador escribiendo…';
+
+const MAX_ANUNCIO = 280;
+
+/**
+ * Aviso al terminar la respuesta: el error tal cual, o el texto de la respuesta sin marcas de Markdown y
+ * recortado; si no hay texto, "Respuesta lista".
+ */
+export function anuncioRespuesta(text: string | undefined, isError = false): string {
+    const plano = (text ?? '')
+        .replace(/[*_`#>|]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!plano) return 'Respuesta lista';
+    if (isError) return plano;
+    const corto = plano.length > MAX_ANUNCIO ? plano.slice(0, MAX_ANUNCIO).replace(/\s+\S*$/, '') + '…' : plano;
+    return `Respuesta del entrenador: ${corto}`;
+}

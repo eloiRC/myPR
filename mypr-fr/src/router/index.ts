@@ -6,6 +6,8 @@ import DetalleEntreno from '../views/DetalleEntreno.vue';
 import Ejercicios from '../views/Ejercicios.vue';
 import DetalleEjercicio from '../views/DetalleEjercicio.vue';
 import User from '../views/User.vue';
+import NoEncontrado from '../views/NoEncontrado.vue';
+import { tituloDocumento } from '../utils/titulo';
 import { useAuthStore } from '../stores/auth'; // Importar el store
 
 // Función para verificar si el usuario está autenticado usando Pinia
@@ -24,11 +26,13 @@ const router = createRouter({
         {
             path: '/login',
             name: 'login',
+            meta: { title: 'Iniciar sesión' },
             component: Login
         },
         {
             path: '/register',
             name: 'register',
+            meta: { title: 'Crear cuenta' },
             component: Register
         },
         {
@@ -40,34 +44,50 @@ const router = createRouter({
         {
             path: '/entrenos',
             name: 'entrenos',
+            meta: { title: 'Entrenos' },
             component: Entrenos,
             beforeEnter: requireAuth
         },
         {
             path: '/entreno/:id',
             name: 'detalleEntreno',
+            meta: { title: 'Entreno' },
             component: DetalleEntreno,
             beforeEnter: requireAuth
         },
         {
             path: '/ejercicios',
             name: 'ejercicios',
+            meta: { title: 'Ejercicios' },
             component: Ejercicios,
             beforeEnter: requireAuth
         },
         {
             path: '/ejercicio/:id',
             name: 'detalleEjercicio',
+            meta: { title: 'Ejercicio' },
             component: DetalleEjercicio,
             beforeEnter: requireAuth
         },
         {
             path: '/user',
             name: 'user',
+            meta: { title: 'Perfil' },
             component: User,
             beforeEnter: requireAuth
+        },
+        {
+            path: '/:pathMatch(.*)*',
+            name: 'noEncontrado',
+            component: NoEncontrado,
+            meta: { title: 'Página no encontrada' }
         }
     ]
+});
+
+// Título de la pestaña por ruta (los lectores de pantalla lo anuncian al cambiar de vista)
+router.afterEach((to) => {
+    document.title = tituloDocumento(to.meta?.title);
 });
 
 export default router;

@@ -6,6 +6,7 @@ import { Check, Pencil, Timer, Undo2 } from 'lucide-vue-next';
 import SegDisplay from '../SegDisplay.vue';
 import { textoDescanso } from '../../composables/useRestTimer';
 import { kgDisplay } from '../../utils/segmentos';
+import { hojasAbiertas } from '../../utils/sheetStack';
 import { medidaDe, cantidadDisplay, etiquetaCorta, textoCantidad, textoSerie, cargaSerie, type Medida } from '../../utils/medidas';
 
 interface Props {
@@ -80,9 +81,13 @@ const onTouchEnd = (e: TouchEvent) => {
   if (Math.abs(dx) >= 80 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx > 0 ? retrocede : avanza)();
 };
 
+// Controles donde las flechas ya significan otra cosa (deslizador, radios, campos de texto, diálogos)
+const SELECTOR_PROPIO = 'input, textarea, select, [contenteditable="true"], [role="slider"], [role="radio"], [role="radiogroup"], [role="dialog"], dialog';
 const onKey = (e: KeyboardEvent) => {
+  if (e.defaultPrevented || hojasAbiertas() > 0) return;
   const el = document.activeElement as HTMLElement | null;
-  if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+  if (el?.closest(SELECTOR_PROPIO)) return;
+  if ((e.target as HTMLElement | null)?.closest?.(SELECTOR_PROPIO)) return;
   if (e.key === 'ArrowLeft') { retrocede(); e.preventDefault(); }
   if (e.key === 'ArrowRight') { avanza(); e.preventDefault(); }
 };

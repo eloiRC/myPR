@@ -177,7 +177,7 @@ const enviar = () => {
         <label class="rotulo" :for="`${uid}-reps`">{{ nombreCant }}</label>
         <div class="stepper">
           <button type="button" @click="ajustarReps(-pasoCant)" :aria-label="`Restar ${pasoCant} ${medida.unitat === 'reps' ? 'repetición' : nombreCant.toLowerCase()}`"><Minus :size="20" :stroke-width="2.5" /></button>
-          <input :id="`${uid}-reps`" type="number" inputmode="numeric" :value="repsLocal || ''" @input="onRepsInput" min="1" step="1" :title="`Cantidad en ${nombreCant.toLowerCase()}`">
+          <input :id="`${uid}-reps`" type="number" inputmode="numeric" enterkeyhint="done" :value="repsLocal || ''" @input="onRepsInput" min="1" step="1" :title="`Cantidad en ${nombreCant.toLowerCase()}`">
           <button type="button" @click="ajustarReps(pasoCant)" :aria-label="`Sumar ${pasoCant} ${medida.unitat === 'reps' ? 'repetición' : nombreCant.toLowerCase()}`"><Plus :size="20" :stroke-width="2.5" /></button>
         </div>
       </div>
@@ -192,7 +192,7 @@ const enviar = () => {
           <button v-for="d in DURACIONES_PRESET" :key="d" type="button" class="descanso-chip" :class="{ active: descansoLocal === d }" :aria-pressed="descansoLocal === d" @click="elegirDescanso(d)">{{ d }}</button>
         </div>
         <div class="descanso-custom">
-          <input :id="`${uid}-descanso`" type="number" inputmode="numeric" class="descanso-input" min="0" :max="DURACION_MAX_SEG" step="5" :value="descansoLocal ?? ''" :placeholder="placeholderDescanso" @input="onDescansoInput">
+          <input :id="`${uid}-descanso`" type="number" inputmode="numeric" enterkeyhint="done" class="descanso-input" min="0" :max="DURACION_MAX_SEG" step="5" :value="descansoLocal ?? ''" :placeholder="placeholderDescanso" @input="onDescansoInput">
           <button type="button" class="btn-link-sutil" :disabled="descansoLocal === null" @click="descansoLocal = null">Usar el del ejercicio</button>
         </div>
       </div>
@@ -235,11 +235,11 @@ const enviar = () => {
 .ultima { margin: -0.25rem 0 0; font-size: 0.85rem; color: var(--n7); }
 .ultima strong { color: var(--n8); font-variant-numeric: tabular-nums; }
 
-.steppers { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.steppers { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; }
 .steppers--uno { grid-template-columns: 1fr; }
 .stepper {
   display: grid;
-  grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+  grid-template-columns: var(--touch-min) minmax(0, 1fr) var(--touch-min);
   align-items: stretch;
   border: 1px solid var(--border-control);
   border-radius: var(--radius-md);

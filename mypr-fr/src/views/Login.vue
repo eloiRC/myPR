@@ -10,6 +10,8 @@ const authStore = useAuthStore();
 const email = ref('');
 const password = ref('');
 const errorMessage = ref('');
+// Campos marcados como inválidos (solo los que fallan, no todo el formulario)
+const invalidos = ref<string[]>([]);
 const isLoading = ref(false);
 
 if (authStore.isAuthenticated) {
@@ -17,8 +19,11 @@ if (authStore.isAuthenticated) {
 }
 
 const handleLogin = async () => {
+  errorMessage.value = '';
+  invalidos.value = [];
   if (!email.value || !password.value) {
     errorMessage.value = 'Por favor, completa todos los campos';
+    invalidos.value = [!email.value && 'email', !password.value && 'password'].filter((c): c is string => !!c);
     return;
   }
 
@@ -31,6 +36,7 @@ const handleLogin = async () => {
     router.push('/entrenos');
   } catch (error: any) {
     errorMessage.value = error.message || 'Error al iniciar sesión. Inténtalo de nuevo.';
+    invalidos.value = ['email', 'password'];
     console.error('Error de login:', error);
   } finally {
     isLoading.value = false;
@@ -50,9 +56,12 @@ const handleLogin = async () => {
           class="input"
           placeholder="tu@email.com"
           required
-          autocomplete="email"
-          :aria-invalid="errorMessage ? 'true' : undefined"
-          :aria-describedby="errorMessage ? 'auth-error' : undefined"
+          name="email"
+          autocomplete="username"
+          spellcheck="false"
+          autocapitalize="none"
+          :aria-invalid="invalidos.includes('email') ? 'true' : undefined"
+          :aria-describedby="invalidos.includes('email') ? 'auth-error' : undefined"
         />
       </div>
 
@@ -65,9 +74,11 @@ const handleLogin = async () => {
           class="input"
           placeholder="Tu contraseña"
           required
+          name="password"
           autocomplete="current-password"
-          :aria-invalid="errorMessage ? 'true' : undefined"
-          :aria-describedby="errorMessage ? 'auth-error' : undefined"
+          spellcheck="false"
+          :aria-invalid="invalidos.includes('password') ? 'true' : undefined"
+          :aria-describedby="invalidos.includes('password') ? 'auth-error' : undefined"
         />
       </div>
 

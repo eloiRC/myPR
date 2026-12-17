@@ -211,7 +211,8 @@ const alternarPausa = () => {
 }
 .lectura.done .rotulo { color: var(--led-amber); }
 .valor { display: flex; align-items: center; height: 1.9rem; }
-.seg-valor { font-size: 1.9rem; }
+/* Las cifras son dibujos: no crecen con el texto del sistema (si no, el reloj no cabe a 150 %+) */
+.seg-valor { font-size: min(1.9rem, 30px); }
 
 /* +15 sobre −15, uno encima del otro */
 .ajustes { display: flex; flex-direction: column; border-left: 1px solid var(--n3); }

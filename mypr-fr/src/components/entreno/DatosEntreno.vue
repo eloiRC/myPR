@@ -103,7 +103,7 @@ const MODOS = [['series', 'Series'], ['reps', 'Reps'], ['carga', 'Carga (kg)']] 
         <div class="fila"><span class="rotulo">Descripción</span><span class="dato">{{ entreno.Descripcio || '—' }}</span></div>
         <div class="fila">
           <span class="rotulo">Puntuación</span>
-          <span class="dato estrellas" :aria-label="`${entreno.Puntuacio ?? 0} de 5`">
+          <span class="dato estrellas" role="img" :aria-label="`${entreno.Puntuacio ?? 0} de 5`">
             <Star v-for="i in 5" :key="i" :size="18" :stroke-width="2" :class="{ llena: entreno.Puntuacio && i <= entreno.Puntuacio }" aria-hidden="true" />
           </span>
         </div>

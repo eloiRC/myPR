@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { watch, onBeforeUnmount, ref, nextTick } from 'vue';
+import { watch, onBeforeUnmount, ref, nextTick, useId } from 'vue';
 import { X } from 'lucide-vue-next';
+import { abrirHoja, cerrarHoja, esHojaSuperior } from '../utils/sheetStack';
 
 // Hoja inferior: sustituye a los modales. Se cierra con el fondo, Escape o el botón.
 interface Props {
@@ -12,46 +13,70 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), { title: undefined, height: 'auto' });
 const emit = defineEmits<{ (e: 'close'): void }>();
 const panel = ref<HTMLElement | null>(null);
+const idTitulo = `sheet-titulo-${useId()}`;
 let previo: HTMLElement | null = null;
+let idHoja: symbol | null = null;
 
-const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') emit('close'); };
+// Solo la hoja superior de la pila reacciona a Escape
+const onKey = (e: KeyboardEvent) => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  if (idHoja && esHojaSuperior(idHoja)) emit('close');
+};
+
+function liberar() {
+  document.removeEventListener('keydown', onKey);
+  if (idHoja) {
+    // El scroll del fondo solo se libera al cerrar la última hoja abierta
+    if (cerrarHoja(idHoja) === 0) document.body.style.overflow = '';
+    idHoja = null;
+  }
+}
+
+// Cierre por el fondo: pointerdown y pointerup deben ocurrir ambos sobre el fondo,
+// para que arrastrar una selección de texto hasta fuera no cierre la hoja.
+let pulsadoEnFondo = false;
+const onFondoDown = (e: PointerEvent) => { pulsadoEnFondo = e.target === e.currentTarget; };
+const onFondoUp = (e: PointerEvent) => {
+  const cerrar = pulsadoEnFondo && e.target === e.currentTarget;
+  pulsadoEnFondo = false;
+  if (cerrar) emit('close');
+};
 
 watch(() => props.open, async (abierta) => {
   if (abierta) {
+    if (idHoja) return;
     previo = document.activeElement as HTMLElement | null;
+    idHoja = abrirHoja();
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     await nextTick();
     panel.value?.focus();
   } else {
-    document.removeEventListener('keydown', onKey);
-    document.body.style.overflow = '';
+    liberar();
     previo?.focus?.();
   }
 }, { immediate: true });
 
-onBeforeUnmount(() => {
-  document.removeEventListener('keydown', onKey);
-  document.body.style.overflow = '';
-});
+onBeforeUnmount(liberar);
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="sheet">
-      <div v-if="open" class="sheet-backdrop" @click.self="emit('close')">
+      <div v-if="open" class="sheet-backdrop" @pointerdown="onFondoDown" @pointerup="onFondoUp">
         <section
           ref="panel"
           class="sheet"
           :class="`sheet--${height}`"
           role="dialog"
           aria-modal="true"
-          :aria-label="title"
+          :aria-labelledby="title || $slots.header ? idTitulo : undefined"
+          :aria-label="title || $slots.header ? undefined : 'Diálogo'"
           tabindex="-1"
         >
           <header v-if="title || $slots.header" class="sheet-head">
             <span class="sheet-grip" aria-hidden="true"></span>
-            <slot name="header"><h2 class="sheet-title">{{ title }}</h2></slot>
+            <slot name="header" :title-id="idTitulo"><h2 :id="idTitulo" class="sheet-title">{{ title }}</h2></slot>
             <button type="button" class="sheet-close" aria-label="Cerrar" @click="emit('close')"><X :size="22" /></button>
           </header>
           <div class="sheet-body"><slot /></div>

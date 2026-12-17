@@ -485,11 +485,11 @@ onMounted(loadEjercicio);
       <form @submit.prevent="guardarEdicionEjercicio" class="hoja-form">
         <div class="form-group">
           <label for="edit-nombre">Nombre</label>
-          <input id="edit-nombre" v-model="ejercicioEditado.Nom" class="form-control" autocomplete="off" />
+          <input id="edit-nombre" v-model="ejercicioEditado.Nom" class="form-control" autocomplete="off" autocapitalize="words" spellcheck="false" />
         </div>
         <div class="form-group">
-          <label>Grupos musculares</label>
-          <GrupoChips v-model="gruposSeleccionados" :grupos="gruposMusculares" />
+          <span id="gm-detalle" class="etiqueta">Grupos musculares</span>
+          <GrupoChips v-model="gruposSeleccionados" :grupos="gruposMusculares" labelledby="gm-detalle" />
         </div>
         <ControlMedida id="detalle" v-model:unitat="ejercicioEditado.unitat" v-model:usa-pes="ejercicioEditado.usaPes" :aviso-cambio="medidaCambiada && historialPesos.length > 0" />
         <div class="form-group descanso-ejercicio">

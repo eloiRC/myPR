@@ -133,6 +133,7 @@ const loadEntrenos = async () => {
 
   try {
     isLoading.value = true;
+    error.value = '';
 
     const data = await apiFetch<any[]>('/api/getEntrenos', {
       dataInici: fechaInicio.value,

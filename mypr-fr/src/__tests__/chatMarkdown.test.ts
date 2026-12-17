@@ -23,7 +23,7 @@ describe('tables', () => {
   it('renders a pipe table with alignment', () => {
     const md = '| Ejercicio | Series |\n|:--|--:|\n| Press **banca** | 4x8 |\n| Remo | 3x10 |';
     expect(renderChatMarkdown(md)).toBe(
-      '<div class="md-table-wrap"><table class="md-table"><thead><tr><th>Ejercicio</th><th class="al-r">Series</th></tr></thead>' +
+      '<div class="md-table-wrap"><table class="md-table"><thead><tr><th scope="col">Ejercicio</th><th scope="col" class="al-r">Series</th></tr></thead>' +
       '<tbody><tr><td>Press <strong>banca</strong></td><td class="al-r">4x8</td></tr><tr><td>Remo</td><td class="al-r">3x10</td></tr></tbody></table></div>');
   });
 

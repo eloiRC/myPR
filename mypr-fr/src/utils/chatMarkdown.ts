@@ -37,7 +37,7 @@ const isSeparator = (l: string) => isTableRow(l) && splitRow(l).every(c => /^:?-
 
 function renderTable(header: string[], aligns: string[], rows: string[][]): string {
   const cls = (i: number) => (aligns[i] ? ` class="${aligns[i]}"` : '');
-  const th = header.map((c, i) => `<th${cls(i)}>${inline(c)}</th>`).join('');
+  const th = header.map((c, i) => `<th scope="col"${cls(i)}>${inline(c)}</th>`).join('');
   const body = rows
     .map(r => `<tr>${header.map((_, i) => `<td${cls(i)}>${inline(r[i] ?? '')}</td>`).join('')}</tr>`)
     .join('');

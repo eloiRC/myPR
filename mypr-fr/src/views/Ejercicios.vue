@@ -310,15 +310,17 @@ onMounted(() => {
       </button>
     </header>
 
-    <div v-if="showEjercicioAlert" class="toast toast-success" role="status">
-      {{ ejercicioAlertMessage }}
+    <div role="status" aria-live="polite">
+      <div v-if="showEjercicioAlert" class="toast toast-success">
+        {{ ejercicioAlertMessage }}
+      </div>
     </div>
 
     <!-- Barra pegajosa: búsqueda + filtro por grupo muscular -->
     <div class="barra">
       <div class="busqueda">
         <Search :size="18" class="busqueda-ico" aria-hidden="true" />
-        <input type="search" v-model="busquedaNombre" class="busqueda-input" placeholder="Buscar ejercicio" aria-label="Buscar ejercicio por nombre" />
+        <input type="search" enterkeyhint="search" v-model="busquedaNombre" class="busqueda-input" placeholder="Buscar ejercicio" aria-label="Buscar ejercicio por nombre" />
         <button v-if="busquedaNombre" type="button" class="busqueda-x" aria-label="Borrar búsqueda" @click="busquedaNombre = ''"><X :size="18" /></button>
       </div>
       <div class="filtro-grupos" role="group" aria-label="Filtrar por grupo muscular">
@@ -411,11 +413,11 @@ onMounted(() => {
       <form @submit.prevent="newExercici" class="hoja-form">
         <div class="form-group">
           <label for="nombre">Nombre</label>
-          <input type="text" id="nombre" v-model="nuevoEjercicio.nombre" class="form-control" required placeholder="Ej: Press de banca" autocomplete="off" />
+          <input type="text" id="nombre" v-model="nuevoEjercicio.nombre" class="form-control" required placeholder="Ej: Press de banca" autocomplete="off" autocapitalize="words" spellcheck="false" />
         </div>
         <div class="form-group">
-          <label>Grupos musculares</label>
-          <GrupoChips v-model="nuevoEjercicio.gruposMusculares" :grupos="gruposMusculares" />
+          <span id="gm-nuevo" class="etiqueta">Grupos musculares</span>
+          <GrupoChips v-model="nuevoEjercicio.gruposMusculares" :grupos="gruposMusculares" labelledby="gm-nuevo" />
         </div>
         <ControlMedida id="nuevo" v-model:unitat="nuevoEjercicio.unitat" v-model:usa-pes="nuevoEjercicio.usaPes" />
         <div v-if="formError" class="error-message" role="alert">{{ formError }}</div>
@@ -431,11 +433,11 @@ onMounted(() => {
       <form @submit.prevent="guardarEdicionEjercicio" class="hoja-form">
         <div class="form-group">
           <label for="edit-nombre">Nombre</label>
-          <input type="text" id="edit-nombre" v-model="ejercicioEditado.nombre" class="form-control" required placeholder="Nombre del ejercicio" autocomplete="off" />
+          <input type="text" id="edit-nombre" v-model="ejercicioEditado.nombre" class="form-control" required placeholder="Nombre del ejercicio" autocomplete="off" autocapitalize="words" spellcheck="false" />
         </div>
         <div class="form-group">
-          <label>Grupos musculares</label>
-          <GrupoChips v-model="ejercicioEditado.gruposMusculares" :grupos="gruposMusculares" />
+          <span id="gm-edit" class="etiqueta">Grupos musculares</span>
+          <GrupoChips v-model="ejercicioEditado.gruposMusculares" :grupos="gruposMusculares" labelledby="gm-edit" />
         </div>
         <ControlMedida id="edit" v-model:unitat="ejercicioEditado.unitat" v-model:usa-pes="ejercicioEditado.usaPes" :aviso-cambio="medidaCambiada" />
         <div v-if="formError" class="error-message" role="alert">{{ formError }}</div>

@@ -6,7 +6,7 @@ import BottomSheet from './BottomSheet.vue';
 import chatGPTService from '../services/chatgpt';
 import { apiFetch } from '../services/api';
 import { renderChatMarkdown } from '../utils/chatMarkdown';
-import { trimHistory, quickRepliesMessageId, sanitizeQuickReplies } from '../utils/chatHelpers';
+import { trimHistory, quickRepliesMessageId, sanitizeQuickReplies, anuncioRespuesta, ANUNCIO_ESCRIBIENDO } from '../utils/chatHelpers';
 import { loadPending, savePending, clearPending, createPollGuard, chatErrorMessage } from '../services/chatPending';
 
 // Props
@@ -53,6 +53,20 @@ const isFirstMessage = ref(true);
 const messagesContainer = ref<HTMLElement | null>(null);
 const inputRef = ref<HTMLTextAreaElement | null>(null);
 const mounted = ref(true);
+
+// Aviso para lectores de pantalla: la burbuja se reescribe cada 600 ms, así que solo se anuncia
+// el inicio ("escribiendo") y el final de la respuesta, nunca el texto parcial.
+const anuncio = ref('');
+watch(isLoading, (cargando, antes) => {
+  if (cargando && !antes) {
+    anuncio.value = ANUNCIO_ESCRIBIENDO;
+    return;
+  }
+  if (!cargando && antes) {
+    const ultimo = messages.value[messages.value.length - 1];
+    anuncio.value = ultimo && !ultimo.isUser ? anuncioRespuesta(ultimo.text, ultimo.isError) : '';
+  }
+});
 
 
 // Mensaje de bienvenida
@@ -422,10 +436,11 @@ const resetConversation = () => {
 
 <template>
   <div class="chatbot-root">
+    <div class="chat-anuncio" role="status" aria-live="polite" aria-atomic="true">{{ anuncio }}</div>
     <BottomSheet :open="isOpen" :title="esEntrevista ? 'Entrevista' : 'Entrenador'" height="full" @close="closeChat">
-      <template #header>
+      <template #header="{ titleId }">
         <div class="chat-head">
-          <h2 class="chat-title">{{ esEntrevista ? 'Entrevista' : 'Entrenador' }}</h2>
+          <h2 :id="titleId" class="chat-title">{{ esEntrevista ? 'Entrevista' : 'Entrenador' }}</h2>
           <span v-if="esEntrevista" class="chat-subtitle">Con tu entrenador</span>
           <span v-else-if="entrenoData?.Nom" class="chat-subtitle">{{ entrenoData.Nom }}</span>
         </div>
@@ -434,7 +449,7 @@ const resetConversation = () => {
         </button>
       </template>
 
-      <div ref="messagesContainer" class="chat-messages" aria-live="polite" aria-relevant="additions text">
+      <div ref="messagesContainer" class="chat-messages">
         <template v-for="message in messages" :key="message.id">
           <div
             v-show="message.text || message.isUser"
@@ -459,7 +474,7 @@ const resetConversation = () => {
                 <time class="message-time">{{ message.timestamp.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) }}</time>
               </div>
               <!-- Línea de estado bajo el texto en streaming mientras corren herramientas -->
-              <div v-if="statusLine && !awaitingFirstText && message.id === messages[messages.length - 1]?.id" class="phase-status" role="status"><span class="led-dot" aria-hidden="true"></span>{{ statusLine }}</div>
+              <div v-if="statusLine && !awaitingFirstText && message.id === messages[messages.length - 1]?.id" class="phase-status"><span class="led-dot" aria-hidden="true"></span>{{ statusLine }}</div>
             </div>
           </div>
         </template>
@@ -479,7 +494,7 @@ const resetConversation = () => {
         <!-- Estado en curso hasta que llega el primer texto -->
         <div v-if="awaitingFirstText" class="message bot-message">
           <div class="message-content">
-            <div class="phase-status" role="status"><span class="led-dot" aria-hidden="true"></span>{{ statusLine || 'Pensando…' }}</div>
+            <div class="phase-status"><span class="led-dot" aria-hidden="true"></span>{{ statusLine || 'Pensando…' }}</div>
           </div>
         </div>
 

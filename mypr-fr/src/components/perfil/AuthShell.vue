@@ -5,13 +5,13 @@ defineProps<{ titulo: string; subtitulo: string }>();
 </script>
 
 <template>
-  <main class="au">
+  <div class="au">
     <div class="au-col">
       <div class="au-brand">
         <div class="au-mark" aria-hidden="true">
           <SegDisplay value="PR" tone="amber" label="PR" />
         </div>
-        <div class="au-word" aria-label="MyPR">MyPR</div>
+        <div class="au-word">MyPR</div>
       </div>
 
       <h1 class="au-title">{{ titulo }}</h1>
@@ -19,7 +19,7 @@ defineProps<{ titulo: string; subtitulo: string }>();
 
       <slot />
     </div>
-  </main>
+  </div>
 </template>
 
 <style scoped>
@@ -51,6 +51,7 @@ defineProps<{ titulo: string; subtitulo: string }>();
 .au-form .form-group { margin-bottom: 0; }
 .au-form .input { min-height: 48px; font-size: 16px; }
 .au-form .input[aria-invalid='true'] { border-color: var(--led-red); }
+.au-help { margin: 0.35rem 0 0; font-size: 0.875rem; color: var(--n7); }
 .au-error {
   margin: 0; padding: 0.75rem; border-radius: var(--radius-md); border: 1px solid var(--led-red);
   background: var(--led-red-dim); color: var(--led-red); font-size: 0.9375rem; font-weight: 600;

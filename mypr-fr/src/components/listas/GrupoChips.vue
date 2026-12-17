@@ -5,7 +5,9 @@ const props = withDefaults(defineProps<{
   modelValue: (number | null)[];
   grupos: Grupo[];
   max?: number;
-}>(), { max: 5 });
+  /** id del rótulo visible que nombra el grupo; si falta, se usa un aria-label */
+  labelledby?: string;
+}>(), { max: 5, labelledby: undefined });
 const emit = defineEmits<{ (e: 'update:modelValue', v: number[]): void }>();
 
 const activos = () => props.modelValue.filter((g): g is number => g !== null);
@@ -20,7 +22,7 @@ const alternar = (id: number) => {
 
 <template>
   <div>
-    <div class="gc-grid" role="group" aria-label="Grupos musculares">
+    <div class="gc-grid" role="group" :aria-label="labelledby ? undefined : 'Grupos musculares'" :aria-labelledby="labelledby">
       <button
         v-for="g in grupos"
         :key="g.GrupMuscularId"

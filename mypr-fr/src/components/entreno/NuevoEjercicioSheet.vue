@@ -32,7 +32,7 @@ const enviar = () => emit('guardar', { Nom: nombre.value, gruposMusculares: [...
     <form class="nuevo" @submit.prevent="enviar">
       <div class="campo">
         <label class="rotulo" for="nuevo-ej-nombre">Nombre</label>
-        <input id="nuevo-ej-nombre" v-model="nombre" class="entrada" type="text" required maxlength="80" autocomplete="off">
+        <input id="nuevo-ej-nombre" v-model="nombre" class="entrada" type="text" required maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false">
       </div>
       <fieldset class="campo grupos">
         <legend class="rotulo">Grupos musculares</legend>

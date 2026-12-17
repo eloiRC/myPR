@@ -81,10 +81,11 @@ onMounted(() => {
   border: 1px solid var(--n3); border-radius: var(--radius-md); box-shadow: var(--well-shadow);
 }
 .tmp-readout-label { font-family: var(--font-display); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--n6); }
-.tmp-seg { font-size: 2.25rem; }
-.tmp-presets { display: flex; margin-bottom: 0.75rem; border: 1px solid var(--n4); border-radius: var(--radius-md); overflow: hidden; background: var(--n2); }
+/* Cifras dibujadas: no crecen con el texto del sistema */
+.tmp-seg { font-size: min(2.25rem, 36px); }
+.tmp-presets { display: flex; flex-wrap: wrap; margin-bottom: 0.75rem; border: 1px solid var(--n4); border-radius: var(--radius-md); overflow: hidden; background: var(--n2); }
 .tmp-preset {
-  flex: 1; min-height: var(--touch-min); padding: 0 0.25rem; background: transparent; color: var(--n7);
+  flex: 1 0 3rem; min-height: var(--touch-min); padding: 0 0.25rem; background: transparent; color: var(--n7);
   border: 0; border-left: 1px solid var(--n4); cursor: pointer; font-family: var(--font-display);
   font-size: 1.05rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
 }
