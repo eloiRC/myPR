@@ -100,7 +100,7 @@ const emit = defineEmits<{ (e: 'abrir'): void; (e: 'editar'): void }>();
 .fe-pr { display: flex; align-items: flex-end; gap: 0.3rem; flex-shrink: 0; }
 .fe-seg { font-size: 1.6rem; }
 .fe-unidad { font-family: var(--font-display); font-size: 0.9rem; font-weight: 700; color: var(--n6); text-transform: uppercase; line-height: 1; }
-.fe-sinpr { font-family: var(--font-display); font-size: 0.85rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--n5); }
+.fe-sinpr { font-family: var(--font-display); font-size: 0.85rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--n6); }
 .fe-edit {
   width: var(--touch-min);
   flex-shrink: 0;

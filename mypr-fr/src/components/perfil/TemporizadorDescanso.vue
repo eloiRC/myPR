@@ -77,8 +77,8 @@ onMounted(() => {
 }
 .tmp-readout {
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-  margin: 0.5rem 0 0.75rem; padding: 0.75rem 1rem; background: var(--n0);
-  border: 1px solid var(--n3); border-radius: var(--radius-md); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+  margin: 0.5rem 0 0.75rem; padding: 0.75rem 1rem; background: var(--well-bg);
+  border: 1px solid var(--n3); border-radius: var(--radius-md); box-shadow: var(--well-shadow);
 }
 .tmp-readout-label { font-family: var(--font-display); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--n6); }
 .tmp-seg { font-size: 2.25rem; }

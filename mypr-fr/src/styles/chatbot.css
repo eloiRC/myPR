@@ -229,7 +229,7 @@
   max-height: 120px;
   padding: 0.65rem 0.75rem;
   resize: none;
-  border: 1px solid var(--n4);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background: var(--n0);
   color: var(--n8);

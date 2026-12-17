@@ -70,7 +70,7 @@ const enviar = () => emit('guardar', { Nom: nombre.value, gruposMusculares: [...
   padding: 0 0.75rem;
   background: var(--n0);
   color: var(--n8);
-  border: 1px solid var(--n4);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   font: inherit;
   font-size: 1rem;

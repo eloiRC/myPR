@@ -13,8 +13,8 @@ export default defineConfig({
         name: 'MyPR - Tu Entrenador Personal',
         short_name: 'MyPR',
         description: 'Registro de entrenos, series y récords personales',
-        theme_color: '#0d0e10',
-        background_color: '#0d0e10',
+        theme_color: '#F6F2EA',
+        background_color: '#F6F2EA',
         display: 'standalone',
         orientation: 'portrait',
         icons: [

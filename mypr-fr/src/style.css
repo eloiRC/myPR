@@ -2,29 +2,29 @@
 /* Fuentes: Barlow y Barlow Condensed autoalojadas (@fontsource, importadas en main.ts) */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   --font-display: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
   --font-sans: 'Barlow', system-ui, -apple-system, sans-serif;
 
   /* Escala tonal fija de 9 pasos: carcasa → chapa → rótulos. No se usan grises sueltos. */
-  --n0: #0d0e10;
-  --n1: #141518;
-  --n2: #1b1d21;
-  --n3: #262a2f;
-  --n4: #353a41;
-  --n5: #4d535b;
-  --n6: #8a9099;
-  --n7: #b9bec5;
-  --n8: #eef0f2;
+  --n0: #F6F2EA;
+  --n1: #FBF9F4;
+  --n2: #EFE9DD;
+  --n3: #E2DACB;
+  --n4: #CFC6B6;
+  --n5: #8C8296;
+  --n6: #6B6078;
+  --n7: #463C54;
+  --n8: #241B2F;
 
   /* Pilotos: ámbar = vivo o accionable; rojo = alarma o borrar; blanco de jueces = hecha / válida / PR */
-  --led-amber: #ffb020;
-  --led-amber-hover: #ffc24f;
-  --led-amber-dim: rgba(255, 176, 32, 0.12);
-  --on-amber: #1d1200;
-  --led-red: #ff4a3d;
-  --led-red-dim: rgba(255, 74, 61, 0.12);
-  --judge-white: #f4f6f7;
+  --led-amber: #7A40B5;
+  --led-amber-hover: #6A33A3;
+  --led-amber-dim: rgba(122, 64, 181, 0.10);
+  --on-amber: #FFFFFF;
+  --led-red: #B3342A;
+  --led-red-dim: rgba(179, 52, 42, 0.10);
+  --judge-white: #241B2F;
 
   /* Alias semánticos (los usan las pantallas existentes) */
   --bg-primary: var(--n0);
@@ -37,15 +37,20 @@
   --text-muted: var(--n6);
   --border: var(--n3);
   --border-strong: var(--n4);
+  /* Borde de campos y controles de formulario: >= 3:1 sobre n0/n1 (WCAG 1.4.11) */
+  --border-control: var(--n5);
+  /* Alojamiento hundido: relleno n2 con sombra interior tenue de tinta */
+  --well-bg: var(--n2);
+  --well-shadow: inset 0 1px 3px rgba(36, 27, 47, 0.18);
   --accent-primary: var(--led-amber);
   --accent-primary-hover: var(--led-amber-hover);
-  --accent-primary-dark: #d99000;
+  --accent-primary-dark: #5F2D94;
   --accent-secondary: var(--led-red);
   --accent-glow: transparent;
   --on-accent: var(--on-amber);
   --error: var(--led-red);
   --pr: var(--judge-white);
-  --pr-strong: #cfd4d9;
+  --pr-strong: #3A2F49;
   --success: var(--judge-white);
   --warning: var(--led-amber);
 
@@ -58,11 +63,11 @@
   --radius-lg: 6px;
 
   /* Sin halos: solo bisel de chapa y sombras con desplazamiento */
-  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  --shadow-sm: 0 0 0 1px var(--n0);
-  --shadow-md: 0 0 0 1px var(--n0);
-  --shadow-lg: 0 0 0 1px var(--n0);
-  --scrim: rgba(5, 6, 7, 0.7);
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --shadow-sm: 0 0 0 1px var(--n4);
+  --shadow-md: 0 0 0 1px var(--n4);
+  --shadow-lg: 0 0 0 1px var(--n4);
+  --scrim: rgba(36, 27, 47, 0.45);
 
   --space-page-x: 1rem;
   --space-footer: 1.5rem;
@@ -103,8 +108,8 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-html.dark,
-html.dark body {
+html,
+body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
 }
@@ -293,6 +298,16 @@ textarea {
   caret-color: var(--accent-primary-hover);
 }
 
+/* Autorrelleno del navegador: sin el azul/amarillo por defecto, con los tonos de la app */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill {
+  -webkit-text-fill-color: var(--n8);
+  box-shadow: 0 0 0 1000px var(--n0) inset;
+  caret-color: var(--n8);
+}
+
 .btn:active:not(:disabled) {
   transform: translateY(1px);
 }
@@ -387,7 +402,7 @@ textarea.prompt-input {
   width: 100%;
   padding: 0.75rem 1rem;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--n4);
+  border: 1px solid var(--border-control);
   background: var(--n0);
   color: var(--n8);
   font-family: inherit;

@@ -47,6 +47,7 @@ El entrenador IA actúa dentro del entreno: añade, edita y borra series con her
 - Nombre: **MyPR**.
 - Tono: directo, técnico, sin relleno; el entrenador habla en español, conciso.
 - Orientado a móvil: el propietario pidió explícitamente un rediseño "full enfocado a móvil".
+- Tema visual: **claro y fijo**, violeta `#7A40B5` sobre blanco roto `#F6F2EA` (antes era un tema oscuro de marcador LED). No hay variante oscura; añadirla requiere decisión del propietario. Detalle en DESIGN.md.
 - Preferencias de interacción confirmadas por el propietario:
   - reordenar series con **pulsación larga y arrastrar**, sin botón de mover;
   - respuestas rápidas en el chat cuando la IA propone algo;

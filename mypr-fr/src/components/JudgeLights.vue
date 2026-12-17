@@ -34,10 +34,10 @@ withDefaults(defineProps<Props>(), { lit: 0, secuencia: false, size: 'md', label
   align-items: center;
   gap: 0.3rem;
   padding: 0.5rem 0.65rem 0.35rem;
-  background: var(--n0);
+  background: var(--well-bg);
   border: 1px solid var(--n3);
   border-radius: var(--radius-sm);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--well-shadow);
 }
 .caja-rotulo {
   font-family: var(--font-display);
@@ -46,7 +46,7 @@ withDefaults(defineProps<Props>(), { lit: 0, secuencia: false, size: 'md', label
   letter-spacing: 0.16em;
   text-transform: uppercase;
   line-height: 1;
-  color: var(--n5);
+  color: var(--n6);
 }
 .caja--on .caja-rotulo { color: var(--n7); }
 .judges { display: inline-flex; gap: 0.35em; align-items: center; }
@@ -55,7 +55,7 @@ withDefaults(defineProps<Props>(), { lit: 0, secuencia: false, size: 'md', label
   height: 0.7em;
   border-radius: 50%;
   background: var(--n2);
-  box-shadow: inset 0 0 0 1px var(--n4);
+  box-shadow: inset 0 0 0 1px var(--n5);
 }
 .judge.on { background: var(--judge-white); box-shadow: inset 0 0 0 1px var(--judge-white); }
 .judges--sm { font-size: 0.75rem; }
@@ -63,7 +63,7 @@ withDefaults(defineProps<Props>(), { lit: 0, secuencia: false, size: 'md', label
 .judges--lg { font-size: 1.75rem; }
 .judges--seq .judge.on { animation: judge-on 0.28s steps(1, end) both; animation-delay: calc(var(--i) * 0.22s); }
 @keyframes judge-on {
-  from { background: var(--n2); box-shadow: inset 0 0 0 1px var(--n4); }
+  from { background: var(--n2); box-shadow: inset 0 0 0 1px var(--n5); }
   to { background: var(--judge-white); box-shadow: inset 0 0 0 1px var(--judge-white); }
 }
 @media (prefers-reduced-motion: reduce) {

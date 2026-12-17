@@ -33,7 +33,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void }>();
 .sw[aria-checked='true'] .sw-state { color: var(--led-amber); }
 .sw-track {
   position: relative; width: 48px; height: 26px; border-radius: var(--radius-md);
-  background: var(--n4); border: 1px solid var(--n5); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+  background: var(--n3); border: 1px solid var(--n5); box-shadow: var(--well-shadow);
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 .sw-knob {

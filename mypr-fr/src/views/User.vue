@@ -118,8 +118,8 @@ onMounted(() => {
 .cuenta { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.875rem; align-items: center; }
 .cuenta-mono {
   grid-row: span 2; display: grid; place-items: center; width: 3.25rem; height: 3.25rem;
-  background: var(--n0); border: 1px solid var(--n4); border-radius: var(--radius-md);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5); color: var(--n8);
+  background: var(--well-bg); border: 1px solid var(--n4); border-radius: var(--radius-md);
+  box-shadow: var(--well-shadow); color: var(--n8);
   font-family: var(--font-display); font-size: 2rem; font-weight: 700; line-height: 1;
 }
 .cuenta-datos { display: flex; flex-direction: column; min-width: 0; }

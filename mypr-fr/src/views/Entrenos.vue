@@ -324,10 +324,10 @@ onMounted(() => {
   align-items: stretch;
   gap: 2px;
   padding: 3px;
-  background: var(--n0);
-  border: 1px solid var(--n4);
+  background: var(--well-bg);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--well-shadow);
 }
 .switch-btn, .switch-nav {
   min-height: var(--touch-min);

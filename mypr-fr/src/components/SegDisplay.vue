@@ -71,8 +71,13 @@ const TODOS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 .seg-cell--narrow { width: 0.16em; }
 .seg-gap { display: inline-block; width: 0.3em; }
 .seg .on { fill: currentColor; }
-.seg .off { fill: currentColor; opacity: 0.07; }
-.seg--noghost .off { opacity: 0; }
+.seg .off { fill: var(--n3); }
+.seg--noghost .off { fill: transparent; }
+/* Colores forzados: el sistema pinta todos los segmentos igual; los apagados se distinguen por opacidad */
+@media (forced-colors: active) {
+  .seg .off { opacity: 0.25; }
+  .seg--noghost .off { opacity: 0; }
+}
 .seg--amber { color: var(--led-amber); }
 .seg--red { color: var(--led-red); }
 .seg--white { color: var(--judge-white); }

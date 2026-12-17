@@ -30,8 +30,8 @@ defineProps<{ titulo: string; subtitulo: string }>();
 .au-col { width: 100%; max-width: 24rem; }
 .au-brand { display: flex; align-items: center; gap: 0.875rem; margin-bottom: 2rem; }
 .au-mark {
-  display: grid; place-items: center; padding: 0.5rem 0.75rem; background: var(--n0);
-  border: 1px solid var(--n4); border-radius: var(--radius-md); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+  display: grid; place-items: center; padding: 0.5rem 0.75rem; background: var(--well-bg);
+  border: 1px solid var(--n4); border-radius: var(--radius-md); box-shadow: var(--well-shadow);
   font-size: 1.75rem;
 }
 .au-word {

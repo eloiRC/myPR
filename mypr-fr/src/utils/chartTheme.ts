@@ -4,10 +4,10 @@
 // trazos y puntos redondeados, relleno en degradado y tooltips redondeados.
 
 export const CHART_COLORS = {
-  // Los datos se dibujan en gris claro: el ámbar se reserva para lo accionable o en curso
-  accent: '#b9bec5' /* --n7 */,
-  pr: '#f4f6f7' /* --judge-white */,
-  surface: '#141518' /* --n1 */,
+  // Los datos se dibujan en tinta suave (n7): el ámbar se reserva para lo accionable o en curso
+  accent: '#463C54' /* --n7 */,
+  pr: '#241B2F' /* --judge-white (tinta, = --n8) */,
+  surface: '#FBF9F4' /* --n1 */,
 } as const;
 
 let themed = false;
@@ -22,8 +22,8 @@ export function applyChartTheme() {
   const d = ChartJS.defaults;
   d.font.family = "'Barlow', system-ui, -apple-system, sans-serif";
   d.font.size = 12;
-  d.color = '#8a9099' /* --n6 */;
-  d.borderColor = '#262a2f' /* --n3 */;
+  d.color = '#6B6078' /* --n6 */;
+  d.borderColor = '#E2DACB' /* --n3 */;
 
   // defaults.set crea la ruta aunque ese tipo de elemento aún no esté registrado
   d.set('elements.line', {
@@ -43,15 +43,15 @@ export function applyChartTheme() {
   });
 
   d.set('plugins.tooltip', {
-    backgroundColor: '#141518' /* --n1 */,
-    borderColor: '#353a41' /* --n4 */,
+    backgroundColor: '#FBF9F4' /* --n1 */,
+    borderColor: '#CFC6B6' /* --n4 */,
     borderWidth: 1,
     cornerRadius: 4,
     padding: { x: 12, y: 10 },
     caretSize: 6,
     displayColors: false,
-    titleColor: '#eef0f2' /* --n8 */,
-    bodyColor: '#eef0f2' /* --n8 */,
+    titleColor: '#241B2F' /* --n8 */,
+    bodyColor: '#241B2F' /* --n8 */,
     titleFont: { weight: '600' },
     bodyFont: { weight: '700', size: 13 },
   });
@@ -91,7 +91,7 @@ export function roundedChartOptions(opts: { yTitle?: string; tooltipLabel: (valu
       y: {
         beginAtZero: true,
         border: { display: false, dash: [4, 6] },
-        grid: { color: '#1b1d21' /* --n2 */, drawTicks: false },
+        grid: { color: '#E2DACB' /* --n3 */, drawTicks: false },
         ticks: { padding: 10, maxTicksLimit: 5 },
         title: opts.yTitle ? { display: true, text: opts.yTitle } : { display: false },
       },

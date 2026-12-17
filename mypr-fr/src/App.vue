@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue';
+import { watch } from 'vue';
 import { useRoute } from 'vue-router';
 import BottomNav from './components/BottomNav.vue';
 import DeshacerToast from './components/DeshacerToast.vue';
@@ -13,10 +13,6 @@ const restTimer = useRestTimer();
 function hideNav() {
   return route.path === '/register' || route.path === '/login';
 }
-
-onMounted(() => {
-  document.documentElement.classList.add('dark');
-});
 
 // Ajustes del temporizador de descanso: se leen del servidor al abrir la app y al iniciar sesión
 watch(() => auth.isAuthenticated, (ok) => { if (ok) restTimer.cargarDesdeServidor(); }, { immediate: true });

@@ -241,7 +241,7 @@ const enviar = () => {
   display: grid;
   grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
   align-items: stretch;
-  border: 1px solid var(--n4);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
   background: var(--n0);
   overflow: hidden;
@@ -325,7 +325,7 @@ const enviar = () => {
   width: 9rem;
   min-height: var(--touch-min);
   padding: 0 0.75rem;
-  border: 1px solid var(--n4);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background: var(--n0);
   color: var(--n8);

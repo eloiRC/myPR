@@ -483,7 +483,7 @@ onMounted(() => {
   min-height: var(--touch-min);
   padding: 0 2.9rem 0 2.5rem;
   background: var(--n1);
-  border: 1px solid var(--n4);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
   color: var(--n8);
   font-family: var(--font-sans);

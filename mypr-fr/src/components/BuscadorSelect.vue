@@ -118,7 +118,7 @@ const onBlur = () => {
   min-height: var(--touch-min);
   padding: 0 0.75rem;
   border-radius: var(--radius-md);
-  border: 1px solid var(--n4);
+  border: 1px solid var(--border-control);
   background-color: var(--n1);
   color: var(--n8);
   font-family: var(--font-sans);
@@ -141,7 +141,7 @@ const onBlur = () => {
   left: 0;
   right: 0;
   background-color: var(--n1);
-  border: 1px solid var(--n4);
+  border: 1px solid var(--border-control);
   border-top: none;
   border-radius: 0 0 var(--radius-md) var(--radius-md);
   max-height: 240px;
