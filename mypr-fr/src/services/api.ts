@@ -16,12 +16,15 @@ export type ApiErrorKind = 'red' | 'http' | 'auth' | 'timeout';
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status: number | null;
+  /** true si la respuesta de error era un JSON de nuestra API (con `message`/`error`); false si viene de un proxy, un portal cautivo o un 404 por defecto */
+  readonly esDeApi: boolean;
 
-  constructor(kind: ApiErrorKind, message: string, status: number | null = null) {
+  constructor(kind: ApiErrorKind, message: string, status: number | null = null, esDeApi = false) {
     super(message);
     this.name = 'ApiError';
     this.kind = kind;
     this.status = status;
+    this.esDeApi = esDeApi;
   }
 }
 
@@ -103,14 +106,16 @@ export async function apiFetch<T = any>(
 
   if (!res.ok) {
     let errorMsg: string;
+    let esDeApi = false;
     try {
       const errData = await res.json();
+      esDeApi = typeof errData?.message === 'string' || typeof errData?.error === 'string';
       errorMsg = errData.message || errData.error || `Error ${res.status}`;
     } catch {
       errorMsg = (await res.text().catch(() => '')) || `Error ${res.status}`;
     }
     avisarSiNoAutorizado(res, conToken);
-    throw new ApiError(res.status === 401 ? 'auth' : 'http', errorMsg, res.status);
+    throw new ApiError(res.status === 401 ? 'auth' : 'http', errorMsg, res.status, esDeApi);
   }
 
   return res.json();
