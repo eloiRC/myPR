@@ -38,8 +38,14 @@ export const sonidoPorTecla = (actual: SonidoDescanso, tecla: string): SonidoDes
   return SONIDOS_DESCANSO[(SONIDOS_DESCANSO.indexOf(actual) + paso + n) % n];
 };
 
-/** Equivalente del boolean antiguo (`sonidoComoAlarma`): solo `notificacion` respeta el modo silencio; `tap` va por el volumen de alarma. */
-export const sonidoComoAlarmaLegado = (s: SonidoDescanso): boolean => s !== 'notificacion';
+/** Resultado de «Probar»: si se pidió la reproducción y si el volumen del canal de audio usado (alarma o notificaciones) está a cero. */
+export interface ResultadoPrueba {
+  reproducido: boolean;
+  volumenCero: boolean;
+}
+
+/** Cuánto dura como máximo la prueba nativa (SonidoPrueba.MAX_MS): la interfaz espera lo mismo antes de permitir otra. */
+export const DURACION_PRUEBA_MS = 2500;
 
 export interface OpcionesInicio {
   finMs: number;
@@ -106,8 +112,10 @@ export interface AvisoDescanso {
   alHecha(cb: (o: OrdenHechaNativa) => void): Promise<() => void>;
   /** Retira solo el aviso de fin de la bandeja; NO cancela la alarma ni el descanso en curso. */
   quitarAvisoFin(): Promise<void>;
-  /** «Probar»: suena el sonido elegido por su canal de audio. false si no se pudo (o en la web, donde no aplica). */
-  probarSonido(sonido: SonidoDescanso): Promise<boolean>;
+  /** «Probar»: suena el sonido elegido por su canal de audio. `reproducido: false` si no se pudo (o en la web, donde no aplica). */
+  probarSonido(sonido: SonidoDescanso): Promise<ResultadoPrueba>;
+  /** Guarda en el lado nativo el sonido elegido (lo usa el aviso de fin y la comprobación del canal) y devuelve los permisos de ese canal. */
+  guardarSonido(sonido: SonidoDescanso): Promise<PermisosDescanso | null>;
   pausar(o: { restanteMs: number }): Promise<void>;
   reanudar(o: { finMs: number }): Promise<void>;
   ajustar(o: { deltaMs: number }): Promise<void>;
@@ -133,7 +141,8 @@ export const avisoDescansoWeb: AvisoDescanso = {
   confirmarHecha: async () => {},
   alHecha: async () => () => {},
   quitarAvisoFin: async () => {},
-  probarSonido: async () => false,
+  probarSonido: async () => ({ reproducido: false, volumenCero: false }),
+  guardarSonido: async () => null,
   pausar: async () => {},
   reanudar: async () => {},
   ajustar: async () => {},
@@ -154,6 +163,7 @@ interface PluginDescanso {
   solicitarPermisos(): Promise<unknown>;
   quitarAvisoFin(): Promise<void>;
   probarSonido(o: { sonido: SonidoDescanso }): Promise<unknown>;
+  guardarSonido(o: { sonido: SonidoDescanso }): Promise<unknown>;
   actualizarProxima(o: { proxima: ProximaSerie | null; completado?: boolean }): Promise<void>;
   limpiarUsuario(): Promise<void>;
   ordenesHecha(): Promise<{ ordenes?: unknown }>;
@@ -183,8 +193,10 @@ export const crearAvisoNativo = (
   quitarAvisoFin: () => plugin.quitarAvisoFin(),
   probarSonido: async (sonido) => {
     const r = await plugin.probarSonido({ sonido });
-    return !!r && typeof r === 'object' && (r as Record<string, unknown>).reproducido === true;
+    const o = r && typeof r === 'object' ? (r as Record<string, unknown>) : {};
+    return { reproducido: o.reproducido === true, volumenCero: o.volumenCero === true };
   },
+  guardarSonido: async (sonido) => normalizarPermisos(await plugin.guardarSonido({ sonido })),
   // `completado` solo viaja cuando es true: JS es quien decide cuándo el widget dice «Entreno completado»
   actualizarProxima: (p, completado) => plugin.actualizarProxima(completado ? { proxima: p, completado: true } : { proxima: p }),
   limpiarUsuario: () => plugin.limpiarUsuario(),

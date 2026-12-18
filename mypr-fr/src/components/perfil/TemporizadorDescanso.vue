@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRestTimer, DURACIONES_PRESET, DURACION_MIN_SEG, DURACION_MAX_SEG } from '../../composables/useRestTimer';
 import { mmss } from '../../utils/segmentos';
 import SegDisplay from '../SegDisplay.vue';
-import { avisoDescanso, SONIDOS_DESCANSO, sonidoPorTecla, type SonidoDescanso } from '../../native/descanso';
+import { avisoDescanso, SONIDOS_DESCANSO, DURACION_PRUEBA_MS, sonidoPorTecla, type SonidoDescanso } from '../../native/descanso';
 import SwitchRow from './SwitchRow.vue';
 
 // Ajustes por usuario, guardados en el servidor a través de useRestTimer
@@ -37,8 +37,10 @@ const DESCRIPCION_SONIDO: Record<SonidoDescanso, string> = {
 };
 const grupoSonido = ref<HTMLElement | null>(null);
 const probando = ref(false);
+const volumenCero = ref(false);
+let tProbando: ReturnType<typeof setTimeout> | null = null;
 
-const elegirSonido = (s: SonidoDescanso) => rest.setSonido(s);
+const elegirSonido = (s: SonidoDescanso) => { volumenCero.value = false; rest.setSonido(s); };
 // Una sola parada de tabulador; las flechas mueven la selección (patrón radiogroup)
 const onTeclaSonido = (e: KeyboardEvent) => {
   const nuevo = sonidoPorTecla(rest.sonido.value, e.key);
@@ -50,12 +52,14 @@ const onTeclaSonido = (e: KeyboardEvent) => {
 const probarSonido = async () => {
   if (probando.value) return;
   probando.value = true;
+  volumenCero.value = false;
   try {
-    await avisoDescanso.probarSonido(rest.sonido.value);
+    volumenCero.value = (await avisoDescanso.probarSonido(rest.sonido.value)).volumenCero;
   } catch { /* sin plugin: no hay nada que probar */ }
-  // El sonido dura ~2,5 s como máximo: se evita encadenar pruebas
-  setTimeout(() => { probando.value = false; }, 1500);
+  // Mientras suena (como máximo lo que dura la prueba nativa) no se encadenan otras
+  tProbando = setTimeout(() => { probando.value = false; tProbando = null; }, DURACION_PRUEBA_MS);
 };
+onBeforeUnmount(() => { if (tProbando) clearTimeout(tProbando); });
 
 onMounted(() => {
   rest.cargarDesdeServidor().then(() => {
@@ -103,9 +107,13 @@ onMounted(() => {
             @click="elegirSonido(s)">{{ ETIQUETAS_SONIDO[s] }}</button>
         </div>
         <p id="tmp-son-d" class="tmp-aviso-texto">{{ DESCRIPCION_SONIDO[rest.sonido.value] }}</p>
-        <button type="button" class="btn btn-secondary tmp-probar" :disabled="probando" @click="probarSonido">
-          {{ probando ? 'Sonando…' : 'Probar' }}
+        <!-- aria-disabled y no disabled: el botón conserva el foco (teclado, TalkBack) mientras suena -->
+        <button type="button" class="btn btn-secondary tmp-probar" :aria-disabled="probando" @click="probarSonido">
+          <span aria-live="polite">{{ probando ? 'Sonando…' : 'Probar' }}</span>
         </button>
+        <p v-if="volumenCero" class="tmp-aviso-texto tmp-cero" role="status">
+          {{ rest.sonido.value === 'notificacion' ? 'El volumen de notificaciones' : 'El volumen de alarma' }} está a cero: no se oirá. Súbelo con los botones de volumen.
+        </p>
       </template>
 
       <SwitchRow id="rest-auto" label="Iniciar al completar una serie" :model-value="rest.autoIniciar.value"
@@ -147,6 +155,8 @@ onMounted(() => {
 .tmp-sonidos { margin-bottom: 0.5rem; }
 .tmp-sonidos .tmp-preset { flex: 1 1 0; font-size: 0.9rem; line-height: 1.15; padding: 0.4rem 0.35rem; }
 .tmp-probar { width: 100%; margin: 0.5rem 0 0.75rem; }
+.tmp-probar[aria-disabled='true'] { opacity: 0.6; cursor: default; }
+.tmp-cero { margin: 0 0 0.75rem; color: var(--led-red); }
 @media (min-width: 768px) { .tmp-probar { width: auto; } }
 .tmp-aviso { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin: 0.75rem 0 0; }
 .tmp-aviso-texto { margin: 0; font-size: 0.875rem; color: var(--n7); }

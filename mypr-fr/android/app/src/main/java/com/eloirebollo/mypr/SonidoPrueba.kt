@@ -2,62 +2,77 @@ package com.eloirebollo.mypr
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.util.Log
+
+/** Resultado de «Probar»: si se pidió la reproducción y si el volumen del canal de audio usado está a cero (no se oirá). */
+data class ResultadoPrueba(val reproducido: Boolean, val volumenCero: Boolean)
 
 /** «Probar» del ajuste de sonido: suena el mismo sonido y por el mismo volumen (alarma o notificaciones) que el aviso de fin. */
 object SonidoPrueba {
     private const val TAG = "Descanso"
-    private const val MAX_MS = 2_500L // el tono de alarma del sistema es largo: se corta
+    /** El tono de alarma del sistema es largo: se corta. La interfaz espera lo mismo (DURACION_PRUEBA_MS en TemporizadorDescanso.vue). */
+    const val MAX_MS = 2_500L
 
     private val hilo = Handler(Looper.getMainLooper())
     private var reproductor: MediaPlayer? = null
+    private var foco: AudioFocusRequest? = null
+    private var audio: AudioManager? = null
     private val cortar = Runnable { parar() }
 
-    /** true si el sistema aceptó reproducirlo. */
-    fun reproducir(ctx: Context, sonido: TipoSonido): Boolean {
+    /**
+     * Todo el estado se toca solo bajo este cerrojo: el plugin llama desde su hilo, los callbacks del MediaPlayer
+     * llegan a ese hilo o al principal y el corte por tiempo se ejecuta en el principal.
+     */
+    @Synchronized
+    fun reproducir(ctx: Context, sonido: TipoSonido): ResultadoPrueba {
         val canal = SonidoDescanso.canal(sonido, sinVibracion = false)
-        val uri: Uri = when (canal.origen) {
-            OrigenSonido.ALARMA_SISTEMA ->
-                Settings.System.DEFAULT_ALARM_ALERT_URI ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            OrigenSonido.NOTIFICACION_SISTEMA -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            OrigenSonido.RECURSO_TAP -> Uri.parse("android.resource://${ctx.packageName}/raw/${SonidoDescanso.RECURSO_TAP}")
-        }
         val app = ctx.applicationContext
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val flujo = if (canal.uso == UsoAudio.ALARMA) AudioManager.STREAM_ALARM else AudioManager.STREAM_NOTIFICATION
+        val volumenCero = try { am.getStreamVolume(flujo) == 0 } catch (t: Throwable) { false }
+        parar()
+        val mp = MediaPlayer()
+        reproductor = mp // desde ya: si algo falla, parar() lo libera
         return try {
-            parar()
-            val mp = MediaPlayer()
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(if (canal.uso == UsoAudio.ALARMA) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build(),
-            )
-            mp.setDataSource(app, uri)
+            val atributos = AudioAttributes.Builder()
+                .setUsage(if (canal.uso == UsoAudio.ALARMA) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            mp.setAudioAttributes(atributos)
+            mp.setDataSource(app, DescansoNotificaciones.uriSonido(app, canal.origen))
             mp.setOnCompletionListener { parar() }
             mp.setOnErrorListener { _, _, _ -> parar(); true }
             mp.setOnPreparedListener { it.start() }
+            // Foco transitorio: la música baja mientras suena la prueba
+            val f = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(atributos).build()
+            try { am.requestAudioFocus(f); foco = f; audio = am } catch (t: Throwable) { Log.w(TAG, "Sin foco de audio para la prueba", t) }
             mp.prepareAsync()
-            reproductor = mp
             hilo.postDelayed(cortar, MAX_MS)
-            true
+            ResultadoPrueba(true, volumenCero)
         } catch (t: Throwable) {
             Log.w(TAG, "No se pudo reproducir el sonido de prueba", t)
             parar()
-            false
+            ResultadoPrueba(false, volumenCero)
         }
     }
 
+    @Synchronized
     private fun parar() {
         hilo.removeCallbacks(cortar)
-        val mp = reproductor ?: return
+        val mp = reproductor
         reproductor = null
-        try { mp.stop() } catch (_: Throwable) { /* aún sin preparar */ }
-        try { mp.release() } catch (_: Throwable) { }
+        if (mp != null) {
+            try { mp.stop() } catch (_: Throwable) { /* aún sin preparar */ }
+            try { mp.release() } catch (_: Throwable) { }
+        }
+        val f = foco
+        foco = null
+        if (f != null) try { audio?.abandonAudioFocusRequest(f) } catch (_: Throwable) { }
+        audio = null
     }
 }

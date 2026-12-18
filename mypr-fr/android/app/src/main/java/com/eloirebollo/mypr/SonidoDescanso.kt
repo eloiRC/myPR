@@ -14,7 +14,7 @@ enum class TipoSonido(val clave: String) {
     }
 }
 
-/** Uso de audio del canal (sin android.*: PlataformaSonido lo traduce a AudioAttributes.USAGE_*). */
+/** Uso de audio del canal (sin android.*: DescansoNotificaciones.construirCanalFin y SonidoPrueba lo traducen a AudioAttributes.USAGE_*). */
 enum class UsoAudio { ALARMA, NOTIFICACION }
 
 /** De dónde sale el sonido del canal. */
@@ -47,6 +47,13 @@ object SonidoDescanso {
         true -> TipoSonido.ALARMA
         false -> TipoSonido.NOTIFICACION
     }
+
+    /**
+     * Lee lo guardado en las preferencias sin fiarse del tipo: `nuevo` (clave actual, texto) manda sobre `legado`
+     * (boolean antiguo `sonidoComoAlarma`); un valor de otro tipo o desconocido se ignora; sin nada, el valor por defecto.
+     */
+    fun leerGuardado(nuevo: Any?, legado: Any?): TipoSonido =
+        resolver(nuevo as? String, legado as? Boolean) ?: POR_DEFECTO
 
     /** `sonido` (nuevo) manda sobre `sonidoComoAlarma` (legado); null si no llega ninguno válido. */
     fun resolver(sonido: String?, comoAlarmaLegado: Boolean?): TipoSonido? =

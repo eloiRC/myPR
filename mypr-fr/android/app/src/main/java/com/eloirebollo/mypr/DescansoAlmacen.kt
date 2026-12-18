@@ -130,9 +130,8 @@ object DescansoAlmacen {
     /** Sonido del aviso de fin. Migra el boolean antiguo (true → alarma, false → notificación); sin nada guardado, alarma como siempre. */
     fun sonido(ctx: Context): TipoSonido {
         val p = prefs(ctx)
-        val nuevo = try { p.getString(K_SONIDO, null) } catch (e: ClassCastException) { null }
-        val legado = if (p.contains(K_ALARMA)) try { p.getBoolean(K_ALARMA, true) } catch (e: ClassCastException) { null } else null
-        return SonidoDescanso.resolver(nuevo, legado) ?: SonidoDescanso.POR_DEFECTO
+        val todo = p.all
+        return SonidoDescanso.leerGuardado(todo[K_SONIDO], todo[K_ALARMA])
     }
     fun guardarSonido(ctx: Context, v: TipoSonido) {
         prefs(ctx).edit().putString(K_SONIDO, v.clave).remove(K_ALARMA).apply()

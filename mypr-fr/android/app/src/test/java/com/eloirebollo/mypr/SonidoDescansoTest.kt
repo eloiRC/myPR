@@ -17,6 +17,16 @@ class SonidoDescansoTest {
         assertNull(SonidoDescanso.desdeLegado(null))
     }
 
+    @Test fun leerGuardadoMigraYToleraTiposRaros() {
+        assertEquals(TipoSonido.ALARMA, SonidoDescanso.leerGuardado(null, null)) // sin nada: como siempre
+        assertEquals(TipoSonido.ALARMA, SonidoDescanso.leerGuardado(null, true))
+        assertEquals(TipoSonido.NOTIFICACION, SonidoDescanso.leerGuardado(null, false))
+        assertEquals(TipoSonido.TAP, SonidoDescanso.leerGuardado("tap", false)) // la clave nueva gana si existen las dos
+        assertEquals(TipoSonido.NOTIFICACION, SonidoDescanso.leerGuardado("raro", false))
+        assertEquals(TipoSonido.ALARMA, SonidoDescanso.leerGuardado(42, "no es boolean")) // tipos cambiados: no revienta
+        assertEquals(TipoSonido.NOTIFICACION, SonidoDescanso.leerGuardado(true, false))
+    }
+
     @Test fun elNuevoCampoMandaSobreElLegado() {
         assertEquals(TipoSonido.TAP, SonidoDescanso.resolver("tap", false))
         assertEquals(TipoSonido.NOTIFICACION, SonidoDescanso.resolver("notificacion", true))

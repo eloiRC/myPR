@@ -50,14 +50,17 @@ object DescansoNotificaciones {
         )
     }
 
+    /** URI del sonido de cada origen: única fuente para los canales y para «Probar». Por nombre, no por id numérico (queda guardada en el canal). */
+    fun uriSonido(ctx: Context, origen: OrigenSonido): Uri = when (origen) {
+        OrigenSonido.ALARMA_SISTEMA ->
+            Settings.System.DEFAULT_ALARM_ALERT_URI ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        OrigenSonido.NOTIFICACION_SISTEMA -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        OrigenSonido.RECURSO_TAP -> Uri.parse("android.resource://${ctx.packageName}/raw/${SonidoDescanso.RECURSO_TAP}")
+    }
+
     /** Canal de fin a partir de su especificación pura (SonidoDescanso.canal). */
     private fun construirCanalFin(ctx: Context, c: CanalFin): NotificationChannel {
-        val sonido: Uri = when (c.origen) {
-            OrigenSonido.ALARMA_SISTEMA ->
-                Settings.System.DEFAULT_ALARM_ALERT_URI ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            OrigenSonido.NOTIFICACION_SISTEMA -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            OrigenSonido.RECURSO_TAP -> Uri.parse("android.resource://${ctx.packageName}/raw/${SonidoDescanso.RECURSO_TAP}")
-        }
+        val sonido = uriSonido(ctx, c.origen)
         return NotificationChannel(c.id, c.nombre, NotificationManager.IMPORTANCE_HIGH).apply {
             description = c.descripcion
             setSound(

@@ -137,17 +137,18 @@ Requisito: APK `versionCode 9` instalado encima del anterior, sesión iniciada y
 - Sin actualizaciones periódicas (`updatePeriodMillis=0`): solo se repinta con acciones de la app, el sistema y los botones.
 - No probado en dispositivo real (solo compilación y tests unitarios): todo lo anterior es la primera pasada.
 
-## 10. Sonido de fin de descanso: Tap (versionCode 12)
+## 10. Sonido de fin de descanso: Tap (versionCode 13)
 
 Perfil > Temporizador de descanso > «Sonido del aviso de fin» (solo en el APK): **Alarma** (como hasta ahora, por defecto), **Notificación** y **Tap (pitido corto)**, más un botón **Probar**. El «Tap» son dos pitidos secos propios (`res/raw/tap_fin.wav`, generado con `mypr-fr/scripts/generar-sonido-tap.py`) que suenan por el **volumen de alarma** (`USAGE_ALARM`), igual que la alarma. El ajuste es solo local (no va al servidor). Quien tenía el ajuste antiguo «Aviso de fin como alarma» lo conserva (activado = Alarma, desactivado = Notificación).
 
 Qué probar en el Pixel 7:
-1. **Probar**: cada opción suena al tocar «Probar» (la alarma se corta a los ~2,5 s). El tap debe ser dos pitidos muy cortos y secos, claramente distintos del tono largo de la alarma.
+1. **Probar**: cada opción suena al tocar «Probar» (la alarma se corta a los ~2,5 s; el botón pone «Sonando…» ese tiempo y la música de fondo baja mientras tanto). Con el volumen de alarma a cero (o el de notificaciones, si eliges Notificación) debe salir el aviso «está a cero: no se oirá». El tap debe ser dos pitidos muy cortos y secos, claramente distintos del tono largo de la alarma.
 2. **Volumen de alarma vs notificaciones**: con el volumen de notificaciones al mínimo y el de alarma alto, Tap y Alarma se oyen y Notificación no (o muy bajo). Con el de alarma al mínimo, Tap y Alarma no suenan. Comprobarlo con «Probar» y con un descanso real de 15 s.
 3. **Modo silencio y No molestar**: con el móvil en silencio, Tap y Alarma suenan (volumen de alarma) y Notificación no. Con No molestar activo, anotar si cada uno suena (las alarmas suelen pasar si «Alarmas» está permitido en No molestar; es un ajuste del sistema).
 4. **Con y sin vibración**: con la intensidad en Normal/Fuerte el aviso vibra con el patrón de fin; en Perfil > Vibración > Desactivada no vibra y el sonido se mantiene. Cambiar de uno a otro entre descansos (usan canales distintos: «Fin del descanso (tap)» y «(tap, sin vibración)»).
 5. **Pantalla apagada y app cerrada**: iniciar un descanso de 15 s con Tap, apagar la pantalla (y otra vez con la app matada desde Recientes): al terminar suena el tap y sale el aviso de fin.
-6. **Canal silenciado**: en Ajustes del sistema > Notificaciones > MyPR, silenciar «Fin del descanso (tap)» con Tap elegido: la app debe ofrecer «Activar avisos» (el aviso comprueba el canal del sonido elegido). Con Alarma o Notificación elegidos, silenciar el canal del Tap no debe molestar.
-7. **Actualización encima de la versión 11**: sin tocar nada el sonido sigue siendo la alarma, o la notificación si se había desactivado el interruptor antiguo.
+6. **Canal silenciado**: en Ajustes del sistema > Notificaciones > MyPR, silenciar «Fin del descanso (tap)» y volver a MyPR: al elegir Tap en el selector (el sonido se guarda en el momento, sin esperar a un descanso) la app debe ofrecer «Activar avisos» (el aviso comprueba el canal del sonido elegido). Con Alarma o Notificación elegidos, silenciar el canal del Tap no debe molestar.
+7. **Cambiar el sonido con un descanso en curso**: iniciar un descanso de 30 s con Alarma, ir a Perfil, elegir Tap: al terminar debe sonar el tap.
+8. **Actualización encima de la versión 11 o 12**: sin tocar nada el sonido sigue siendo la alarma, o la notificación si se había desactivado el interruptor antiguo.
 
 Límite: los canales del Tap se crean nuevos (los de alarma y notificación conservan sus ids); como todo canal de Android, si el usuario cambia su sonido o importancia en los ajustes del sistema, la app ya no puede forzarlo.

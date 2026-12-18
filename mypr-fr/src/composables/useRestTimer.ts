@@ -619,6 +619,9 @@ export function useRestTimer() {
       localStorage.setItem(CLAVE_SONIDO, v);
       localStorage.removeItem(CLAVE_ALARMA_LEGADO);
     } catch { /* solo vale en esta sesión */ }
+    // El nativo guarda el sonido al momento (un descanso en curso avisa con el nuevo) y devuelve el estado del canal elegido
+    const a = aviso;
+    if (a) a.guardarSonido(v).then(aplicarPermisos).catch((e) => avisarFallo('guardarSonido', e));
   };
 
   return {

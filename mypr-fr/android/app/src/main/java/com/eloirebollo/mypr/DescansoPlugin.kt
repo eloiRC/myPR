@@ -232,14 +232,31 @@ class DescansoPlugin : Plugin() {
         call.resolve()
     }
 
-    /** «Probar»: reproduce el sonido elegido (`sonido`; sin él, el guardado) con el canal de audio de su tipo. */
+    /** «Probar»: reproduce el sonido elegido (`sonido`; sin él, el guardado) con el canal de audio de su tipo; avisa si ese volumen está a cero. */
     @PluginMethod
     fun probarSonido(call: PluginCall) {
         val sonido = SonidoDescanso.resolver(call.getString("sonido"), call.getBoolean("sonidoComoAlarma")) ?: DescansoAlmacen.sonido(context)
         val o = JSObject()
         o.put("sonido", sonido.clave)
-        o.put("reproducido", SonidoPrueba.reproducir(context, sonido))
+        val r = SonidoPrueba.reproducir(context, sonido)
+        o.put("reproducido", r.reproducido)
+        o.put("volumenCero", r.volumenCero)
         call.resolve(o)
+    }
+
+    /**
+     * El usuario elige sonido en el selector: se guarda ya (sin esperar al siguiente descanso) para que el aviso de un descanso
+     * en curso, los descansos iniciados desde widget/notificación y la comprobación del canal usen el sonido elegido.
+     */
+    @PluginMethod
+    fun guardarSonido(call: PluginCall) {
+        val sonido = TipoSonido.desde(call.getString("sonido"))
+        if (sonido == null) {
+            call.reject("Sonido desconocido")
+            return
+        }
+        DescansoAlmacen.guardarSonido(context, sonido)
+        call.resolve(estadoPermisos())
     }
 
     @PluginMethod

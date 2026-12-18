@@ -4,7 +4,7 @@ import { nextTick } from 'vue';
 vi.mock('../services/datos', () => ({ guardarAjustesTemporizador: vi.fn().mockResolvedValue({}) }));
 
 import {
-  SONIDOS_DESCANSO, SONIDO_POR_DEFECTO, esSonidoDescanso, sonidoDesdeAlmacen, sonidoComoAlarmaLegado, sonidoPorTecla,
+  SONIDOS_DESCANSO, SONIDO_POR_DEFECTO, esSonidoDescanso, sonidoDesdeAlmacen, sonidoPorTecla,
   crearAvisoNativo, avisoDescansoWeb,
 } from '../native/descanso';
 
@@ -30,11 +30,6 @@ describe('sonido del aviso de fin (mapeo)', () => {
     expect(sonidoDesdeAlmacen('raro', null)).toBe('alarma');
   });
 
-  it('el boolean legado (tap → true, porque suena por el volumen de alarma)', () => {
-    expect(sonidoComoAlarmaLegado('alarma')).toBe(true);
-    expect(sonidoComoAlarmaLegado('tap')).toBe(true);
-    expect(sonidoComoAlarmaLegado('notificacion')).toBe(false);
-  });
 });
 
 describe('selector de sonido (flechas del radiogroup)', () => {
@@ -52,22 +47,33 @@ describe('selector de sonido (flechas del radiogroup)', () => {
 });
 
 describe('probarSonido', () => {
-  it('en la web no hace nada y devuelve false', async () => {
-    expect(await avisoDescansoWeb.probarSonido('tap')).toBe(false);
+  it('en la web no hace nada y devuelve reproducido false', async () => {
+    expect(await avisoDescansoWeb.probarSonido('tap')).toEqual({ reproducido: false, volumenCero: false });
+    expect(await avisoDescansoWeb.guardarSonido('tap')).toBeNull();
   });
 
   const plugin = (respuesta: unknown) => {
     const llamadas: unknown[] = [];
-    const falso = { probarSonido: async (o: unknown) => { llamadas.push(o); return respuesta; } };
+    const falso = {
+      probarSonido: async (o: unknown) => { llamadas.push(o); return respuesta; },
+      guardarSonido: async (o: unknown) => { llamadas.push(o); return respuesta; },
+    };
     return { llamadas, aviso: crearAvisoNativo(falso as never, async () => () => {}) };
   };
 
   it('en el APK envía el sonido elegido y devuelve si se reprodujo', async () => {
     const ok = plugin({ sonido: 'tap', reproducido: true });
-    expect(await ok.aviso.probarSonido('tap')).toBe(true);
+    expect(await ok.aviso.probarSonido('tap')).toEqual({ reproducido: true, volumenCero: false });
     expect(ok.llamadas).toEqual([{ sonido: 'tap' }]);
-    expect(await plugin({ reproducido: false }).aviso.probarSonido('alarma')).toBe(false);
-    expect(await plugin(undefined).aviso.probarSonido('alarma')).toBe(false);
+    expect(await plugin({ reproducido: true, volumenCero: true }).aviso.probarSonido('alarma')).toEqual({ reproducido: true, volumenCero: true });
+    expect(await plugin({ reproducido: false }).aviso.probarSonido('alarma')).toEqual({ reproducido: false, volumenCero: false });
+    expect(await plugin(undefined).aviso.probarSonido('alarma')).toEqual({ reproducido: false, volumenCero: false });
+  });
+
+  it('guardarSonido envía el sonido y normaliza los permisos del canal elegido', async () => {
+    const p = plugin({ notificacionesActivas: true, finCanalActivo: false });
+    expect(await p.aviso.guardarSonido('tap')).toEqual({ notificacionesActivas: true, finCanalActivo: false });
+    expect(p.llamadas).toEqual([{ sonido: 'tap' }]);
   });
 });
 

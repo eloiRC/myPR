@@ -114,6 +114,7 @@ const crearFake = () => {
     iniciar: async (o: unknown) => { llamadas.push(['iniciar', o]); return permisos; },
     quitarAvisoFin: async () => { llamadas.push(['quitarAvisoFin']); },
     probarSonido: async (o: unknown) => { llamadas.push(['probarSonido', o]); return { sonido: (o as { sonido: string }).sonido, reproducido: true }; },
+    guardarSonido: async (o: unknown) => { llamadas.push(['guardarSonido', o]); return permisos; },
     pausar: async (o: unknown) => { llamadas.push(['pausar', o]); },
     reanudar: async (o: unknown) => { llamadas.push(['reanudar', o]); },
     ajustar: async (o: unknown) => { llamadas.push(['ajustar', o]); },
@@ -237,6 +238,7 @@ describe('useRestTimer con plugin nativo falso', () => {
 
   it('iniciar envía fin, total, ejercicio y serie siguiente; ajustar, pausar, reanudar y cerrar se traducen', async () => {
     rt.setSonido('notificacion');
+    fake.llamadas.length = 0; // el guardado inmediato del sonido tiene su propio test
     rt.iniciar(90, { ejercicio: 'Press banca', siguiente: 'Serie 3 · 82,5 kg × 8 reps' });
     await nextTick();
     expect(fake.llamadas).toEqual([['iniciar', {
@@ -264,6 +266,19 @@ describe('useRestTimer con plugin nativo falso', () => {
     await nextTick();
     expect(fake.llamadas).toEqual([['cerrar']]);
     rt.setSonido('alarma');
+  });
+
+  it('elegir sonido lo guarda en nativo al momento y aplica los permisos de ese canal', async () => {
+    fake.llamadas.length = 0;
+    fake.ponerPermisos({ notificacionesActivas: true, finCanalActivo: false });
+    rt.setSonido('tap');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fake.llamadas).toEqual([['guardarSonido', { sonido: 'tap' }]]);
+    expect(rt.notificacionesOk.value).toBe(false);
+    fake.ponerPermisos({ notificacionesActivas: true, finCanalActivo: true });
+    rt.setSonido('alarma');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(rt.notificacionesOk.value).toBe(true);
   });
 
   it('un cambio nativo (+15 s en la notificación) se refleja sin devolver eco', async () => {
