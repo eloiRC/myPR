@@ -37,7 +37,7 @@ Estado a 2026-12-18. Versión 2 = plan inicial + revisión Opus (`docs/research/
 - Lógica de estado en Kotlin puro con pruebas JUnit; web lee el estado al volver a primer plano y silencia su propio pitido en nativo.
 
 ### P4 · Backend apto para offline
-- `novaSerie` atómica con `ClientId` (índice único `(UserId, ClientId)`), `CargaTotal` por `SUM`, comprobación de pertenencia; 404 tipados en `editSerie`/`toggle`/`delete`; `setOrdenSeries` idempotente; `deleteEntreno` en batch; `entrenoClientId`; `Data` del cliente acotada; migración `0013`.
+- `novaSerie` atómica con `ClientId` (índice único `(UserId, ClientId)`), `CargaTotal` por `SUM`, comprobación de pertenencia; 404 tipados en `editSerie`/`toggle`/`delete`; `setOrdenSeries` idempotente; `deleteEntreno` en batch; `entrenoClientId`; `Data` del cliente acotada; migración `0014` (la `0013` es la de sesiones). Contrato de la cola: `docs/PLAN-p4-contrato-cola.md`.
 - Contrato de errores de la cola: 2xx hecho, 404/410 descartar, 400/409/422 conflicto, 401 pausar, 5xx/red reintentar.
 - Pruebas de integración contra D1 local.
 
@@ -61,3 +61,11 @@ Capacitor 9 con Node 24 (fnm); aviso de fin como alarma con interruptor; Live Up
 - Ajustes en Perfil: intensidad (apagado / suave / normal / fuerte) y respetar el modo del sistema.
 - Aviso de respuesta del entrenador IA: canal propio `coach_respuesta` (importancia media, vibración corta, sin sonido por defecto) con notificación local solo si la app está en segundo plano; en primer plano, solo háptica. Necesita enlazar el fin del `ChatJob` (hoy se sondea): mientras la app esté abierta basta el sondeo y una notificación local; si se quiere avisar con la app cerrada, hará falta push (FCM), fuera de alcance por ahora.
 - Pruebas: dispositivo real (el emulador no vibra) con una pantalla de calibración en Perfil que dispare cada patrón.
+
+## 5. Rediseño de la página principal (decisión del 2026-12-18)
+
+Elegido por el usuario: la dirección **B «Constancia»** como base (marcadores de racha y PR arriba, calendario de calor de 12 semanas tipo GitHub, barras LED de series por grupo muscular) más la **tira semanal de la dirección A**. Propuestas y datos en `docs/research/diseno-pagina-principal/` (PNG y `propuestas.md`).
+- Datos: la tira semanal y el calendario salen de `getEntrenos`; racha, PR y series por grupo muscular necesitan un endpoint agregado `getResumenEntrenos` (backend pequeño, solo lectura).
+- Accesibilidad: cada celda del calendario indica su nivel también con número de barras o texto, no solo por color; alternativa en tabla; respeta `prefers-reduced-motion`; háptica TICK/CLICK al tocar celdas (P6).
+- La gráfica de carga actual se sustituye o se enriquece con el calendario y, opcionalmente, el ecualizador de A.
+- Orden: tras desplegar P4, antes de P5 (P5 reescribe la capa de datos y toca las mismas vistas). Implementación + revisión Opus.
