@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
       // En el APK los recursos ya van empaquetados: sin service worker ni registerSW.js
       disable: esApk,
       registerType: 'autoUpdate',
-      includeAssets: ['mypr.png'],
+      includeAssets: ['mypr.png', 'mypr-192.png', 'mypr-maskable.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'MyPR - Tu Entrenador Personal',
         short_name: 'MyPR',
@@ -51,22 +51,9 @@ export default defineConfig(({ mode }) => {
         display: 'standalone',
         orientation: 'portrait',
         icons: [
-          {
-            src: 'mypr.png',
-            sizes: '192x192',
-            type: 'image/png'
-          },
-          {
-            src: 'mypr.png',
-            sizes: '512x512',
-            type: 'image/png'
-          },
-          {
-            src: 'mypr.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any maskable'
-          }
+          { src: 'mypr-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'mypr.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'mypr-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
       workbox: {

@@ -31,7 +31,7 @@ PowerShell equivalente: `$env:JAVA_HOME='C:\Users\eloir\jdk21'; $env:ANDROID_HOM
 
 Antes de instalar encima de una versión anterior, sube `appVersionCode` (y `appVersionName`) en `mypr-fr/android/variables.gradle`: es el único sitio.
 
-Iconos y splash: `yarn apk:assets` los regenera desde `public/mypr.png` (usa `sharp` de la raíz; sin red).
+Iconos y splash: `yarn apk:assets` los regenera desde la marca (`scripts/logo/glifo.mjs`; `node scripts/logo/aplicar-web.mjs` para los iconos web) (usa `sharp` de la raíz; sin red).
 
 ## Instalar en el Pixel 7
 

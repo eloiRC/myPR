@@ -1,38 +1,29 @@
-// Genera el icono adaptativo y el splash del APK a partir de public/mypr.png (sin red).
-// Uso: yarn apk:assets   (usa «sharp», disponible en node_modules de la raíz del repo; no es dependencia del front)
-// - Primer plano adaptativo: el logo (mancuerna + «mypr») con fondo transparente por diferencia con el fondo oscuro.
-// - Fondo adaptativo: el azul casi negro del icono. Monocromo: el mismo logo en blanco (iconos con tema de Android 13+).
-// - Splash: fondo paleta D (#0E1014) con la ficha del icono centrada.
+// Genera el icono adaptativo y el splash del APK desde la marca (scripts/logo/glifo.mjs: «P» LED lima sobre pizarra), sin red.
+// Uso: yarn apk:assets   (usa «sharp» de la raíz del repo; no es dependencia del front)
 import sharp from 'sharp'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { svgMarca, glifo, LIME, BG } from './logo/glifo.mjs'
 
 const aqui = path.dirname(fileURLToPath(import.meta.url))
-const origen = path.join(aqui, '../public/mypr.png')
 const res = path.join(aqui, '../android/app/src/main/res')
 
-const FONDO = { r: 21, g: 22, b: 31 } // #15161F, color medio del fondo del icono
-const FONDO_HEX = '#15161F'
-const PALETA_C = '#0E1014' // paleta D (nombre histórico de la constante)
-const LOGO = { left: 235, top: 370, width: 790, height: 510 } // mancuerna + texto dentro del PNG de 1254 px
-const FICHA = { left: 115, top: 97, width: 1026, height: 1052 } // cuadrado redondeado (sin el borde negro)
+const FONDO_HEX = BG // fondo del icono adaptativo (pizarra de la marca)
+const PALETA_C = '#0E1014' // paleta D: fondo del splash
 
 const DENSIDADES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 }
 
-/** Logo recortado con alfa según la distancia al fondo. Devuelve {data, width, height} RGBA. */
-async function logoConAlfa() {
-  const { data, info } = await sharp(origen).extract(LOGO).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
-  for (let i = 0; i < data.length; i += 4) {
-    const d = Math.max(Math.abs(data[i] - FONDO.r), Math.abs(data[i + 1] - FONDO.g), Math.abs(data[i + 2] - FONDO.b))
-    data[i + 3] = Math.max(0, Math.min(255, Math.round(((d - 10) / 45) * 255)))
-  }
+/** Glifo de la marca (P LED) con alfa: {data,width,height} RGBA. mono=solo segmentos encendidos para el icono temático. */
+async function logoConAlfa(mono) {
+  const svg = svgMarca({ lado: 1024, fondo: null, escala: 0.94, glyph: glifo({ mostrarApagados: !mono, lit: mono ? '#FFFFFF' : LIME }) })
+  const { data, info } = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   return { data, width: info.width, height: info.height }
 }
 
 async function lienzoAdaptivo(logo, px, mono) {
   // zona segura: 66 dp de 108 dp; el logo ocupa ~56 dp de ancho
-  const ancho = Math.round(px * (56 / 108))
+  const ancho = Math.round(px * (68 / 108)) // el glifo ocupa 0.94 del lienzo: ~64 dp de alto, dentro de la zona segura (66 dp)
   const buf = await sharp(logo.data, { raw: { width: logo.width, height: logo.height, channels: 4 } })
     .resize({ width: ancho })
     .raw().toBuffer({ resolveWithObject: true })
@@ -46,18 +37,18 @@ async function lienzoAdaptivo(logo, px, mono) {
 }
 
 async function ficha(px) {
-  const lado = Math.min(FICHA.width, FICHA.height)
-  return sharp(origen).extract({ left: FICHA.left, top: FICHA.top, width: lado, height: lado }).resize(px, px).png().toBuffer()
+  return sharp(Buffer.from(svgMarca({ lado: 1024 }))).resize(px, px).png().toBuffer()
 }
 
-const logo = await logoConAlfa()
+const logo = await logoConAlfa(false)
+const logoMono = await logoConAlfa(true)
 
 for (const [dens, esc] of Object.entries(DENSIDADES)) {
   const dir = path.join(res, `mipmap-${dens}`)
   await mkdir(dir, { recursive: true })
   const adaptivo = Math.round(108 * esc)
   await writeFile(path.join(dir, 'ic_launcher_foreground.png'), await lienzoAdaptivo(logo, adaptivo, false))
-  await writeFile(path.join(dir, 'ic_launcher_monochrome.png'), await lienzoAdaptivo(logo, adaptivo, true))
+  await writeFile(path.join(dir, 'ic_launcher_monochrome.png'), await lienzoAdaptivo(logoMono, adaptivo, true))
   const legado = Math.round(48 * esc)
   const f = await ficha(legado)
   await writeFile(path.join(dir, 'ic_launcher.png'), f)
