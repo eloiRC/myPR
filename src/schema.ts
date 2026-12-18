@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CLIENT_ID_RE } from './offline'
 
 // Descanso en segundos: rango válido 15-900 (compartido con las herramientas del coach)
 export const REST_MIN_SEG = 15;
@@ -77,12 +78,33 @@ export const editEntreno = z.object({
   puntuacio: z.number().min(1).max(5).optional()
 })
 
+/** Identificador de cliente (UUID o similar) para que los reintentos de la cola offline sean idempotentes. */
+const clientIdSchema = z.string().regex(CLIENT_ID_RE, 'clientId no válido');
+/** Fecha del cliente (segundos/milisegundos Unix o ISO 8601); el servidor la acota con resolverDataCliente. */
+const dataClienteSchema = z.union([z.string().max(40), z.number()]);
+
 export const novaSerie = z.object({
-  entrenoId: z.number().min(1),
+  // entrenoId o entrenoClientId (entreno creado offline, se resuelve en el servidor)
+  entrenoId: z.number().min(1).optional(),
+  entrenoClientId: clientIdSchema.optional(),
   exerciciId: z.number().min(1),
   kg: z.number().min(0).max(1000),
   reps: z.number().int().positive().max(100000),
-  descansoSeg: descansoOpt
+  descansoSeg: descansoOpt,
+  clientId: clientIdSchema.optional(),
+  data: dataClienteSchema.optional()
+}).refine(d => d.entrenoId !== undefined || d.entrenoClientId !== undefined, { message: 'Indica entrenoId o entrenoClientId' })
+
+/** Cuerpo opcional de nouEntreno (los clientes antiguos mandan {}). */
+export const nouEntrenoOffline = z.object({
+  clientId: clientIdSchema.optional(),
+  data: dataClienteSchema.optional()
+})
+
+/** Fija el orden de las series de un entreno de forma idempotente (sustituye a reorderSerie en la cola offline). */
+export const setOrdenSeries = z.object({
+  entrenoId: z.number().int().min(1),
+  serieIds: z.array(z.number().int().min(1)).max(1000)
 })
 
 export const editSerie = z.object({

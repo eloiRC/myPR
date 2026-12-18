@@ -3,11 +3,12 @@ import { logger } from 'hono/logger'
 import { zValidator } from '@hono/zod-validator'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
-import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete } from './schema'
+import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete } from './schema'
 import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie'
 import { COOKIE_SESION, CABECERA_RENOVADO, EMITIR_COOKIE_WEB } from './sesion'
 import { crearSesion, validarSesion, revocarSesion, revocarSesionesDe, claveLogin, loginBloqueado, loginFallido, loginCorrecto } from './sesiones'
+import { resolverDataCliente } from './offline'
 import { COACH_EXERCISES_SQL } from './coachSql'
 import { cargaDe, columnaMarca, medidaDe, validarSerie, sqlCarga, MEDIDA_DEFECTO, type Medida } from './medidas'
 import { INTERVIEW_PERSONA, INTERVIEW_TOOLS, INTERVIEW_TOOL_DEFS, buildInterviewContext } from './coachInterview'
@@ -123,53 +124,81 @@ async function medidaEjercicio(c: DbCtx, userId: number, exerciciId: number): Pr
   return row ? medidaDe(row as any) : null;
 }
 
-// Función auxiliar para añadir series (Refactorizada para usar en API y en las herramientas del coach)
-async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exerciciId: number, kgEntrada: number, reps: number, descansoSeg: number | null = null) {
-  const data = Math.floor(Date.now() / 1000)
+/** Opciones de la creación de una serie desde una cola offline (todas opcionales: sin ellas el comportamiento es el de siempre). */
+type OpcionesSerie = { clientId?: string; data?: unknown }
+
+/** Serie ya existente con ese clientId del usuario (reintento de una creación), con la carga actual de su entreno. */
+async function serieExistente(c: DbCtx, userId: number, clientId: string) {
+  const fila = await c.env.DB.prepare(
+    'SELECT S.SerieId, S.EntrenoId, E.CargaTotal FROM Series S LEFT JOIN Entreno E ON E.EntrenoId=S.EntrenoId AND E.UserId=S.UserId WHERE S.UserId=? AND S.ClientId=?'
+  ).bind(userId, clientId).first<{ SerieId: number; EntrenoId: number; CargaTotal: number | null }>()
+  return fila ? { serieId: fila.SerieId, newPr: false, cargaTotal: fila.CargaTotal ?? 0 } : null
+}
+
+/**
+ * Añade una serie (API y herramientas del coach). Es atómica e idempotente:
+ * - el entreno debe ser del usuario (404 si no);
+ * - Orden, PR y la inserción se calculan dentro de un único `batch` (una transacción de D1), así que dos altas
+ *   simultáneas reciben Orden distintos y solo una puede ser récord estricto (newPr);
+ * - con `clientId`, repetir la misma alta devuelve la serie existente (newPr false) sin insertar ni tocar la carga;
+ * - CargaTotal del entreno se recalcula siempre con SUM(Series.Carga) filtrado por usuario, nunca con +=.
+ */
+async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exerciciId: number, kgEntrada: number, reps: number, descansoSeg: number | null = null, opciones: OpcionesSerie = {}) {
+  const clientId = opciones.clientId ?? null
+  if (clientId) {
+    const previa = await serieExistente(c, userId, clientId)
+    if (previa) return previa
+  }
+  const data = resolverDataCliente(opciones.data)
   const medida = await medidaEjercicio(c, userId, exerciciId)
   if (!medida) throw new HTTPException(404, { message: 'Ejercicio no encontrado' })
   // Sin peso: se guarda kg 0 aunque un cliente antiguo (caché del PWA) mande un kg de relleno, como 1
   const kg = medida.usaPes ? kgEntrada : 0
   const errorSerie = validarSerie(kg, reps, medida)
   if (errorSerie) throw new HTTPException(400, { message: errorSerie })
+  const entreno = await c.env.DB.prepare('SELECT EntrenoId FROM Entreno WHERE EntrenoId=? AND UserId=?').bind(entrenoId, userId).first()
+  if (!entreno) throw new HTTPException(404, { message: 'Entreno no encontrado' })
   // Carga equivalente al peso (los segundos y metros se convierten en repeticiones equivalentes; sin peso, 0)
   const carga = medida.usaPes ? cargaDe(kg, reps, medida.unitat) : 0
   // La marca del récord es el peso si el ejercicio lo usa y, si no, la cantidad (segundos, metros o reps)
   const col = columnaMarca(medida)
   const marca = medida.usaPes ? kg : reps
+  const db = c.env.DB
 
   // Récord: se compara con el máximo real de las series (la columna Exercici.PR puede estar desfasada).
-  // Solo si hay récord nuevo se quitan las marcas de PR anteriores; si no, la serie récord la conserva.
   // Misma regla que checkPr: la serie lleva PR si iguala o supera el máximo; solo un récord nuevo (estricto) desmarca las anteriores.
-  const maxAntesStmt = c.env.DB.prepare(`SELECT ${maxMarcaSql(col)} AS maxAntes`).bind(userId, exerciciId);
-  const updatePrStmt = c.env.DB.prepare(`UPDATE Exercici SET PR=? WHERE UserId=? AND ExerciciId=? AND ? > ${maxMarcaSql(col)}`)
-    .bind(marca, userId, exerciciId, marca, userId, exerciciId);
-  const resetPrStmt = c.env.DB.prepare(`UPDATE Series SET PR=0 WHERE UserId=? AND ExerciciId=? AND ? > ${maxMarcaSql(col)}`)
-    .bind(userId, exerciciId, marca, userId, exerciciId);
-  const maxOrdenStmt = c.env.DB.prepare('SELECT COALESCE(MAX(Orden), 0) + 1 AS newOrden FROM Series WHERE UserId=? AND EntrenoId=?')
-    .bind(userId, entrenoId);
+  // Todo se evalúa en la misma transacción que la inserción; NOT EXISTS evita tocar el récord si la serie ya existe (alta repetida).
+  const noRepetida = 'NOT EXISTS (SELECT 1 FROM Series WHERE UserId=? AND ClientId=?) AND EXISTS (SELECT 1 FROM Entreno WHERE EntrenoId=? AND UserId=?)'
+  const resetPrStmt = db.prepare(`UPDATE Series SET PR=0 WHERE UserId=? AND ExerciciId=? AND ? > ${maxMarcaSql(col)} AND ${noRepetida}`)
+    .bind(userId, exerciciId, marca, userId, exerciciId, userId, clientId, entrenoId, userId)
+  const updatePrStmt = db.prepare(`UPDATE Exercici SET PR=? WHERE UserId=? AND ExerciciId=? AND ? > ${maxMarcaSql(col)} AND ${noRepetida} RETURNING ExerciciId`)
+    .bind(marca, userId, exerciciId, marca, userId, exerciciId, userId, clientId, entrenoId, userId)
+  const insertStmt = db.prepare(
+    `INSERT INTO Series (UserId,EntrenoId,ExerciciId,Kg,Reps,Carga,PR,Completada,Data,Orden,DescansoSeg,ClientId)
+     SELECT ?, E.EntrenoId, ?, ?, ?, ?,
+       CASE WHEN ? > 0 AND ? >= ${maxMarcaSql(col)} THEN 1 ELSE 0 END,
+       0, ?, (SELECT COALESCE(MAX(Orden), 0) + 1 FROM Series WHERE UserId=? AND EntrenoId=?), ?, ?
+     FROM Entreno E WHERE E.EntrenoId=? AND E.UserId=?
+     ON CONFLICT(UserId, ClientId) WHERE ClientId IS NOT NULL DO NOTHING
+     RETURNING SerieId`
+  ).bind(userId, exerciciId, kg, reps, carga, marca, marca, userId, exerciciId, data, userId, entrenoId, descansoSeg, clientId, entrenoId, userId)
+  const cargaStmt = db.prepare(
+    'UPDATE Entreno SET CargaTotal=(SELECT COALESCE(SUM(Carga), 0) FROM Series WHERE UserId=? AND EntrenoId=?) WHERE UserId=? AND EntrenoId=? RETURNING CargaTotal'
+  ).bind(userId, entrenoId, userId, entrenoId)
 
-  const [maxAntesResult, prResult, , ordenResult] = await c.env.DB.batch([maxAntesStmt, updatePrStmt, resetPrStmt, maxOrdenStmt]);
+  const [, prResult, insertResult, cargaResult] = await db.batch([resetPrStmt, updatePrStmt, insertStmt, cargaStmt])
 
-  // Récord nuevo (estricto): avisa al usuario. Empate con el récord: la serie también queda marcada, sin aviso.
-  const prUpdated = (prResult.meta?.rows_written ?? 0) > 0;
-  const maxAntes = Number((maxAntesResult.results?.[0] as any)?.maxAntes ?? 0) || 0;
-  const marcaPr = marca > 0 && marca >= maxAntes;
-  const newOrden = Number((ordenResult.results?.[0] as any)?.newOrden || 1);
-
-  const insertStmt = c.env.DB.prepare(
-    'INSERT INTO Series (UserId,EntrenoId,ExerciciId,Kg,Reps,Carga,PR,Completada,Data,Orden,DescansoSeg) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING SerieId'
-  ).bind(userId, entrenoId, exerciciId, kg, reps, carga, marcaPr ? 1 : 0, 0, data, newOrden, descansoSeg);
-
-  const updateCargaStmt = c.env.DB.prepare(
-    'UPDATE Entreno SET CargaTotal=CargaTotal+? WHERE UserId=? AND EntrenoId=? RETURNING CargaTotal'
-  ).bind(carga, userId, entrenoId);
-
-  const [insertResult, cargaResult] = await c.env.DB.batch([insertStmt, updateCargaStmt]);
-
+  const serieId = Number((insertResult.results?.[0] as any)?.SerieId ?? 0)
+  if (!serieId) {
+    // Sin fila nueva: otra petición con el mismo clientId se adelantó (devolver la suya) o el entreno desapareció
+    const previa = clientId ? await serieExistente(c, userId, clientId) : null
+    if (previa) return previa
+    throw new HTTPException(404, { message: 'Entreno no encontrado' })
+  }
   return {
-    serieId: (insertResult.results?.[0] as any)?.SerieId ?? 0,
-    newPr: prUpdated,
+    serieId,
+    // Récord nuevo (estricto): avisa al usuario. Empate con el récord: la serie también queda marcada, sin aviso.
+    newPr: (prResult.results?.length ?? 0) > 0,
     cargaTotal: (cargaResult.results?.[0] as any)?.CargaTotal ?? 0
   }
 }
@@ -252,33 +281,68 @@ app.post('/api/archivarExercici', zValidator('json', archivarExercici), async (c
 })
 
 //creem un entreno nou l'entrem a la DB retoem OK, Id de l'entereno i data de creacio
+// Cuerpo opcional { clientId, data }: con clientId es idempotente (repetirlo devuelve el mismo entreno); data = fecha del cliente acotada
 app.post('/api/nouEntreno', async (c) => {
-  const data = Math.floor(Date.now() / 1000)
   const userId = await c.get('jwtPayload').UserId
+  // Los clientes antiguos mandan {} (o nada); clientId o data mal formados son un 400 permanente
+  let bruto: unknown = {}
+  try { bruto = await c.req.json() } catch { }
+  const parsed = nouEntrenoOffline.safeParse(bruto && typeof bruto === 'object' ? bruto : {})
+  if (!parsed.success) throw new HTTPException(400, { message: 'clientId o data no válidos' })
+  const cuerpo = parsed.data
+  const clientId = cuerpo.clientId ?? null
+  const data = resolverDataCliente(cuerpo.data)
+  const respuesta = (entrenoId: number, dataInici: number) => c.json({ message: 'Nou Entreno Creat', entrenoId, dataInici })
 
   try {
+    if (clientId) {
+      const previo = await c.env.DB.prepare('SELECT EntrenoId, Data FROM Entreno WHERE UserId=? AND ClientId=?').bind(userId, clientId).first<{ EntrenoId: number; Data: number }>()
+      if (previo) return respuesta(previo.EntrenoId, previo.Data)
+    }
     const result = await c.env.DB.prepare(
-      `INSERT INTO Entreno (UserId, Data, CargaTotal, Nom, Descripcio, Puntuacio)
+      `INSERT INTO Entreno (UserId, Data, CargaTotal, Nom, Descripcio, Puntuacio, ClientId)
        SELECT ?, ?, 0,
          'Entreno #' || (COALESCE(MAX(CAST(SUBSTR(Nom, 10) AS INTEGER)), 0) + 1),
-         '', 3
-       FROM Entreno WHERE UserId = ? AND Nom LIKE 'Entreno #%'`
-    ).bind(userId, data, userId).run();
+         '', 3, ?
+       FROM Entreno WHERE UserId = ? AND Nom LIKE 'Entreno #%'
+       ON CONFLICT(UserId, ClientId) WHERE ClientId IS NOT NULL DO NOTHING
+       RETURNING EntrenoId`
+    ).bind(userId, data, clientId, userId).run();
 
-    return c.json({ message: 'Nou Entreno Creat', entrenoId: result.meta.last_row_id, dataInici: data })
+    const entrenoId = Number((result.results?.[0] as any)?.EntrenoId ?? 0)
+    if (!entrenoId) {
+      // Otra petición con el mismo clientId se adelantó entre la comprobación y el INSERT
+      const previo = clientId ? await c.env.DB.prepare('SELECT EntrenoId, Data FROM Entreno WHERE UserId=? AND ClientId=?').bind(userId, clientId).first<{ EntrenoId: number; Data: number }>() : null
+      if (previo) return respuesta(previo.EntrenoId, previo.Data)
+      throw new Error('INSERT sin fila')
+    }
+    return respuesta(entrenoId, data)
   } catch (error) {
+    if (error instanceof HTTPException) throw error
     console.error('nouEntreno error:', error)
     throw new HTTPException(500, { message: 'error sql query' })
   }
 })
 
 //crea nova serie i comprova si es un nou PR iactualitza la carga total
+// Idempotente con clientId; el entreno se indica con entrenoId o con entrenoClientId (entreno creado offline)
 app.post('/api/novaSerie', zValidator('json', novaSerie), async (c, next) => {
-  const { entrenoId, exerciciId, kg, reps, descansoSeg } = await c.req.json()
+  const { entrenoId: entrenoIdEntrada, entrenoClientId, exerciciId, kg, reps, descansoSeg, clientId, data } = await c.req.json()
   const userId = await c.get('jwtPayload').UserId
 
   try {
-    const result = await addSerieToDb(c, userId, entrenoId, exerciciId, kg, reps, descansoSeg ?? null);
+    let entrenoId = entrenoIdEntrada
+    if (entrenoId === undefined) {
+      const fila = await c.env.DB.prepare('SELECT EntrenoId FROM Entreno WHERE UserId=? AND ClientId=?').bind(userId, entrenoClientId).first<{ EntrenoId: number }>()
+      // Entreno desconocido: si la serie ya se guardó con ese clientId es un reintento (idempotente); si no, 404
+      if (!fila) {
+        const previa = clientId ? await serieExistente(c, userId, clientId) : null
+        if (previa) return c.json({ message: 'Serie Guardada', serieId: previa.serieId, newPr: false, cargaTotal: previa.cargaTotal })
+        throw new HTTPException(404, { message: 'Entreno no encontrado' })
+      }
+      entrenoId = fila.EntrenoId
+    }
+    const result = await addSerieToDb(c, userId, entrenoId, exerciciId, kg, reps, descansoSeg ?? null, { clientId, data });
     return c.json({
       message: 'Serie Guardada',
       serieId: result.serieId,
@@ -287,6 +351,7 @@ app.post('/api/novaSerie', zValidator('json', novaSerie), async (c, next) => {
     })
   } catch (error) {
     if (error instanceof HTTPException) throw error
+    console.error('novaSerie error:', error)
     throw new HTTPException(500, { message: 'error sql query' })
   }
 })
@@ -298,6 +363,9 @@ app.post('/api/editSerie', zValidator('json', editSerie), async (c) => {
   let newPr = false
 
   try {
+    // La serie debe existir, ser del usuario y pertenecer al entreno indicado (404 si no: la cola no debe reintentarlo)
+    const anterior = await c.env.DB.prepare('SELECT ExerciciId FROM Series WHERE SerieId=? AND UserId=? AND EntrenoId=?').bind(serieId, userId, entrenoId).first<{ ExerciciId: number }>()
+    if (!anterior) throw new HTTPException(404, { message: 'Serie no encontrada' })
     const medida = await medidaEjercicio(c, userId, exerciciId)
     if (!medida) throw new HTTPException(404, { message: 'Ejercicio no encontrado' })
     // Sin peso: kg 0 aunque un cliente antiguo mande un kg de relleno
@@ -308,8 +376,8 @@ app.post('/api/editSerie', zValidator('json', editSerie), async (c) => {
     //actualitzem la serie
     // descansoSeg: ausente = no tocar (clientes antiguos), null = borrar, número = fijar
     const tocaDescanso = descansoSeg !== undefined ? 1 : 0
-    const anterior = await c.env.DB.prepare('SELECT ExerciciId FROM Series WHERE SerieId=? AND UserId=?').bind(serieId, userId).first<{ ExerciciId: number }>()
-    const updateSerie = await c.env.DB.prepare('UPDATE Series SET ExerciciId=?,Kg=?,Reps=?,Carga=?,DescansoSeg=CASE WHEN ?=1 THEN ? ELSE DescansoSeg END WHERE UserID=? AND SerieId=?  RETURNING *').bind(exerciciId, kg, reps, carga, tocaDescanso, descansoSeg ?? null, userId, serieId).run()
+    const updateSerie = await c.env.DB.prepare('UPDATE Series SET ExerciciId=?,Kg=?,Reps=?,Carga=?,DescansoSeg=CASE WHEN ?=1 THEN ? ELSE DescansoSeg END WHERE UserID=? AND SerieId=? AND EntrenoId=?  RETURNING *').bind(exerciciId, kg, reps, carga, tocaDescanso, descansoSeg ?? null, userId, serieId, entrenoId).run()
+    if (!updateSerie.results?.length) throw new HTTPException(404, { message: 'Serie no encontrada' })
 
     //actualitzem el pr
     const updatePr = await checkPr(c, userId, exerciciId, kg)
@@ -317,16 +385,16 @@ app.post('/api/editSerie', zValidator('json', editSerie), async (c) => {
       newPr = true
     }
     // Si la serie cambió de ejercicio, el anterior puede haber perdido su récord
-    if (anterior && anterior.ExerciciId !== Number(exerciciId)) await checkPr(c, userId, anterior.ExerciciId, 0)
+    if (anterior.ExerciciId !== Number(exerciciId)) await checkPr(c, userId, anterior.ExerciciId, 0)
 
     //actualitzem la carga total de l'entreno
     const updateCT = await updateCargaTotal(c, userId, entrenoId)
 
-
-    return c.json({ message: 'Serie Actualitzada', serieId: updateSerie.results[0].SerieId, newPr: newPr, cargaTotal: updateCT.results[0].CargaTotal })
+    return c.json({ message: 'Serie Actualitzada', serieId: (updateSerie.results[0] as any).SerieId, newPr: newPr, cargaTotal: (updateCT.results[0] as any)?.CargaTotal ?? 0 })
 
   } catch (error) {
     if (error instanceof HTTPException) throw error
+    console.error('editSerie error:', error)
     throw new HTTPException(500, { message: 'error sql query' })
   }
 })
@@ -351,26 +419,25 @@ app.post('/api/toggleSerieCompletada', zValidator('json', toggleSerieCompletada)
 })
 
 //delete serie
+// Una serie inexistente sigue respondiendo 200 (clientes antiguos); `deleted` indica si se borró algo
 app.post('/api/deleteSerie', zValidator('json', deleteSerie), async (c) => {
   const { serieId } = await c.req.json();
   const userId = await c.get('jwtPayload').UserId
 
   try {
-    const result = await c.env.DB.prepare('SELECT * FROM Series WHERE SerieId=? AND UserId=?').bind(serieId, userId).run()
-    const resultD = await c.env.DB.prepare('DELETE FROM Series WHERE SerieId=? AND UserId = ?').bind(serieId, userId).run()
-    //recalcular el pr
+    const serie = await c.env.DB.prepare('SELECT ExerciciId, EntrenoId FROM Series WHERE SerieId=? AND UserId=?').bind(serieId, userId).first<{ ExerciciId: number; EntrenoId: number }>()
+    if (!serie) return c.json({ message: 'Serie NO Borrada', deleted: false })
 
-    if (result.results.length != 0) {
-      const updatePr = await checkPr(c, userId, result.results[0].ExerciciId, 0)
-      //reclacular carga
-      const updateCT = await updateCargaTotal(c, userId, result.results[0].EntrenoId)
-      return c.json({ message: 'Serie Borrada', cargaTotal: updateCT.results[0].CargaTotal })
-    }
-    else {
-      return c.json({ message: 'Serie NO Borrada' })
-    }
+    // Borrado y recálculo de la carga del entreno en una sola transacción; después el récord del ejercicio
+    const [, cargaResult] = await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM Series WHERE SerieId=? AND UserId=?').bind(serieId, userId),
+      c.env.DB.prepare('UPDATE Entreno SET CargaTotal=(SELECT COALESCE(SUM(Carga), 0) FROM Series WHERE UserId=? AND EntrenoId=?) WHERE UserId=? AND EntrenoId=? RETURNING CargaTotal').bind(userId, serie.EntrenoId, userId, serie.EntrenoId),
+    ])
+    await checkPr(c, userId, serie.ExerciciId, 0)
+    return c.json({ message: 'Serie Borrada', deleted: true, cargaTotal: (cargaResult.results?.[0] as any)?.CargaTotal ?? 0 })
 
   } catch (error) {
+    if (error instanceof HTTPException) throw error
     console.error(error)
     throw new HTTPException(500, { message: 'error sql query' })
   }
@@ -378,27 +445,28 @@ app.post('/api/deleteSerie', zValidator('json', deleteSerie), async (c) => {
 })
 
 // eliminar un entreno completo del usuario (primero borra sus series)
+// Borrado de series, del entreno y recálculo de récords de los ejercicios afectados en un único batch
 app.post('/api/deleteEntreno', zValidator('json', deleteEntreno), async (c) => {
   const { entrenoId } = await c.req.json();
   const userId = await c.get('jwtPayload').UserId
 
   try {
+    const existe = await c.env.DB.prepare('SELECT EntrenoId FROM Entreno WHERE EntrenoId=? AND UserId=?').bind(entrenoId, userId).first()
+    if (!existe) return c.json({ message: 'Entreno NO Borrado' }, 404)
+
     // Ejercicios afectados: tras borrar sus series hay que recalcular su récord
     const { results: afectados } = await c.env.DB.prepare('SELECT DISTINCT ExerciciId FROM Series WHERE EntrenoId=? AND UserId=?').bind(entrenoId, userId).all<{ ExerciciId: number }>()
+    const prStmts: D1PreparedStatement[] = []
+    for (const a of afectados ?? []) prStmts.push(...await prStatements(c, userId, a.ExerciciId))
 
-    // Borrar todas las series asociadas a este entreno para el usuario
-    await c.env.DB.prepare('DELETE FROM Series WHERE EntrenoId=? AND UserId=?').bind(entrenoId, userId).run()
-    for (const a of afectados ?? []) await checkPr(c, userId, a.ExerciciId, 0)
-
-    // Borrar el entreno
-    const result = await c.env.DB.prepare('DELETE FROM Entreno WHERE EntrenoId=? AND UserId=?').bind(entrenoId, userId).run()
-
-    if (result.meta.rows_written && result.meta.rows_written > 0) {
-      return c.json({ message: 'Entreno Borrado', entrenoId })
-    } else {
-      return c.json({ message: 'Entreno NO Borrado' }, 404)
-    }
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM Series WHERE EntrenoId=? AND UserId=?').bind(entrenoId, userId),
+      c.env.DB.prepare('DELETE FROM Entreno WHERE EntrenoId=? AND UserId=?').bind(entrenoId, userId),
+      ...prStmts,
+    ])
+    return c.json({ message: 'Entreno Borrado', entrenoId })
   } catch (error) {
+    if (error instanceof HTTPException) throw error
     console.error(error)
     throw new HTTPException(500, { message: 'error sql query' })
   }
@@ -494,16 +562,56 @@ app.post('/api/reorderSerie', zValidator('json', reorderSerie), async (c) => {
     const [moved] = reordered.splice(fromIdx, 1);
     reordered.splice(toIdx, 0, moved);
 
-    for (let i = 0; i < reordered.length; i++) {
-      await c.env.DB
-        .prepare('UPDATE Series SET Orden=? WHERE SerieId=? AND UserId=? AND EntrenoId=?')
-        .bind(i + 1, reordered[i], userId, entrenoId)
-        .run();
-    }
+    // Un único batch: o se renumera todo o nada
+    await c.env.DB.batch(reordered.map((id, i) =>
+      c.env.DB.prepare('UPDATE Series SET Orden=? WHERE SerieId=? AND UserId=? AND EntrenoId=?').bind(i + 1, id, userId, entrenoId)));
 
     return c.json({ message: 'reordered', orden: reordered.map((id, i) => ({ serieId: id, orden: i + 1 })) });
   } catch (error) {
+    if (error instanceof HTTPException) throw error
     console.error(error)
+    throw new HTTPException(500, { message: 'error sql query' })
+  }
+})
+
+// Fija el orden completo de las series de un entreno (idempotente: repetirlo deja el mismo resultado).
+// Los ids que no existen o no son de ese entreno se ignoran; las series no listadas van al final en su orden actual.
+app.post('/api/setOrdenSeries', zValidator('json', setOrdenSeries), async (c) => {
+  const { entrenoId, serieIds } = await c.req.json();
+  const userId = await c.get('jwtPayload').UserId;
+
+  try {
+    const entreno = await c.env.DB.prepare('SELECT EntrenoId FROM Entreno WHERE EntrenoId=? AND UserId=?').bind(entrenoId, userId).first();
+    if (!entreno) throw new HTTPException(404, { message: 'Entreno no encontrado' });
+
+    const { results } = await c.env.DB
+      .prepare('SELECT SerieId, Orden FROM Series WHERE EntrenoId=? AND UserId=? ORDER BY Orden ASC, SerieId ASC')
+      .bind(entrenoId, userId)
+      .all<{ SerieId: number; Orden: number | null }>();
+    const actuales = results ?? [];
+    const ordenActual = new Map(actuales.map(s => [s.SerieId, s.Orden]));
+
+    const final: number[] = [];
+    const vistos = new Set<number>();
+    for (const id of serieIds as number[]) {
+      if (ordenActual.has(id) && !vistos.has(id)) { vistos.add(id); final.push(id); }
+    }
+    for (const s of actuales) if (!vistos.has(s.SerieId)) final.push(s.SerieId);
+    const ignorados = [...new Set(serieIds as number[])].filter(id => !ordenActual.has(id));
+
+    // Solo se actualizan las que cambian de posición; todas en un único batch
+    const cambios = final
+      .map((id, i) => ({ id, orden: i + 1 }))
+      .filter(x => ordenActual.get(x.id) !== x.orden);
+    if (cambios.length > 0) {
+      await c.env.DB.batch(cambios.map(x =>
+        c.env.DB.prepare('UPDATE Series SET Orden=? WHERE SerieId=? AND UserId=? AND EntrenoId=?').bind(x.orden, x.id, userId, entrenoId)));
+    }
+
+    return c.json({ message: 'ordenado', orden: final.map((id, i) => ({ serieId: id, orden: i + 1 })), ignorados });
+  } catch (error) {
+    if (error instanceof HTTPException) throw error
+    console.error('setOrdenSeries error:', error)
     throw new HTTPException(500, { message: 'error sql query' })
   }
 })
@@ -1136,6 +1244,11 @@ app.post('/api/chatStatus', zValidator('json', chatStatus), async (c) => {
 });
 
 app.onError((err, c) => {
+  // Errores con estado propio (404, 400, 403...): se responde con ese estado y el mismo cuerpo JSON de siempre.
+  // Los 500 siguen por las ramas de abajo. Sin esto, un `throw new HTTPException(404)` salía como 500.
+  if (err instanceof HTTPException && err.status !== 500) {
+    return c.json({ error: true, message: err.message || 'Error' }, err.status);
+  }
   console.error(`❌ Error capturado: `, err);
 
   // Manejar errores de validación de Zod
@@ -1184,16 +1297,21 @@ export default {
  * o repeticiones). prUpdated indica si el récord ha subido. El kg de la serie ya no hace falta (se mantiene el
  * parámetro por compatibilidad con las herramientas).
  */
+/** Sentencias (en este orden: récord anterior, nuevo récord, quitar marcas, marcar) que recalculan el récord de un ejercicio. */
+async function prStatements(c: DbCtx, userId: any, exerciciId: any): Promise<D1PreparedStatement[]> {
+  const db = c.env.DB;
+  const col = columnaMarca((await medidaEjercicio(c, userId, exerciciId)) ?? MEDIDA_DEFECTO);
+  return [
+    db.prepare('SELECT PR FROM Exercici WHERE UserId=? AND ExerciciId=?').bind(userId, exerciciId),
+    db.prepare(`UPDATE Exercici SET PR=${maxMarcaSql(col)} WHERE UserId=? AND ExerciciId=? RETURNING PR`).bind(userId, exerciciId, userId, exerciciId),
+    db.prepare('UPDATE Series SET PR=0 WHERE UserId=? AND ExerciciId=?').bind(userId, exerciciId),
+    db.prepare(`UPDATE Series SET PR=1 WHERE UserId=? AND ExerciciId=? AND ${col}>0 AND ${col}=${maxMarcaSql(col)} RETURNING SerieId`).bind(userId, exerciciId, userId, exerciciId),
+  ];
+}
+
 async function checkPr(c: DbCtx, userId: any, exerciciId: any, _kg?: any) {
   try {
-    const db = c.env.DB;
-    const col = columnaMarca((await medidaEjercicio(c, userId, exerciciId)) ?? MEDIDA_DEFECTO);
-    const [antes, despues, , marcadas] = await db.batch([
-      db.prepare('SELECT PR FROM Exercici WHERE UserId=? AND ExerciciId=?').bind(userId, exerciciId),
-      db.prepare(`UPDATE Exercici SET PR=${maxMarcaSql(col)} WHERE UserId=? AND ExerciciId=? RETURNING PR`).bind(userId, exerciciId, userId, exerciciId),
-      db.prepare('UPDATE Series SET PR=0 WHERE UserId=? AND ExerciciId=?').bind(userId, exerciciId),
-      db.prepare(`UPDATE Series SET PR=1 WHERE UserId=? AND ExerciciId=? AND ${col}>0 AND ${col}=${maxMarcaSql(col)} RETURNING SerieId`).bind(userId, exerciciId, userId, exerciciId),
-    ]);
+    const [antes, despues, , marcadas] = await c.env.DB.batch(await prStatements(c, userId, exerciciId));
     const prAntes = Number((antes.results?.[0] as any)?.PR ?? 0) || 0;
     const prAhora = Number((despues.results?.[0] as any)?.PR ?? 0) || 0;
     const serieIds = (marcadas.results ?? []).map((r: any) => Number(r.SerieId));
@@ -1212,7 +1330,7 @@ async function checkPr(c: DbCtx, userId: any, exerciciId: any, _kg?: any) {
 function updateCargaTotal(c: DbCtx,userId: any, entrenoId: any) {
 
   try {
-    const updateCarga = c.env.DB.prepare('UPDATE Entreno SET CargaTotal=(SELECT COALESCE(SUM(Carga), 0) From Series WHERE EntrenoId=?) WHERE UserId=? AND EntrenoId=?  RETURNING *').bind(entrenoId, userId, entrenoId).run()
+    const updateCarga = c.env.DB.prepare('UPDATE Entreno SET CargaTotal=(SELECT COALESCE(SUM(Carga), 0) FROM Series WHERE UserId=? AND EntrenoId=?) WHERE UserId=? AND EntrenoId=?  RETURNING *').bind(userId, entrenoId, userId, entrenoId).run()
 
     return updateCarga
 

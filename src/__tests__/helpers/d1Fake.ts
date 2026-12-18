@@ -16,6 +16,9 @@ class Sentencia {
     return this.db.prepare(this.sql);
   }
   async run() {
+    return this.runSync();
+  }
+  runSync() {
     const s = this.stmt();
     const esLectura = /^\s*(select|with)\b/i.test(this.sql) || /\breturning\b/i.test(this.sql);
     if (esLectura) {
@@ -39,8 +42,17 @@ export function crearD1(migracionesSql: string[]) {
   for (const sql of migracionesSql) db.exec(sql);
   return {
     prepare: (sql: string) => new Sentencia(db, sql),
+    // Como D1: el batch es una transacción (todo o nada) y no se intercala con otras peticiones (síncrono)
     async batch(sentencias: Sentencia[]) {
-      return Promise.all(sentencias.map((s) => s.run()));
+      db.exec('BEGIN');
+      try {
+        const salida = sentencias.map((s) => s.runSync());
+        db.exec('COMMIT');
+        return salida;
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
     },
     exec: async (sql: string) => db.exec(sql),
     _db: db,

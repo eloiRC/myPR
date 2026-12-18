@@ -38,6 +38,10 @@ export const borrarSerie = (serieId: number) =>
 export const marcarSerieCompletada = (serieId: number, completada: boolean) =>
   apiFetch('/api/toggleSerieCompletada', { serieId, completada });
 
+/** Fija el orden completo de las series del entreno (idempotente; lo usará la cola offline). */
+export const fijarOrdenSeries = (entrenoId: number, serieIds: number[]) =>
+  apiFetch('/api/setOrdenSeries', { entrenoId, serieIds });
+
 export const reordenarSerie = (entrenoId: number, serieId: number, newIndex: number) =>
   apiFetch('/api/reorderSerie', { entrenoId, serieId, newIndex });
 
