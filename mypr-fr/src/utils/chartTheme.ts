@@ -111,18 +111,3 @@ export function roundedChartOptions(opts: { yTitle?: string; tooltipLabel: (valu
     },
   };
 }
-
-/** Barras con extremos cuadrados y relleno plano (carga diaria: los días sin entreno no se dibujan). */
-export function roundedBarDataset(label: string, data: number[], color: string = CHART_COLORS.accent) {
-  return {
-    label,
-    data,
-    borderRadius: 0,
-    borderSkipped: false as const,
-    maxBarThickness: 22,
-    categoryPercentage: 0.9,
-    barPercentage: 0.8,
-    hoverBackgroundColor: color,
-    backgroundColor: color,
-  };
-}

@@ -294,6 +294,19 @@ Tres pilotos circulares: apagados en `n2` con aro `n5`, encendidos en tinta de j
 ### State Vocabulary
 Un vocabulario de estado fijo para cada serie: **pendiente** (aro `n5` vacío), **en curso** (luz y borde lima), **hecha** (disco de tinta con check, cifras atenuadas a `n7`; en tarjetas, etiqueta «HECHA»), **PR** (etiqueta con contorno de tinta de jueces). La tira del marcador repite el código: `n3` pendiente, lima en curso (celda de 10 px), tinta hecha (6 px). Además es la navegación del entreno: la banda es fija arriba, tocar o arrastrar sobre la tira lleva a esa serie (scroll en lista, tarjeta en tarjetas), un cursor más alto marca la que se está viendo, los tramos de distinto ejercicio se separan con un hueco y una etiqueta con el nombre acompaña al dedo. El descanso ocupa la segunda lectura de la banda (toca para iniciar o pausar; −15/+15/cerrar cuelgan bajo la banda sin empujar el contenido) y el tiempo de sesión se consulta en Datos del entreno. Ambos relojes sobreviven a recargar la página.
 
+### Constancia (portada)
+Bajo el título de Entrenos: tres marcadores de dígitos (racha en semanas, entrenos del mes, récords de 30 días: ejercicios cuya marca máxima vigente se alcanzó por primera vez en los últimos 30 días, uno por ejercicio; repetir una marca ya lograda no suma), la tira de la semana (lunes a domingo, hoy con marco lima), el calendario de 12 semanas y cinco barras LED de series por grupo (una serie cuenta en cada grupo de su ejercicio; el total del encabezado cuenta series distintas; la mayor en `n8`, el resto en `n7`). El calendario tiene dos vistas guardadas en `mypr_calendario_modo`: **Detallada** (por defecto; celda hundida con 0 a 4 barras en el tono de su nivel) y **Solo color** (celda lisa, como GitHub). Niveles por series del día: 0 / 1 a 6 / 7 a 12 / 13 a 18 / 19 o más. Rampa lima `--cal-0..4` (luminosidad creciente, mismo tono que `--led-amber`); contraste de cada paso contra la tarjeta `n1`:
+
+| Token | Valor | Contraste vs `n1` |
+|---|---|---|
+| `--cal-0` | `#232733` (`seg-off`) | día sin entreno, sin requisito |
+| `--cal-1` | `#64791D` | 3,6:1 |
+| `--cal-2` | `#7C9624` | 5,2:1 |
+| `--cal-3` | `#A0C22E` | 8,5:1 |
+| `--cal-4` | `#C8F23A` | 13,4:1 |
+
+Entre pasos contiguos la relación es de ~1,5:1 (con 5 pasos entre 3,6 y 13,4 no cabe 3:1), por eso el nivel se repite en las barras (Detallada), en la etiqueta de cada celda («mié 16 dic: 14 series, nivel 3») y en la tabla alternativa. Rejilla con foco itinerante (flechas, Inicio y Fin), lectura en dígitos con día anterior y siguiente de 44 px, entrada escalonada solo con `prefers-reduced-motion: no-preference`.
+
 ### Bottom Sheet
 Sustituye a todos los modales. Sube desde abajo (0.28s, `cubic-bezier(0.22, 1, 0.36, 1)`) sobre un fondo `--scrim` (`rgba(0, 0, 0, 0.65)`, negro translúcido); chapa `n1`, junta superior, esquinas de 4 px solo arriba, asa de 4 px en `n4`, título condensado y botón de cierre de 44 px. Se cierra con el fondo, Escape o el botón y devuelve el foco. Alto automático o casi completo para el chat.
 

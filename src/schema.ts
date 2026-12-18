@@ -266,3 +266,8 @@ export const memoryUpdate = z.object({
 export const memoryDelete = z.object({
   memoryId: z.number().int().min(1)
 })
+
+// Resumen de constancia de la portada. tzOffsetMin: minutos al este de UTC del cliente (-getTimezoneOffset()); sin él, UTC
+export const getResumenEntrenos = z.object({
+  tzOffsetMin: z.number().int().min(-840).max(840).optional()
+})

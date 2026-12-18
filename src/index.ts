@@ -3,12 +3,13 @@ import { logger } from 'hono/logger'
 import { zValidator } from '@hono/zod-validator'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
-import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete } from './schema'
+import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete, getResumenEntrenos } from './schema'
 import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie'
 import { COOKIE_SESION, CABECERA_RENOVADO, EMITIR_COOKIE_WEB } from './sesion'
 import { crearSesion, validarSesion, revocarSesion, revocarSesionesDe, claveLogin, loginBloqueado, loginFallido, loginCorrecto } from './sesiones'
 import { resolverDataCliente } from './offline'
+import { calcularResumen } from './resumen'
 import { COACH_EXERCISES_SQL } from './coachSql'
 import { cargaDe, columnaMarca, medidaDe, validarSerie, sqlCarga, MEDIDA_DEFECTO, type Medida } from './medidas'
 import { INTERVIEW_PERSONA, INTERVIEW_TOOLS, INTERVIEW_TOOL_DEFS, buildInterviewContext } from './coachInterview'
@@ -485,6 +486,17 @@ app.post('/api/getEntrenos', zValidator('json', getEntrenos), async (c) => {
 
   }
 
+})
+
+// Resumen de constancia (portada): días de los últimos 84, racha, récords, entrenos del mes y series por grupo muscular. Solo lectura.
+app.post('/api/getResumenEntrenos', zValidator('json', getResumenEntrenos), async (c) => {
+  const { tzOffsetMin } = await c.req.json()
+  try {
+    return c.json(await calcularResumen(c.env.DB, c.get('jwtPayload').UserId, Math.floor(Date.now() / 1000), tzOffsetMin ?? 0))
+  } catch (error) {
+    console.error('Error al calcular el resumen:', error)
+    throw new HTTPException(500, { message: 'error sql query' })
+  }
 })
 
 // Descargar historial completo de entrenos del usuario

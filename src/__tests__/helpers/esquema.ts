@@ -22,3 +22,9 @@ export const esquemaCon0014 = () => [
   ...ESQUEMA_BASE_SQL,
   readFileSync(new URL('../../../migrations/0014_offline_clientid.sql', import.meta.url), 'utf8'),
 ];
+
+/** Esquema con las migraciones 0014 y 0015 (índices del resumen) aplicadas. */
+export const esquemaCon0015 = () => [
+  ...esquemaCon0014(),
+  ...readFileSync(new URL('../../../migrations/0015_indices_resumen.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
+];

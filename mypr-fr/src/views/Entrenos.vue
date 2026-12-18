@@ -2,23 +2,24 @@
 import { ref, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
-import { Bar } from 'vue-chartjs';
-import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
 import { apiFetch } from '../services/api';
 import * as datos from '../services/datos';
 import { eliminarConDeshacer } from '../composables/useDeshacer';
-import { applyChartTheme, roundedBarDataset, roundedChartOptions } from '../utils/chartTheme';
+import { useResumenEntrenos } from '../composables/useResumenEntrenos';
 
 import { ChevronLeft, ChevronRight, Plus, ExternalLink, Trash2 } from 'lucide-vue-next';
 import SegDisplay from '../components/SegDisplay.vue';
 import BottomSheet from '../components/BottomSheet.vue';
 import FilaEntreno from '../components/listas/FilaEntreno.vue';
+import MarcadoresConstancia from '../components/principal/MarcadoresConstancia.vue';
+import TiraSemanal from '../components/principal/TiraSemanal.vue';
+import CalendarioConstancia from '../components/principal/CalendarioConstancia.vue';
+import BarrasGrupos from '../components/principal/BarrasGrupos.vue';
 
 const authStore = useAuthStore();
 
-// Registrar los componentes necesarios de Chart.js
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
-applyChartTheme();
+// Resumen de constancia (marcadores, semana, calendario y grupos); la lista de abajo sigue por período
+const { resumen, cargando: cargandoResumen, error: errorResumen, cargar: cargarResumen } = useResumenEntrenos();
 
 // Definir la interfaz para un entreno
 interface Entreno {
@@ -45,44 +46,6 @@ const entrenosOrdenados = computed(() => {
   return [...entrenos.value].sort((a, b) => b.Data - a.Data);
 });
 
-// Datos para la gráfica de carga de entrenamiento
-const chartData = computed(() => {
-  const entrenosPorDia = new Map<string, number>();
-
-  const startMs = fechaInicio.value * 1000;
-  const endMs = fechaFin.value * 1000;
-  const oneDay = 24 * 60 * 60 * 1000;
-
-  for (let t = startMs; t <= endMs; t += oneDay) {
-    const fechaStr = new Date(t).toLocaleDateString('es-ES', {
-      weekday: 'short', day: 'numeric', month: 'short'
-    });
-    entrenosPorDia.set(fechaStr, 0);
-  }
-
-  entrenos.value.forEach(entreno => {
-    const fecha = new Date(entreno.Data * 1000);
-    const fechaStr = fecha.toLocaleDateString('es-ES', {
-      weekday: 'short', day: 'numeric', month: 'short'
-    });
-    if (entrenosPorDia.has(fechaStr)) {
-      entrenosPorDia.set(fechaStr, (entrenosPorDia.get(fechaStr) || 0) + entreno.CargaTotal);
-    }
-  });
-
-  return {
-    labels: Array.from(entrenosPorDia.keys()),
-    datasets: [{
-      ...roundedBarDataset('Peso total (t)', Array.from(entrenosPorDia.values())),
-    }]
-  };
-});
-
-// Opciones para la gráfica
-const chartOptions = roundedChartOptions({
-  yTitle: 'Peso (t)',
-  tooltipLabel: (v) => `Carga: ${v} t`,
-});
 // Formatear la fecha para mostrarla en formato legible
 const formatDate = (timestamp: number): string => {
   if (!timestamp) return '-';
@@ -193,6 +156,7 @@ const eliminarEntreno = (entrenoId: number) => {
     confirmar: async () => {
       try {
         await datos.borrarEntreno(entrenoId);
+        cargarResumen();
       } catch (err: any) {
         error.value = err.message || 'Error al eliminar entreno';
         throw err;
@@ -216,6 +180,7 @@ const eliminarDesdeMenu = () => {
 
 // Inicializar el rango de fechas al montar el componente
 onMounted(() => {
+  cargarResumen();
   actualizarRangoFechas('30d');
 });
 </script>
@@ -230,6 +195,40 @@ onMounted(() => {
         </button>
       </div>
 
+    </header>
+
+    <!-- Resumen de constancia -->
+    <div v-if="cargandoResumen" class="cargando" role="status" aria-live="polite">
+      <div class="sk sk-marc"></div>
+      <div class="sk sk-tira"></div>
+      <div class="sk sk-cal"></div>
+      <span class="sr-only">Cargando resumen...</span>
+    </div>
+    <div v-else-if="errorResumen && !resumen" class="state-box error" role="alert">
+      <p>{{ errorResumen }}</p>
+      <button type="button" @click="cargarResumen" class="btn">Reintentar</button>
+    </div>
+    <div v-else-if="resumen && resumen.entrenosTotal === 0" class="vacio">
+      <SegDisplay value="0" tone="muted" label="Sin entrenos" class="vacio-seg" />
+      <p class="vacio-texto">Aún no hay entrenos: empieza el primero.</p>
+      <button type="button" @click="crearNuevoEntreno" class="btn btn-primary btn-lg">Crear tu primer entreno</button>
+    </div>
+    <template v-else-if="resumen">
+      <p v-if="errorResumen" class="aviso-resumen" role="status">
+        {{ errorResumen }}
+        <button type="button" class="aviso-reintento" @click="cargarResumen">Reintentar</button>
+      </p>
+      <MarcadoresConstancia
+        :racha="resumen.racha.actual" :mejor-racha="resumen.racha.mejor" :min-dias="resumen.racha.minDias"
+        :entrenos-mes="resumen.entrenosMes" :prs30="resumen.prs.ultimos30" :hoy="resumen.hoy"
+      />
+      <TiraSemanal :hoy="resumen.hoy" :dias="resumen.dias" />
+      <CalendarioConstancia :hoy="resumen.hoy" :dias="resumen.dias" />
+      <BarrasGrupos :grupos="resumen.grupos" :series-distintas="resumen.seriesDistintas" />
+    </template>
+
+    <!-- Lista de entrenos por período -->
+    <div v-if="!resumen || resumen.entrenosTotal > 0" class="lista-cab">
       <div class="switch" role="group" aria-label="Período">
         <button type="button" class="switch-nav" @click="navegarTiempo('anterior')" :disabled="isLoading" aria-label="Período anterior"><ChevronLeft :size="20" /></button>
         <button type="button" class="switch-btn" :class="{ active: rangoSeleccionado === '7d' }" :aria-pressed="rangoSeleccionado === '7d'" @click="actualizarRangoFechas('7d', diasDesplazamiento)">7 días</button>
@@ -241,10 +240,10 @@ onMounted(() => {
       <p class="rango" v-if="fechaInicio > 0 && fechaFin > 0">
         {{ formatDate(fechaInicio) }} <span aria-hidden="true">—</span><span class="sr-only">hasta</span> {{ formatDate(fechaFin) }}
       </p>
-    </header>
+    </div>
 
+    <template v-if="!resumen || resumen.entrenosTotal > 0">
     <div v-if="isLoading" class="cargando" role="status" aria-live="polite">
-      <div class="sk sk-chart"></div>
       <div class="sk sk-fila" v-for="n in 3" :key="n"></div>
       <span class="sr-only">Cargando entrenos...</span>
     </div>
@@ -261,13 +260,6 @@ onMounted(() => {
     </div>
 
     <div v-else>
-      <div class="chart-panel">
-        <h2>Carga de entrenamiento · t</h2>
-        <div class="chart-wrap">
-          <Bar :data="chartData" :options="chartOptions" />
-        </div>
-      </div>
-
       <h2 class="section-title">{{ entrenosOrdenados.length }} {{ entrenosOrdenados.length === 1 ? 'entreno' : 'entrenos' }}</h2>
       <div class="entrenos-list">
         <FilaEntreno
@@ -281,6 +273,7 @@ onMounted(() => {
         />
       </div>
     </div>
+    </template>
 
     <BottomSheet :open="menuEntreno !== null" :title="menuEntreno?.Nom" @close="menuEntreno = null">
       <div class="acciones" v-if="menuEntreno">
@@ -298,17 +291,18 @@ onMounted(() => {
 <style scoped>
 .entrenos { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 1.5rem); }
 
-.marcador {
-  margin-bottom: 1.25rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--n3);
+.marcador { margin-bottom: 0.9rem; }
+.lista-cab {
+  margin: 0.5rem 0 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--n3);
 }
 .marcador-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0;
 }
 .marcador h1 {
   margin: 0;
@@ -378,10 +372,16 @@ onMounted(() => {
   border-radius: var(--radius-lg);
   animation: pulso 1.4s ease-in-out infinite;
 }
-.sk-chart { height: 200px; margin-bottom: 1.25rem; }
+.sk-marc { height: 8.5rem; margin-bottom: 0.75rem; }
+.sk-tira { height: 6rem; margin-bottom: 0.75rem; }
+.sk-cal { height: 20rem; margin-bottom: 1.25rem; }
 .sk-fila { height: 4rem; margin-bottom: 0.5rem; }
 @keyframes pulso { 50% { opacity: 0.5; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+.aviso-resumen { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; background: var(--n1); border: 1px solid var(--n3); border-radius: var(--radius-md); font-size: 0.85rem; color: var(--n7); }
+.aviso-reintento { min-height: var(--touch-min); padding: 0 0.75rem; background: var(--n2); border: 1px solid var(--border-control); border-radius: var(--radius-md); color: var(--n8); font-family: var(--font-display); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
+.aviso-reintento:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; }
 
 .vacio {
   display: flex;
