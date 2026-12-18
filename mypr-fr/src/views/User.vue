@@ -8,6 +8,7 @@ import { esNativo } from '../native';
 import TemporizadorDescanso from '../components/perfil/TemporizadorDescanso.vue';
 import MemoriaEntrenador from '../components/perfil/MemoriaEntrenador.vue';
 import Vibracion from '../components/perfil/Vibracion.vue';
+import AjustesWidget from '../components/perfil/AjustesWidget.vue';
 import { useCoachAcceso } from '../composables/useCoachAcceso';
 import { confirmarSalida, destruirOffline } from '../composables/useOffline';
 import Chatbot from '../components/Chatbot.vue';
@@ -114,6 +115,8 @@ onMounted(() => {
     <TemporizadorDescanso />
 
     <Vibracion />
+
+    <AjustesWidget />
 
     <ModeloEntrenador v-if="coachHabilitado" />
 

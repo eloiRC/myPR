@@ -187,7 +187,14 @@ class DescansoPlugin : Plugin() {
     /** La serie que toca ha cambiado (marcada, desmarcada, editada, otro entreno) o ya no hay ninguna (null). */
     @PluginMethod
     fun actualizarProxima(call: PluginCall) {
-        DescansoControl.actualizarProxima(context, proximaDe(call))
+        DescansoControl.actualizarProxima(context, proximaDe(call), call.getBoolean("completado") ?: false)
+        call.resolve()
+    }
+
+    /** Cierre de sesión o cambio de usuario: borra serie próxima, órdenes, «completado» y descanso, y repinta widget y notificación. */
+    @PluginMethod
+    fun limpiarUsuario(call: PluginCall) {
+        DescansoControl.limpiarUsuario(context)
         call.resolve()
     }
 
@@ -209,7 +216,8 @@ class DescansoPlugin : Plugin() {
             call.reject("Falta serieId")
             return
         }
-        DescansoControl.confirmarHecha(context, serie, proximaDe(call), call.getBoolean("completado") ?: false)
+        // Sin «proxima» en la llamada (orden caducada): no se toca la serie próxima vigente
+        DescansoControl.confirmarHecha(context, serie, proximaDe(call), call.getBoolean("completado") ?: false, cambiarProxima = call.data.has("proxima"))
         call.resolve()
     }
 

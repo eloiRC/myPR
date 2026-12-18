@@ -9,6 +9,7 @@ import type { EstadoCola, MapaIds } from '../offline/tipos';
 import { indicadorDe, type Indicador } from '../offline/glue';
 import { esNativo } from '../native';
 import { haptico } from '../native/haptico';
+import { limpiarUsuarioNativo } from '../native/descanso';
 import { apiFetch } from '../services/api';
 import { refrescarLectura } from '../offline/glue';
 
@@ -104,7 +105,10 @@ export async function asegurarOffline(userId: string | number | null | undefined
     if (e.status === 'paused' && e.pausaMotivo === 'auth') void cola.value.reanudar(uid).catch(() => false);
     return cola.value;
   }
-  if (usuarioActual !== uid) destruirOffline();
+  if (usuarioActual !== uid) {
+    if (usuarioActual !== null) limpiarUsuarioNativo(); // cambio de usuario sin pasar por logout
+    destruirOffline();
+  }
   usuarioActual = uid;
   const mi = ++generacion;
   arrancando = (async () => {

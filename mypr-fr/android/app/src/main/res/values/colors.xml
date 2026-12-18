@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget del entreno: paleta de la app (pizarra, lima, coral) -->
+    <color name="widget_fondo">#12151B</color>
+    <color name="widget_borde">#2A303B</color>
+    <color name="widget_lima">#C8F23A</color>
+    <color name="widget_coral">#FF7A6B</color>
+    <color name="widget_texto">#F2F4F7</color>
+    <color name="widget_texto_suave">#9AA3B2</color>
+    <color name="widget_sobre_lima">#12151B</color>
+    <color name="widget_inactivo">#232833</color>
+</resources>

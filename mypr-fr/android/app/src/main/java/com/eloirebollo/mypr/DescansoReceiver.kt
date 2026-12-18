@@ -1,16 +1,34 @@
 package com.eloirebollo.mypr
 
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 
 /** Fin del descanso (alarma) y botones de la notificación. Funciona con la app cerrada. */
 class DescansoReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Log.i("Descanso", "Receptor: ${intent.action}")
+        if (intent.action == ACCION_WIDGET_CADUCA) {
+            DescansoControl.caducarWidget(context.applicationContext)
+            return
+        }
+        // Desde el widget (extra «origen») con el móvil bloqueado: según PERMITIR_HECHA_BLOQUEADO se ejecuta o se pide desbloquear
+        val bloqueado = try {
+            (context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
+        } catch (t: Throwable) {
+            false
+        }
+        if (!OrigenAccion.permitir(intent.getStringExtra(OrigenAccion.EXTRA), bloqueado, PERMITIR_HECHA_BLOQUEADO)) {
+            Log.i("Descanso", "Acción del widget ignorada: el móvil está bloqueado")
+            Toast.makeText(context.applicationContext, OrigenAccion.AVISO_DESBLOQUEA, Toast.LENGTH_SHORT).show()
+            WidgetEntreno.actualizar(context.applicationContext)
+            return
+        }
         when (intent.action) {
             ACCION_FIN -> DescansoControl.fin(context)
             ACCION_MAS15 -> DescansoControl.ajustar(context, EstadoDescanso.PASO_MS)
@@ -36,6 +54,13 @@ class DescansoReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        /**
+         * Interruptor para el experimento del Pixel 7: false = HECHA, +15 s y Seguir del WIDGET exigen el móvil desbloqueado
+         * (como el «Hecha» de la notificación, que usa setAuthenticationRequired); true = se ejecutan aunque esté bloqueado.
+         * La notificación no depende de esto. Cambiar la constante y recompilar.
+         */
+        const val PERMITIR_HECHA_BLOQUEADO = false
+        const val ACCION_WIDGET_CADUCA = "com.eloirebollo.mypr.widget.CADUCA"
         const val ACCION_HECHA = "com.eloirebollo.mypr.descanso.HECHA"
         const val ACCION_FIN = "com.eloirebollo.mypr.descanso.FIN"
         const val ACCION_MAS15 = "com.eloirebollo.mypr.descanso.MAS15"

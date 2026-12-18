@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DescansoPlugin.class);
         registerPlugin(HapticoPlugin.class);
         registerPlugin(NotificacionesPlugin.class);
+        registerPlugin(WidgetPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

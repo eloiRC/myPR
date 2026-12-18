@@ -19,6 +19,8 @@ object DescansoAlmacen {
     private const val K_P_EJERCICIO = "proxEjercicio"
     private const val K_P_TEXTO = "proxTexto"
     private const val K_P_CONTADOR = "proxContador"
+    private const val K_P_TS = "proxTs"
+    private const val K_COMPLETADO = "completadoTs"
     private const val K_ORDENES = "ordenesHecha"
     private const val K_ULTIMA_ACCION = "ultimaAccionHecha"
 
@@ -63,8 +65,7 @@ object DescansoAlmacen {
     fun borrar(ctx: Context) {
         prefs(ctx).edit().remove(K_TOTAL).remove(K_FIN).remove(K_PAUSA).remove(K_PAUSA_DESDE).remove(K_ARRANQUE)
             .remove(K_EJERCICIO).remove(K_SIGUIENTE)
-            .remove(K_P_SERIE).remove(K_P_ENTRENO).remove(K_P_EJERCICIO).remove(K_P_TEXTO).remove(K_P_CONTADOR)
-            .apply() // las órdenes «Hecha» NO se borran aquí: siguen pendientes de que JS las ejecute aunque el descanso acabe
+            .apply() // NO se borran aquí ni las órdenes «Hecha» (siguen pendientes de que JS las ejecute) ni la serie próxima (la usa el widget entre descansos)
     }
 
     /** Serie que toca a continuación (la que marca el botón «Hecha» de la notificación). */
@@ -76,11 +77,20 @@ object DescansoAlmacen {
         return ProximaSerie(p.getLong(K_P_SERIE, 0L), p.getLong(K_P_ENTRENO, 0L), ejercicio, texto, p.getString(K_P_CONTADOR, null))
     }
 
-    fun guardarProxima(ctx: Context, s: ProximaSerie?) {
+    /** Marca de tiempo (ms) de cuándo se guardó la serie próxima; 0 si no hay o es de una versión sin marca. */
+    fun proximaTs(ctx: Context): Long = prefs(ctx).getLong(K_P_TS, 0L)
+
+    /** Marca del último entreno completado (0 = ninguna): la usa el widget para decir «Entreno completado». */
+    fun completadoTs(ctx: Context): Long = prefs(ctx).getLong(K_COMPLETADO, 0L)
+    fun marcarCompletado(ctx: Context, ts: Long) { prefs(ctx).edit().putLong(K_COMPLETADO, ts).apply() }
+    fun borrarCompletado(ctx: Context) { prefs(ctx).edit().remove(K_COMPLETADO).apply() }
+
+    fun guardarProxima(ctx: Context, s: ProximaSerie?, ahora: Long = System.currentTimeMillis()) {
         val ed = prefs(ctx).edit()
         if (s == null) {
-            ed.remove(K_P_SERIE).remove(K_P_ENTRENO).remove(K_P_EJERCICIO).remove(K_P_TEXTO).remove(K_P_CONTADOR)
+            ed.remove(K_P_SERIE).remove(K_P_ENTRENO).remove(K_P_EJERCICIO).remove(K_P_TEXTO).remove(K_P_CONTADOR).remove(K_P_TS)
         } else {
+            ed.remove(K_COMPLETADO).putLong(K_P_TS, ahora) // hay una serie: ya no está «completado»
             ed.putLong(K_P_SERIE, s.serieId).putLong(K_P_ENTRENO, s.entrenoId).putString(K_P_EJERCICIO, s.ejercicio).putString(K_P_TEXTO, s.texto)
             if (s.contador.isNullOrBlank()) ed.remove(K_P_CONTADOR) else ed.putString(K_P_CONTADOR, s.contador)
         }

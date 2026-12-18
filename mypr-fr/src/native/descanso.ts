@@ -35,7 +35,8 @@ export interface OrdenHechaNativa {
 /** Confirmación de una orden: la notificación pasa a `proxima`, o a «Entreno completado» si `completado`. */
 export interface ConfirmacionHecha {
   serieId: number;
-  proxima: ProximaSerie | null;
+  /** undefined = no tocar la serie próxima vigente (orden caducada); null = ya no queda ninguna */
+  proxima?: ProximaSerie | null;
   completado: boolean;
 }
 
@@ -64,7 +65,9 @@ export interface AvisoDescanso {
   /** Pide el permiso de notificaciones (o abre los ajustes si ya no se puede preguntar). */
   solicitarPermisos(): Promise<PermisosDescanso | null>;
   /** Empuja la serie que toca a continuación (null = ya no queda ninguna). Sin descanso en marcha solo se guarda. */
-  actualizarProxima(p: ProximaSerie | null): Promise<void>;
+  actualizarProxima(p: ProximaSerie | null, completado?: boolean): Promise<void>;
+  /** Cierre de sesión o cambio de usuario: borra serie próxima, órdenes pendientes, «completado» y descanso, y repinta widget y notificación. */
+  limpiarUsuario(): Promise<void>;
   /** Órdenes «Hecha» pulsadas en la notificación que JS aún no ha confirmado. */
   ordenesHecha(): Promise<OrdenHechaNativa[]>;
   /** Borra la orden (ejecutada o descartada) y actualiza la notificación. */
@@ -93,6 +96,7 @@ export const avisoDescansoWeb: AvisoDescanso = {
   permisos: async () => null,
   solicitarPermisos: async () => null,
   actualizarProxima: async () => {},
+  limpiarUsuario: async () => {},
   ordenesHecha: async () => [],
   confirmarHecha: async () => {},
   alHecha: async () => () => {},
@@ -116,7 +120,8 @@ interface PluginDescanso {
   permisos(): Promise<unknown>;
   solicitarPermisos(): Promise<unknown>;
   quitarAvisoFin(): Promise<void>;
-  actualizarProxima(o: { proxima: ProximaSerie | null }): Promise<void>;
+  actualizarProxima(o: { proxima: ProximaSerie | null; completado?: boolean }): Promise<void>;
+  limpiarUsuario(): Promise<void>;
   ordenesHecha(): Promise<{ ordenes?: unknown }>;
   confirmarHecha(c: ConfirmacionHecha): Promise<void>;
   addListener(evento: 'cambio', cb: (e: EstadoNativo) => void): Promise<PluginListenerHandle>;
@@ -142,7 +147,9 @@ export const crearAvisoNativo = (
   permisos: async () => normalizarPermisos(await plugin.permisos()),
   solicitarPermisos: async () => normalizarPermisos(await plugin.solicitarPermisos()),
   quitarAvisoFin: () => plugin.quitarAvisoFin(),
-  actualizarProxima: (p) => plugin.actualizarProxima({ proxima: p }),
+  // `completado` solo viaja cuando es true: JS es quien decide cuándo el widget dice «Entreno completado»
+  actualizarProxima: (p, completado) => plugin.actualizarProxima(completado ? { proxima: p, completado: true } : { proxima: p }),
+  limpiarUsuario: () => plugin.limpiarUsuario(),
   ordenesHecha: async () => {
     const r = await plugin.ordenesHecha();
     return Array.isArray(r?.ordenes) ? r.ordenes.map(normalizarOrden).filter((o): o is OrdenHechaNativa => o !== null) : [];
@@ -173,3 +180,19 @@ const alReanudarApp = async (cb: () => void): Promise<() => void> => {
 export const avisoDescanso: AvisoDescanso = Capacitor.isNativePlatform()
   ? crearAvisoNativo(registerPlugin<PluginDescanso>('Descanso'), alReanudarApp)
   : avisoDescansoWeb;
+
+const oyentesLimpieza = new Set<() => void>();
+/** Quien guarda estado ligado al usuario en memoria (useRestTimer) se registra para olvidarlo al cerrar sesión. */
+export const alLimpiarUsuario = (cb: () => void): (() => void) => {
+  oyentesLimpieza.add(cb);
+  return () => { oyentesLimpieza.delete(cb); };
+};
+
+/**
+ * Cierre de sesión (manual, «cerrar en todos», sesión caducada) o cambio de usuario: el widget y la notificación no pueden
+ * seguir enseñando ni aceptando órdenes del usuario anterior. Nunca lanza.
+ */
+export const limpiarUsuarioNativo = (): void => {
+  oyentesLimpieza.forEach((f) => { try { f(); } catch { /* nunca bloquea el cierre de sesión */ } });
+  try { void Promise.resolve(avisoDescanso.limpiarUsuario()).catch(() => {}); } catch { /* plugin no disponible */ }
+};

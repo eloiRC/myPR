@@ -30,7 +30,8 @@ export interface EjecutorHecha {
 
 export interface ConfirmacionHecha {
   serieId: number;
-  proxima: ProximaSerie | null;
+  /** undefined = no tocar la serie próxima vigente (la orden caducó: no dice nada del estado actual) */
+  proxima?: ProximaSerie | null;
   completado: boolean;
 }
 
@@ -49,7 +50,7 @@ export interface DepsHecha {
  */
 export async function procesarOrden(o: OrdenHechaNativa, deps: DepsHecha): Promise<ResultadoOrden> {
   if (o.ts > 0 && deps.ahora() - o.ts > MAX_EDAD_ORDEN_MS) {
-    await deps.confirmar({ serieId: o.serieId, proxima: null, completado: false });
+    await deps.confirmar({ serieId: o.serieId, completado: false });
     return 'caducada';
   }
   // Se confirma siempre con el id ORIGINAL (es la clave de la orden en el nativo); se ejecuta con los ids ya resueltos
@@ -165,7 +166,7 @@ const depsReales = (aviso: AvisoDescanso, cola: () => ColaOffline | null): DepsH
   },
   confirmar: async (c) => {
     // Lo próximo también se recuerda en JS (descansos manuales posteriores) y se confirma al nativo en la misma llamada
-    empujarProxima(c.proxima);
+    if (c.proxima !== undefined) empujarProxima(c.proxima);
     await aviso.confirmarHecha(c);
   },
 });

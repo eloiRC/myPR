@@ -115,6 +115,8 @@ describe('procesarOrden', () => {
     expect(await procesarOrden({ ...orden, ts: T - MAX_EDAD_ORDEN_MS - 1 }, deps)).toBe('caducada');
     expect(ej.marcar).not.toHaveBeenCalled();
     expect(deps.confirmar).toHaveBeenCalledTimes(1);
+    // Una orden caducada no dice nada del estado actual: no toca la serie próxima ni anuncia «completado»
+    expect(deps.confirmar).toHaveBeenCalledWith({ serieId: 1, completado: false });
   });
 });
 

@@ -1,7 +1,7 @@
 import { ref, computed, watch } from 'vue';
 import { apiFetch } from '../services/api';
 import { guardarAjustesTemporizador } from '../services/datos';
-import { avisoDescanso, type AvisoDescanso, type EstadoNativo, type PermisosDescanso } from '../native/descanso';
+import { avisoDescanso, alLimpiarUsuario, type AvisoDescanso, type EstadoNativo, type PermisosDescanso } from '../native/descanso';
 import type { ProximaSerie } from '../utils/entreno';
 
 // ---------- Lógica pura (testeable, sin dependencias de Vue ni del DOM) ----------
@@ -371,6 +371,11 @@ let ultimaProxima: { p: ProximaSerie | null; ts: number } | null = null;
 let proximaEnviada: string | null = null;
 /** Entreno al que pertenece la serie próxima del descanso en marcha: solo él puede cambiarla (abrir otro entreno no la pisa) */
 let entrenoDuenio: number | null = null;
+/** Último entreno que empujó una serie próxima (vale PROXIMA_VIGENTE_MS): sin descanso, solo él y el de hoy pueden cambiarla */
+let ultimoDuenio: { id: number; ts: number } | null = null;
+
+// Cierre de sesión o cambio de usuario: nada de lo recordado vale para el siguiente
+alLimpiarUsuario(() => { ultimaProxima = null; proximaEnviada = null; entrenoDuenio = null; ultimoDuenio = null; });
 
 const proximaParaInicio = (ahora = Date.now()): ProximaSerie | null => {
   if (infoInicio.proxima !== undefined) return infoInicio.proxima;
@@ -441,16 +446,29 @@ const ejecutarComando = async (a: AvisoDescanso, c: ComandoNativo) => {
  * Empuja al nativo la serie que toca a continuación (null = no queda ninguna). Llamar cada vez que cambie: serie marcada,
  * desmarcada o editada, otro entreno. Se recuerda para los descansos que se arranquen a mano y no se repite si no cambió.
  */
-export const empujarProxima = (p: ProximaSerie | null, entrenoId: number | undefined = p?.entrenoId): void => {
+export const empujarProxima = (
+  p: ProximaSerie | null,
+  entrenoId: number | undefined = p?.entrenoId,
+  /** false = entreno de otro día abierto (para consultar o corregir): solo cuenta si es el dueño actual */
+  esHoy = true,
+  /** true = JS sabe que se acaba de completar el entreno (el widget dice «Entreno completado») */
+  completado = false,
+): void => {
   // Con un descanso en marcha solo empuja el entreno dueño de su serie próxima (otro abierto para consultar no la pisa ni la borra)
   if (entrenoId !== undefined && entrenoDuenio !== null && estado.value !== null && entrenoId !== entrenoDuenio) return;
+  // Sin descanso (el widget vive entre series): un entreno antiguo tampoco pisa ni borra la serie próxima de hoy
+  if (!esHoy && entrenoId !== undefined) {
+    const dueno = entrenoDuenio ?? (ultimoDuenio && Date.now() - ultimoDuenio.ts <= PROXIMA_VIGENTE_MS ? ultimoDuenio.id : null);
+    if (dueno === null || entrenoId !== dueno) return;
+  }
+  if (p) ultimoDuenio = { id: p.entrenoId, ts: Date.now() };
   ultimaProxima = { p, ts: Date.now() };
   const a = aviso;
   if (!a || !nativoVivo) return;
-  const clave = JSON.stringify(p);
+  const clave = JSON.stringify(p) + (completado ? '#completado' : '');
   if (clave === proximaEnviada) return;
   proximaEnviada = clave;
-  a.actualizarProxima(p).catch((e) => avisarFallo('actualizarProxima', e));
+  a.actualizarProxima(p, completado).catch((e) => avisarFallo('actualizarProxima', e));
 };
 
 /** Refleja en la UI un estado nativo (lectura o evento `cambio`); la parte nativa manda mientras corre */
@@ -490,6 +508,7 @@ export const activarAvisoNativo = async (a: AvisoDescanso | null): Promise<void>
   ultimoNativo = null;
   proximaEnviada = null;
   entrenoDuenio = null;
+  ultimoDuenio = null;
   nativoVivo = true;
   notificacionesOk.value = true;
   cicloNativo = ciclo.value;

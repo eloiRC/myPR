@@ -40,6 +40,19 @@
             android:name=".DescansoReceiver"
             android:exported="false" />
 
+        <!-- Widget del entreno en curso: exported=true solo por el requisito del sistema para APPWIDGET_UPDATE (sin keyguard-only ni not_keyguard: también sirve en la página de widgets del bloqueo) -->
+        <receiver
+            android:name=".WidgetEntrenoProvider"
+            android:label="@string/widget_entreno_nombre"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_entreno_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

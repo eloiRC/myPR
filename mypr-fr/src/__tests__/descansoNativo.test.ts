@@ -7,7 +7,7 @@ import {
   useRestTimer, empujarProxima, comandosNativos, estadoDesdeNativo, activarAvisoNativo, avisoNativoActivo,
   iniciarEstado, pausarEstado, ajustarEstado, reanudarEstado,
 } from '../composables/useRestTimer';
-import { ESTADO_NATIVO_VACIO, crearAvisoNativo, avisoDescansoWeb, type AvisoDescanso, type EstadoNativo } from '../native/descanso';
+import { ESTADO_NATIVO_VACIO, crearAvisoNativo, avisoDescansoWeb, limpiarUsuarioNativo, type AvisoDescanso, type EstadoNativo } from '../native/descanso';
 import { textoSerieSiguiente, siguienteTrasSerie } from '../utils/entreno';
 
 const T0 = 2_000_000;
@@ -121,6 +121,7 @@ const crearFake = () => {
     permisos: async () => permisos,
     solicitarPermisos: async () => { llamadas.push(['solicitarPermisos']); permisos = { notificacionesActivas: true, finCanalActivo: true }; return permisos; },
     actualizarProxima: async (o: unknown) => { llamadas.push(['actualizarProxima', o]); },
+    limpiarUsuario: async () => { llamadas.push(['limpiarUsuario']); },
     ordenesHecha: async () => ({ ordenes: [] }),
     confirmarHecha: async (o: unknown) => { llamadas.push(['confirmarHecha', o]); },
     addListener: async (ev: string, cb: any) => {
@@ -186,6 +187,37 @@ describe('useRestTimer con plugin nativo falso', () => {
     fake.llamadas.length = 0;
     empujarProxima(null); // era la última
     expect(fake.llamadas).toEqual([['actualizarProxima', { proxima: null }]]);
+  });
+
+  it('sin descanso, un entreno de otro día no pisa ni borra la serie próxima de hoy', () => {
+    const hoy = { serieId: 5, entrenoId: 1, ejercicio: 'Press banca', texto: '64 kg × 58 m', contador: '24/25' };
+    empujarProxima(hoy, 1, true);
+    fake.llamadas.length = 0;
+    empujarProxima({ ...hoy, entrenoId: 2, serieId: 99 }, 2, false); // consultar un entreno antiguo
+    empujarProxima(null, 2, false); // y uno antiguo ya completo
+    expect(fake.llamadas).toEqual([]);
+    empujarProxima({ ...hoy, serieId: 6 }, 1, false); // el dueño actual sí, aunque no sea de hoy
+    expect(fake.llamadas).toEqual([['actualizarProxima', { proxima: { ...hoy, serieId: 6 } }]]);
+  });
+
+  it('sin dueño reciente, un entreno antiguo no empuja nada', () => {
+    empujarProxima(null, undefined, true); // sin dueño
+    fake.llamadas.length = 0;
+    empujarProxima({ serieId: 9, entrenoId: 3, ejercicio: 'x', texto: 'y', contador: '1/2' }, 3, false);
+    expect(fake.llamadas).toEqual([]);
+  });
+
+  it('«completado» solo viaja cuando JS lo dice, y cierra sesión olvida lo enviado', () => {
+    const p = { serieId: 5, entrenoId: 1, ejercicio: 'Press banca', texto: '64 kg × 58 m', contador: '24/25' };
+    empujarProxima(p, 1, true);
+    fake.llamadas.length = 0;
+    empujarProxima(null, 1, true, true);
+    expect(fake.llamadas).toEqual([['actualizarProxima', { proxima: null, completado: true }]]);
+    fake.llamadas.length = 0;
+    empujarProxima(p, 1, true);
+    limpiarUsuarioNativo(); // cierre de sesión: lo recordado se olvida y la misma serie se vuelve a enviar
+    empujarProxima(p, 1, true);
+    expect(fake.llamadas.filter(l => l[0] === 'actualizarProxima')).toHaveLength(2);
   });
 
   it('con un descanso en marcha, otro entreno no pisa ni borra la serie próxima', async () => {

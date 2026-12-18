@@ -809,8 +809,14 @@ const terminar = () => {
 
 let quitarEjecutor: (() => void) | null = null;
 // Marcada, desmarcada, editada, borrada o cambio de entreno: la notificación del descanso muestra siempre la serie correcta
+// Un entreno de otro día solo la cambia si es el dueño actual; «completado» solo si acabas de marcar la última serie de hoy
+const esDeHoy = () => !!entreno.value && new Date(entreno.value.Data * 1000).toDateString() === new Date().toDateString();
 watch([series, completadasMap, entrenoId], () => {
-  if (series.value.length) empujarProxima(proximaActual(), entrenoId.value);
+  if (!series.value.length) return;
+  const p = proximaActual();
+  const hoy = esDeHoy();
+  const completado = p === null && hoy && ultimaMarcada !== null && series.value.every(s => isCompletada(s.SerieId));
+  empujarProxima(p, entrenoId.value, hoy, completado);
 }, { deep: true });
 // Otro entreno: la «última marcada» del anterior no vale
 watch(entrenoId, () => { ultimaMarcada = null; });

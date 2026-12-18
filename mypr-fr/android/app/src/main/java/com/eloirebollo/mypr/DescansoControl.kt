@@ -55,27 +55,36 @@ object DescansoControl {
         DescansoAlarma.cancelar(ctx)
         DescansoNotificaciones.quitarEnCurso(ctx)
         DescansoAlmacen.borrar(ctx)
+        WidgetEntreno.actualizar(ctx)
     }
 
-    /** Guarda, reprograma la alarma (si corre) y repinta la notificación. */
-    private fun aplicar(ctx: Context, e: EstadoDescanso, ahora: Long) {
+    /**
+     * Guarda, reprograma la alarma (si corre) y repinta la notificación y el widget. `soloDescanso`: cambia solo la cuenta
+     * atrás (pausa, seguir, +15 s), así que el widget recibe una actualización parcial.
+     */
+    private fun aplicar(ctx: Context, e: EstadoDescanso, ahora: Long, soloDescanso: Boolean = false) {
         DescansoAlmacen.guardar(ctx, e)
         if (e.enPausa) DescansoAlarma.cancelar(ctx) else DescansoAlarma.programar(ctx, e.finMs ?: ahora)
-        pintar(ctx, e, ahora)
+        pintar(ctx, e, ahora, soloDescanso)
     }
 
     /** Pinta la notificación en curso con el estado de la orden «Hecha» de la serie próxima (Marcando… / en cola). */
-    private fun pintar(ctx: Context, e: EstadoDescanso, ahora: Long) {
+    private fun pintar(ctx: Context, e: EstadoDescanso, ahora: Long, widgetParcial: Boolean = false) {
         val proxima = DescansoAlmacen.proxima(ctx)
         val orden = if (proxima == null) EstadoOrden.NINGUNA else OrdenesHecha.estado(DescansoAlmacen.ordenes(ctx, ahora), proxima.serieId, ahora)
         DescansoNotificaciones.mostrarEnCurso(ctx, e, DescansoAlmacen.ejercicio(ctx), DescansoAlmacen.siguiente(ctx), proxima, orden, ahora)
+        WidgetEntreno.actualizar(ctx, parcial = widgetParcial)
     }
 
-    /** Repinta la notificación en curso si hay descanso (p. ej. tras cambiar la serie próxima o expirar el «Marcando…»). */
+    /**
+     * Repinta la notificación en curso si hay descanso, y siempre el widget (p. ej. tras cambiar la serie próxima o expirar
+     * el «Marcando…»): el widget también vive sin descanso.
+     */
     @Synchronized
     fun repintar(ctx: Context) {
         val ahora = System.currentTimeMillis()
-        val e = estado(ctx, ahora) ?: return
+        val e = estado(ctx, ahora)
+        if (e == null) { WidgetEntreno.actualizar(ctx); return }
         pintar(ctx, e, ahora)
     }
 
@@ -103,7 +112,7 @@ object DescansoControl {
         } else {
             actual.pausar(ahora)
         }
-        aplicar(ctx, e, ahora)
+        aplicar(ctx, e, ahora, soloDescanso = true)
         avisar(e)
         return e
     }
@@ -113,7 +122,7 @@ object DescansoControl {
         val ahora = System.currentTimeMillis()
         val actual = estado(ctx, ahora) ?: return null
         val e = if (finMs != null && actual.enPausa) actual.copy(finMs = finMs, pausadoMs = null) else actual.reanudar(ahora)
-        aplicar(ctx, e, ahora)
+        aplicar(ctx, e, ahora, soloDescanso = true)
         avisar(e)
         return e
     }
@@ -123,7 +132,7 @@ object DescansoControl {
         val ahora = System.currentTimeMillis()
         val actual = estado(ctx, ahora) ?: return null
         val e = actual.ajustar(deltaMs, ahora)
-        aplicar(ctx, e, ahora)
+        aplicar(ctx, e, ahora, soloDescanso = true)
         avisar(e)
         return e
     }
@@ -138,8 +147,37 @@ object DescansoControl {
 
     /** JS empuja la serie que toca a continuación (cambió al marcar, desmarcar, editar o cambiar de entreno). */
     @Synchronized
-    fun actualizarProxima(ctx: Context, proxima: ProximaSerie?) {
+    fun actualizarProxima(ctx: Context, proxima: ProximaSerie?, completado: Boolean = false) {
         DescansoAlmacen.guardarProxima(ctx, proxima)
+        // «Entreno completado» solo si JS lo dice (no por borrar la última serie, una orden caducada ni un entreno antiguo)
+        if (proxima == null && completado) DescansoAlmacen.marcarCompletado(ctx, System.currentTimeMillis())
+        repintar(ctx)
+    }
+
+    /**
+     * Cierre de sesión o cambio de usuario: no puede quedar nada del anterior (serie próxima, órdenes pendientes,
+     * «completado», descanso). Repinta widget y notificación. No avisa a JS (es JS quien lo pide).
+     */
+    @Synchronized
+    fun limpiarUsuario(ctx: Context) {
+        limpiar(ctx) // alarma, notificación en curso y estado del descanso (repinta el widget)
+        DescansoNotificaciones.quitarFin(ctx)
+        DescansoNotificaciones.quitarCompletado(ctx)
+        DescansoAlmacen.guardarProxima(ctx, null)
+        DescansoAlmacen.borrarCompletado(ctx)
+        DescansoAlmacen.guardarOrdenes(ctx, emptyList())
+        DescansoAlmacen.marcarAccion(ctx, 0L)
+        WidgetEntreno.actualizar(ctx)
+    }
+
+    /** Alarma inexacta del widget: caducó la serie próxima, el «completado» o el «Marcando…». Limpia lo vencido y repinta. */
+    @Synchronized
+    fun caducarWidget(ctx: Context) {
+        val ahora = System.currentTimeMillis()
+        if (DescansoAlmacen.proxima(ctx) != null && !TextosWidget.proximaVigente(DescansoAlmacen.proximaTs(ctx), ahora)) {
+            DescansoAlmacen.guardarProxima(ctx, null)
+        }
+        if (!TextosWidget.completadoVigente(DescansoAlmacen.completadoTs(ctx), ahora)) DescansoAlmacen.borrarCompletado(ctx)
         repintar(ctx)
     }
 
@@ -154,23 +192,36 @@ object DescansoControl {
     @Synchronized
     fun hecha(ctx: Context, serieVista: Long?): Boolean {
         val ahora = System.currentTimeMillis()
-        val e = estado(ctx, ahora) ?: return false
+        // Sin descanso (e == null) también vale: el botón del widget no depende de que haya una notificación en curso
+        val e = estado(ctx, ahora)
         val p = DescansoAlmacen.proxima(ctx) ?: return false
+        // Una serie próxima vieja (otro día, entreno abandonado) no se marca aunque el widget no se haya repintado todavía
+        if (!TextosWidget.proximaVigente(DescansoAlmacen.proximaTs(ctx), ahora)) {
+            Log.i(TAG, "«Hecha» ignorada: la serie próxima caducó")
+            DescansoAlmacen.guardarProxima(ctx, null)
+            repintarCon(ctx, e, ahora)
+            return false
+        }
         // El botón va ligado a la serie que se veía: si ya no es la próxima, o es un rebote, no se marca nada
         if (!OrdenesHecha.aceptar(p.serieId, serieVista, DescansoAlmacen.ultimaAccion(ctx), ahora)) {
             Log.i(TAG, "«Hecha» ignorada (serie vista $serieVista, próxima ${p.serieId})")
-            pintar(ctx, e, ahora)
+            repintarCon(ctx, e, ahora)
             return false
         }
         DescansoAlmacen.marcarAccion(ctx, ahora)
         val viva = oyenteHecha
         val (lista, nueva) = OrdenesHecha.agregar(DescansoAlmacen.ordenes(ctx, ahora), OrdenHecha(p.serieId, p.entrenoId, ahora, viva != null))
-        if (!nueva) { pintar(ctx, e, ahora); return false } // ya estaba: no se duplica ni se vuelve a avisar
+        if (!nueva) { repintarCon(ctx, e, ahora); return false } // ya estaba: no se duplica ni se vuelve a avisar
         DescansoAlmacen.guardarOrdenes(ctx, lista)
-        pintar(ctx, e, ahora)
+        repintarCon(ctx, e, ahora)
         if (viva == null) return false
         try { viva(lista.last { it.serieId == p.serieId }) } catch (t: Throwable) { Log.w(TAG, "Fallo avisando de la orden Hecha a JS", t) }
         return true
+    }
+
+    /** Notificación (si hay descanso) y widget con el estado actual. */
+    private fun repintarCon(ctx: Context, e: EstadoDescanso?, ahora: Long) {
+        if (e != null) pintar(ctx, e, ahora) else WidgetEntreno.actualizar(ctx)
     }
 
     /**
@@ -178,20 +229,24 @@ object DescansoControl {
      * (`completado`) se quita el descanso y se avisa «Entreno completado».
      */
     @Synchronized
-    fun confirmarHecha(ctx: Context, serieId: Long, proxima: ProximaSerie?, completado: Boolean) {
+    fun confirmarHecha(ctx: Context, serieId: Long, proxima: ProximaSerie?, completado: Boolean, cambiarProxima: Boolean = true) {
         val ahora = System.currentTimeMillis()
         DescansoAlmacen.guardarOrdenes(ctx, OrdenesHecha.quitar(DescansoAlmacen.ordenes(ctx, ahora), serieId))
         if (completado) {
             val habiaDescanso = estado(ctx, ahora) != null
             limpiar(ctx)
             DescansoNotificaciones.quitarFin(ctx)
+            DescansoAlmacen.guardarProxima(ctx, null)
+            DescansoAlmacen.marcarCompletado(ctx, ahora)
+            WidgetEntreno.actualizar(ctx) // «Entreno completado», haya habido descanso o no
             if (habiaDescanso) {
                 DescansoNotificaciones.mostrarCompletado(ctx)
                 avisar(null)
             }
             return
         }
-        DescansoAlmacen.guardarProxima(ctx, proxima) // JS manda siempre la próxima vigente: null = ya no hay (serie borrada o caducada)
+        // JS manda la próxima vigente: null = ya no hay (serie borrada). Si no manda nada (orden caducada) no se toca la que hay
+        if (cambiarProxima) DescansoAlmacen.guardarProxima(ctx, proxima)
         repintar(ctx)
     }
 

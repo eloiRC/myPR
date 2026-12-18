@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 
 import { API_URL, CLIENTE } from '../services/config';
 import { apiFetch } from '../services/api';
+import { limpiarUsuarioNativo } from '../native/descanso';
 
 const CABECERAS = { 'Content-Type': 'application/json', 'X-Cliente': CLIENTE };
 
@@ -76,6 +77,8 @@ export const useAuthStore = defineStore('auth', () => {
                 }).catch(() => { /* best-effort */ });
             } catch { /* best-effort */ }
         }
+        // El widget y la notificación del descanso no pueden seguir con datos de este usuario (ni aceptar su «Hecha»)
+        limpiarUsuarioNativo();
         token.value = null;
         userId.value = null;
         localStorage.removeItem('token');

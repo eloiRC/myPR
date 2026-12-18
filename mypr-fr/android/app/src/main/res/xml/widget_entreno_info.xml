@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sin widgetCategory="not_keyguard" ni "keyguard": categoría por defecto (home_screen), que Android 16 QPR2+ también admite
+     en la página de widgets de la pantalla de bloqueo. Sin actualizaciones periódicas: la app empuja los cambios. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_entreno_descripcion"
+    android:initialLayout="@layout/widget_entreno"
+    android:minHeight="110dp"
+    android:minResizeHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minWidth="250dp"
+    android:previewImage="@drawable/widget_preview"
+    android:previewLayout="@layout/widget_entreno_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

@@ -1,6 +1,6 @@
 # Pruebas en dispositivo de la háptica y los avisos (P6)
 
-Requisito: Pixel 7 (o cualquier móvil con vibrador) con el APK `versionCode 8`. **El emulador no vibra**: nada de esto se ha sentido todavía en un dispositivo real; esta lista es la primera pasada.
+Requisito: Pixel 7 (o cualquier móvil con vibrador) con el APK `versionCode 9`. **El emulador no vibra**: nada de esto se ha sentido todavía en un dispositivo real; esta lista es la primera pasada.
 Ajustes del móvil: «Vibración al tocar» activada (Ajustes > Sonido y vibración > Intensidad de vibración y respuesta háptica), modo normal.
 
 ## 1. Pantalla de calibración (Perfil > Vibración)
@@ -91,4 +91,48 @@ Requisito: descanso activado en Perfil, notificaciones permitidas, un entreno co
 - Con la app matada solo cabe una orden «Hecha» (la notificación pasa a «se guardará al abrir MyPR» y no se puede marcar la siguiente ni arranca descanso nuevo hasta abrir la app).
 - Tras una orden desde la notificación la háptica «hecha» solo se nota si la app está a la vista; con la app en segundo plano normalmente no vibra.
 - «Hecha» solo existe en la notificación en curso del descanso; el aviso de fin («¡A por la siguiente serie!») no lo lleva.
+- No probado en dispositivo real (solo compilación y tests unitarios): todo lo anterior es la primera pasada.
+
+## 9. Widget del entreno (versionCode 9)
+Requisito: APK `versionCode 9` instalado encima del anterior, sesión iniciada y un entreno con varias series pendientes abierto al menos una vez en la pantalla del entreno (es lo que le da al widget la «serie próxima»).
+
+**Qué es.** Un widget de Android (RemoteViews, sin Glance) «Entreno en curso»: ejercicio, peso × reps (mismo formato que la notificación), «Serie 24/25», cuenta atrás del descanso si hay uno en marcha (Chronometer, sin actualizaciones periódicas), botón grande **HECHA** y, con descanso activo, **+15 s** (en pausa, **Seguir**). Tamaño mínimo 4x2; se puede encoger hasta 2x2, donde pasa a un diseño compacto (sin el botón +15 s). HECHA lanza la misma orden nativa que el botón de la notificación (mismo receptor, cola nativa y guarda anti-rebote), con o sin descanso en marcha. Tocar el cuerpo abre el entreno de la serie mostrada (`mypr://app/entreno/<id>`) o, sin serie o con «Entreno completado», la lista (`mypr://app/entrenos`); nunca `/entreno/actual`, que crearía el entreno de hoy.
+
+**Añadirlo**
+1. Pantalla de inicio: mantener pulsado un hueco > Widgets > MyPR > «Entreno en curso». Comprobar la vista previa del selector y que se puede redimensionar.
+2. Pantalla de bloqueo (Android 16 QPR2 o superior, Pixel 7 incluido): Ajustes > Pantalla y tacto > Pantalla de bloqueo > activar «Widgets en pantalla de bloqueo». En el móvil bloqueado, deslizar desde el borde derecho hasta la página de widgets, entrar en modo edición (pide huella o PIN) y añadir «Entreno en curso». Los nombres de los menús pueden variar según la versión: anotar los reales. El widget no declara `not_keyguard`, así que el sistema lo permite.
+
+**Pruebas (con el móvil desbloqueado, widget en la home)**
+1. **Con entreno y serie próxima**: ejercicio, «64 kg × 58 m», «Serie 24/25» y HECHA. Marcar una serie en la app: el widget pasa a la siguiente en un par de segundos.
+2. **HECHA con la app abierta o en segundo plano**: pasa a «Marcando…» (botón gris) y luego a la serie siguiente; la serie queda marcada y arranca el descanso. Dos toques seguidos: una sola marca.
+3. **Cuenta atrás**: con descanso en marcha aparece el cronómetro en coral que baja solo. «+15 s» suma 15 s (también en la notificación). Pausar desde la app: el widget dice «En pausa · m:ss» con «Seguir». Al acabar el descanso, la cuenta desaparece y la serie sigue con HECHA. Anotar si la cuenta llega a mostrar valores negativos (-0:05) antes de desaparecer: un Chronometer de RemoteViews no se para en 0 y la alarma de fin que lo retira puede retrasarse (Doze, sin permiso de alarma exacta).
+4. **HECHA sin descanso en marcha** (tras el fin del descanso): debe marcar igual.
+5. **App matada**: matar MyPR desde Recientes y tocar HECHA: «Hecha · se guardará al abrir MyPR». Al abrir la app la serie queda marcada y el widget avanza.
+6. **WebView congelada**: igual que 8.4; «Marcando…» pasa a «Hecha · se guardará al abrir MyPR» a los ~5 s si JS no confirma.
+7. **Última serie**: el widget dice «Entreno completado» solo si la completas tú (HECHA o marcando la última en la app); expira de verdad a las 6 h (una alarma inexacta lo repinta; si el móvil duerme, al despertar). Borrar la última serie pendiente, una orden caducada o abrir un entreno antiguo completo NO deben mostrarlo. Sin serie reciente: «Sin entreno en curso».
+8. **Tocar el cuerpo**: con serie, abre ESE entreno; sin serie o «completado», la lista de entrenos (no crea el entreno de hoy). Probar con la app abierta, cerrada y matada.
+9. **Redimensionar** entre 4x2 y 2x2 (y 3x2): el diseño cambia a compacto por debajo de ~240 dp de ancho y no se corta el texto. Con letra grande del sistema, comprobar que HECHA sigue visible. (El launcher del Pixel no gira por defecto; solo se prueba si activas «Permitir rotación de pantalla de inicio».)
+10. **Reinicio del móvil y actualización del APK**: el widget debe repintarse solo (el sistema reenvía el aviso de actualización).
+11. **Cierre de sesión**: con una serie en el widget, Perfil > Cerrar sesión (también «cerrar en todos» y una sesión caducada): el widget pasa a «Sin entreno en curso» al instante, la notificación del descanso desaparece y HECHA ya no existe. Iniciar sesión con otra cuenta: no debe verse nada de la anterior.
+12. **Serie vieja**: con el móvil apagado o el widget sin repintar, dejar pasar más de 3 h con la serie sin marcar: el widget pasa a «Sin entreno en curso» (alarma inexacta, puede tardar al despertar) y, si aún se ve HECHA, tocarla NO marca nada.
+13. **Entreno antiguo**: entre series (sin descanso), abrir un entreno de otro día con series sin marcar o ya completo: el widget NO cambia de serie ni dice «Entreno completado». Solo el entreno de hoy (o el dueño actual de la serie próxima) la cambia.
+14. **«Marcando…» atascado**: tocar HECHA y matar la app enseguida: a los ~5 s el widget debe pasar a «Hecha · se guardará al abrir MyPR» (repintado por alarma inexacta).
+
+**Privacidad (importante)**
+- En la página de widgets de la pantalla de bloqueo el widget **se ve sin desbloquear** y enseña ejercicio y pesos. Android no ofrece una forma fiable de saber si el widget se está pintando ahí, así que la app no puede ocultarlo sola: decide el usuario al añadirlo.
+- **Por defecto el widget enseña ejercicio y pesos, también en la página de widgets del bloqueo.** Ajuste **Perfil > Widget del entreno > «Ocultar pesos en el widget»** (desactivado por defecto, con un aviso en la propia pantalla; solo en el APK): el widget muestra solo «Serie 24/25» y HECHA, sin ejercicio ni pesos (la cuenta atrás y los estados «Marcando…» / «Hecha · se guardará…» sí se ven). Comprobar que el cambio se ve en el widget al instante y que se conserva al reiniciar. La descripción accesible del botón tampoco nombra el ejercicio con el ajuste activo.
+
+**Interruptor para el experimento del bloqueo.** HECHA, +15 s y Seguir del widget llevan `origen=widget`, y `DescansoReceiver.PERMITIR_HECHA_BLOQUEADO` (constante, **false** por defecto) decide qué pasa con el móvil bloqueado según `KeyguardManager.isDeviceLocked`: con false no se ejecuta nada, sale el aviso «Desbloquea para marcar» y se repinta (coherente con la notificación, que exige desbloqueo); con true se ejecuta igual. Para averiguar si Android deja pulsar bloqueado, cambiar la constante a `true` y recompilar (otro `versionCode`). Con false, si el móvil NO está bloqueado según `isDeviceLocked` pero sí en la página del bloqueo (p. ej. sin PIN), se ejecuta. La notificación no depende de la constante.
+
+**NO VERIFICADO: HECHA con el móvil bloqueado.** No sabemos si, en la página de widgets del bloqueo, un toque en HECHA (o en +15 s) se ejecuta sin desbloquear o si Android pide desbloquear primero (la documentación solo describe esto para lanzar actividades; la prensa dice que tocar un widget en el bloqueo pide desbloquear; ninguna fuente habla de botones de broadcast). Es justo lo que queremos averiguar. Probar con el widget en el bloqueo:
+- Tocar HECHA: ¿marca la serie directamente, pide huella/PIN antes, o no hace nada? Anotar el resultado en cada caso (con «Mostrar todo el contenido» y con «Ocultar contenido sensible» en Ajustes > Pantalla de bloqueo > Notificaciones) y tras reiniciar sin haber desbloqueado todavía (Direct Boot: lo esperable es que no funcione hasta el primer desbloqueo).
+- Si marca sin desbloquear, valorar si es deseable (marcados accidentales en el bolsillo); la notificación sí exige desbloqueo en Android 12+ (`setAuthenticationRequired`), el widget no tiene ese control.
+- Tocar el cuerpo: se espera que pida desbloquear antes de abrir MyPR.
+- Comprobar también si el widget aparece en la página del bloqueo sin cargar el móvil o solo en dock/carga (las fuentes difieren).
+
+**Límites conocidos**
+- El widget enseña la última serie próxima que le dio la app. Una de más de 3 h (la ventana de JS) caduca de verdad: HECHA se niega a marcarla y una alarma inexacta (`AlarmManager.set`, sin despertar el móvil) repinta el widget; si el móvil duerme, el repintado llega al despertar. Un entreno de otro día abierto sin descanso ya no la sustituye (solo el de hoy o su dueño actual). Cerrar sesión o cambiar de usuario lo borra todo (serie próxima, órdenes pendientes, «completado», descanso).
+- La serie próxima se actualiza cuando la app la empuja (al abrir/editar/marcar en la pantalla del entreno); si se marcan series desde otro dispositivo, el widget no se entera hasta abrir ese entreno en este móvil.
+- Con la app matada solo cabe una orden HECHA pendiente (igual que la notificación).
+- Sin actualizaciones periódicas (`updatePeriodMillis=0`): solo se repinta con acciones de la app, el sistema y los botones.
 - No probado en dispositivo real (solo compilación y tests unitarios): todo lo anterior es la primera pasada.

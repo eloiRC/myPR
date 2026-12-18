@@ -4,4 +4,6 @@
     <string name="title_activity_main">MyPR</string>
     <string name="package_name">com.eloirebollo.mypr</string>
     <string name="custom_url_scheme">com.eloirebollo.mypr</string>
+    <string name="widget_entreno_nombre">Entreno en curso</string>
+    <string name="widget_entreno_descripcion">Serie que toca, cuenta atrás del descanso y botón Hecha</string>
 </resources>
