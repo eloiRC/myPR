@@ -77,10 +77,10 @@ object PatronesHaptico {
     )
     val HECHA = Patron(
         "hecha",
-        listOf(p(Primitiva.THUD, 1f), p(Primitiva.CLICK, 1f, 60)),
-        Onda(listOf(0, 40, 50, 30), listOf(0, 255, 0, 255)),
+        // «Ta-dum» con remate: subida rápida, golpe seco, clic y un último tic que da la sensación de encajar
+        listOf(p(Primitiva.QUICK_RISE, 0.5f), p(Primitiva.THUD, 1f, 30), p(Primitiva.CLICK, 0.9f, 80), p(Primitiva.TICK, 0.6f, 70)),
+        Onda(listOf(0, 25, 30, 40, 50, 30, 50, 15), listOf(0, 110, 0, 255, 0, 220, 0, 130)),
         Predefinido.HEAVY_CLICK,
-        sistema = EfectoSistema.CONFIRM,
     )
     val RECORD = Patron(
         "record",

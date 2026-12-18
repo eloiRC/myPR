@@ -19,7 +19,7 @@ export const ERROR_MIN_MS = 1000;
 /** Patrones de navigator.vibrate: [vibra, pausa, vibra, …] en ms, a intensidad «normal» (suave y fuerte los acortan y alargan) */
 export const PATRONES_WEB: Record<PatronHaptico, number[]> = {
   tick: [8],
-  hecha: [40, 50, 30],
+  hecha: [25, 30, 40, 50, 30, 50, 15],
   record: [14, 70, 18, 70, 30],
   finDescanso: [400, 150, 400, 150, 700],
   borrar: [30, 80, 25],

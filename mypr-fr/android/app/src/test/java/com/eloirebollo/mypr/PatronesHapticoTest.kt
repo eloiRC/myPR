@@ -141,9 +141,9 @@ class NotificacionesCoachTest {
     }
 
     @Test fun losEfectosDelSistemaSoloDondeExistenYNuncaEnAlarmas() {
-        assertEquals(EfectoSistema.CONFIRM, PatronesHaptico.efectoSistema(PatronesHaptico.HECHA, 34))
-        assertEquals(EfectoSistema.CONFIRM, PatronesHaptico.efectoSistema(PatronesHaptico.HECHA, 30))
-        assertNull(PatronesHaptico.efectoSistema(PatronesHaptico.HECHA, 29))
+        // «Hecha» usa su patrón propio (más elaborado que el CONFIRM del sistema)
+        assertNull(PatronesHaptico.efectoSistema(PatronesHaptico.HECHA, 34))
+        assertEquals(EfectoSistema.REJECT, PatronesHaptico.efectoSistema(PatronesHaptico.ERROR, 30))
         assertNull(PatronesHaptico.efectoSistema(PatronesHaptico.TICK, 33))
         assertEquals(EfectoSistema.SEGMENT_TICK, PatronesHaptico.efectoSistema(PatronesHaptico.TICK, 34))
         assertNull(PatronesHaptico.efectoSistema(PatronesHaptico.FIN_DESCANSO, 36))
