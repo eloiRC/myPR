@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
@@ -21,17 +22,14 @@ object DescansoNotificaciones {
     private const val TAG = "Descanso"
 
     const val CANAL_EN_CURSO = "descanso_en_curso"
-    // Los ajustes de un canal no se pueden cambiar tras crearlo: dos canales de fin, uno por tipo de sonido
-    const val CANAL_FIN_ALARMA = "descanso_fin_alarma"
-    const val CANAL_FIN_NOTIF = "descanso_fin_notif"
+    // Los ajustes de un canal no se pueden cambiar tras crearlo: un canal de fin por tipo de sonido (ids y nombres en SonidoDescanso)
 
     const val ID_EN_CURSO = 4101
     const val ID_FIN = 4102
     const val ID_COMPLETADO = 4103
 
-    // Sufijo de los canales de fin sin vibración (intensidad «apagado»): un canal no puede cambiar de vibración tras crearse,
-    // así que se crean solo cuando hacen falta y el usuario no los ve mientras no apague la háptica
-    private const val SUFIJO_MUDO = "_sin_vib"
+    // Los canales sin vibración (intensidad «apagado») se crean solo cuando hacen falta: un canal no puede cambiar de vibración
+    // tras crearse y el usuario no los ve mientras no apague la háptica
 
     // Misma cadencia que el patrón háptico finDescanso (una sola fuente: PatronesHaptico)
     private val VIBRACION_FIN = PatronesHaptico.FIN_DESCANSO_TIEMPOS.toLongArray()
@@ -47,66 +45,44 @@ object DescansoNotificaciones {
             lockscreenVisibility = androidx.core.app.NotificationCompat.VISIBILITY_PRIVATE
         }
 
-        val finAlarma = NotificationChannel(CANAL_FIN_ALARMA, "Fin del descanso (como alarma)", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Suena aunque el móvil esté en silencio"
+        nm.createNotificationChannels(
+            listOf(enCurso) + TipoSonido.entries.map { construirCanalFin(ctx, SonidoDescanso.canal(it, sinVibracion = false)) },
+        )
+    }
+
+    /** Canal de fin a partir de su especificación pura (SonidoDescanso.canal). */
+    private fun construirCanalFin(ctx: Context, c: CanalFin): NotificationChannel {
+        val sonido: Uri = when (c.origen) {
+            OrigenSonido.ALARMA_SISTEMA ->
+                Settings.System.DEFAULT_ALARM_ALERT_URI ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            OrigenSonido.NOTIFICACION_SISTEMA -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            OrigenSonido.RECURSO_TAP -> Uri.parse("android.resource://${ctx.packageName}/raw/${SonidoDescanso.RECURSO_TAP}")
+        }
+        return NotificationChannel(c.id, c.nombre, NotificationManager.IMPORTANCE_HIGH).apply {
+            description = c.descripcion
             setSound(
-                Settings.System.DEFAULT_ALARM_ALERT_URI ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                sonido,
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setUsage(if (c.uso == UsoAudio.ALARMA) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
             )
-            enableVibration(true)
-            vibrationPattern = VIBRACION_FIN
+            enableVibration(c.vibra)
+            if (c.vibra) vibrationPattern = VIBRACION_FIN
             lockscreenVisibility = androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC
         }
-
-        val finNotif = NotificationChannel(CANAL_FIN_NOTIF, "Fin del descanso (como notificación)", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Respeta el modo silencio del móvil"
-            setSound(
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build(),
-            )
-            enableVibration(true)
-            vibrationPattern = VIBRACION_FIN
-            lockscreenVisibility = androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC
-        }
-
-        nm.createNotificationChannels(listOf(enCurso, finAlarma, finNotif))
     }
 
     /** Variante sin vibración de un canal de fin (se crea la primera vez que se necesita). */
-    private fun crearCanalFinMudo(nm: NotificationManager, comoAlarma: Boolean) {
-        val base = if (comoAlarma) CANAL_FIN_ALARMA else CANAL_FIN_NOTIF
-        if (nm.getNotificationChannel(base + SUFIJO_MUDO) != null) return
-        val c = NotificationChannel(
-            base + SUFIJO_MUDO,
-            if (comoAlarma) "Fin del descanso (como alarma, sin vibración)" else "Fin del descanso (como notificación, sin vibración)",
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = "Se usa cuando la vibración de la app está desactivada"
-            setSound(
-                if (comoAlarma) (Settings.System.DEFAULT_ALARM_ALERT_URI ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
-                else RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                AudioAttributes.Builder()
-                    .setUsage(if (comoAlarma) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build(),
-            )
-            enableVibration(false)
-            lockscreenVisibility = androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC
-        }
-        nm.createNotificationChannel(c)
+    private fun crearCanalFinMudo(ctx: Context, nm: NotificationManager, sonido: TipoSonido) {
+        val c = SonidoDescanso.canal(sonido, sinVibracion = true)
+        if (nm.getNotificationChannel(c.id) != null) return
+        nm.createNotificationChannel(construirCanalFin(ctx, c))
     }
 
     /** Canal de fin que toca según el sonido elegido y la intensidad háptica (apagado = sin vibración). */
-    private fun idCanalFin(ctx: Context, comoAlarma: Boolean): String {
-        val base = if (comoAlarma) CANAL_FIN_ALARMA else CANAL_FIN_NOTIF
-        return if (HapticoAlmacen.intensidad(ctx) == Intensidad.APAGADO) base + SUFIJO_MUDO else base
-    }
+    private fun idCanalFin(ctx: Context, sonido: TipoSonido): String =
+        SonidoDescanso.canalPara(sonido, HapticoAlmacen.intensidad(ctx) == Intensidad.APAGADO).id
 
     /** POST_NOTIFICATIONS (Android 13+) concedido y notificaciones no bloqueadas. */
     fun puedeNotificar(ctx: Context): Boolean {
@@ -117,9 +93,9 @@ object DescansoNotificaciones {
     }
 
     /** El canal del aviso de fin (según el sonido elegido) no está silenciado por el usuario. */
-    fun canalFinActivo(ctx: Context, comoAlarma: Boolean): Boolean {
+    fun canalFinActivo(ctx: Context, sonido: TipoSonido): Boolean {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val canal = nm.getNotificationChannel(idCanalFin(ctx, comoAlarma)) ?: return true
+        val canal = nm.getNotificationChannel(idCanalFin(ctx, sonido)) ?: return true
         return canal.importance != NotificationManager.IMPORTANCE_NONE
     }
 
@@ -248,12 +224,12 @@ object DescansoNotificaciones {
         notificar(ctx, ID_COMPLETADO, n)
     }
 
-    fun mostrarFin(ctx: Context, comoAlarma: Boolean, ejercicio: String? = null, siguiente: String? = null) {
+    fun mostrarFin(ctx: Context, sonido: TipoSonido, ejercicio: String? = null, siguiente: String? = null) {
         crearCanales(ctx)
         val textoFin = "¡A por la siguiente serie!" + (if (siguiente.isNullOrBlank()) "" else " · $siguiente")
         val vibrar = HapticoAlmacen.intensidad(ctx) != Intensidad.APAGADO
-        if (!vibrar) crearCanalFinMudo(ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager, comoAlarma)
-        val b = NotificationCompat.Builder(ctx, idCanalFin(ctx, comoAlarma))
+        if (!vibrar) crearCanalFinMudo(ctx, ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager, sonido)
+        val b = NotificationCompat.Builder(ctx, idCanalFin(ctx, sonido))
             .setSmallIcon(R.drawable.ic_stat_descanso)
             .setContentTitle(if (ejercicio.isNullOrBlank()) "Descanso terminado" else "Descanso terminado · $ejercicio")
             .setContentText(textoFin)

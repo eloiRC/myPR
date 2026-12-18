@@ -117,7 +117,7 @@ class DescansoPlugin : Plugin() {
         val o = JSObject()
         o.put("notificaciones", permisoNotificaciones())
         o.put("notificacionesActivas", DescansoNotificaciones.puedeNotificar(context))
-        o.put("finCanalActivo", DescansoNotificaciones.canalFinActivo(context, DescansoAlmacen.sonidoComoAlarma(context)))
+        o.put("finCanalActivo", DescansoNotificaciones.canalFinActivo(context, DescansoAlmacen.sonido(context)))
         o.put("alarmaExacta", alarmaExacta())
         o.put("liveUpdates", promovidas())
         return o
@@ -131,7 +131,7 @@ class DescansoPlugin : Plugin() {
             call.reject("Faltan finMs o totalMs")
             return
         }
-        val e = DescansoControl.iniciar(context, fin, total, call.getString("ejercicio"), call.getString("siguiente"), proximaDe(call), call.getBoolean("sonidoComoAlarma"))
+        val e = DescansoControl.iniciar(context, fin, total, call.getString("ejercicio"), call.getString("siguiente"), proximaDe(call), SonidoDescanso.resolver(call.getString("sonido"), call.getBoolean("sonidoComoAlarma")))
         if (e == null) {
             call.reject("totalMs debe ser positivo")
             return
@@ -232,6 +232,16 @@ class DescansoPlugin : Plugin() {
         call.resolve()
     }
 
+    /** «Probar»: reproduce el sonido elegido (`sonido`; sin él, el guardado) con el canal de audio de su tipo. */
+    @PluginMethod
+    fun probarSonido(call: PluginCall) {
+        val sonido = SonidoDescanso.resolver(call.getString("sonido"), call.getBoolean("sonidoComoAlarma")) ?: DescansoAlmacen.sonido(context)
+        val o = JSObject()
+        o.put("sonido", sonido.clave)
+        o.put("reproducido", SonidoPrueba.reproducir(context, sonido))
+        call.resolve(o)
+    }
+
     @PluginMethod
     fun permisos(call: PluginCall) {
         call.resolve(estadoPermisos())
@@ -245,7 +255,7 @@ class DescansoPlugin : Plugin() {
         } else {
             // Ya no se puede preguntar (denegado de forma permanente) o está concedido pero bloqueado en los ajustes
             if (!DescansoNotificaciones.puedeNotificar(context) ||
-                !DescansoNotificaciones.canalFinActivo(context, DescansoAlmacen.sonidoComoAlarma(context))
+                !DescansoNotificaciones.canalFinActivo(context, DescansoAlmacen.sonido(context))
             ) abrirAjustesNotificaciones()
             call.resolve(estadoPermisos())
         }

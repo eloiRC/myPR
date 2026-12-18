@@ -11,7 +11,8 @@ object DescansoAlmacen {
     private const val K_PAUSA = "pausadoMs"
     private const val K_EJERCICIO = "ejercicio"
     private const val K_SIGUIENTE = "siguiente"
-    private const val K_ALARMA = "sonidoComoAlarma"
+    private const val K_ALARMA = "sonidoComoAlarma" // legado (boolean): se migra a K_SONIDO al leer/guardar
+    private const val K_SONIDO = "sonidoDescanso"
     private const val K_ARRANQUE = "arranque"
     private const val K_PAUSA_DESDE = "pausadoDesde"
     private const val K_P_SERIE = "proxSerieId"
@@ -126,8 +127,14 @@ object DescansoAlmacen {
         ed.apply()
     }
 
-    fun sonidoComoAlarma(ctx: Context): Boolean = prefs(ctx).getBoolean(K_ALARMA, true)
-    fun guardarSonidoComoAlarma(ctx: Context, v: Boolean) {
-        prefs(ctx).edit().putBoolean(K_ALARMA, v).apply()
+    /** Sonido del aviso de fin. Migra el boolean antiguo (true → alarma, false → notificación); sin nada guardado, alarma como siempre. */
+    fun sonido(ctx: Context): TipoSonido {
+        val p = prefs(ctx)
+        val nuevo = try { p.getString(K_SONIDO, null) } catch (e: ClassCastException) { null }
+        val legado = if (p.contains(K_ALARMA)) try { p.getBoolean(K_ALARMA, true) } catch (e: ClassCastException) { null } else null
+        return SonidoDescanso.resolver(nuevo, legado) ?: SonidoDescanso.POR_DEFECTO
+    }
+    fun guardarSonido(ctx: Context, v: TipoSonido) {
+        prefs(ctx).edit().putString(K_SONIDO, v.clave).remove(K_ALARMA).apply()
     }
 }

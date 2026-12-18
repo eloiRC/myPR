@@ -1,7 +1,9 @@
 import { ref, computed, watch } from 'vue';
 import { apiFetch } from '../services/api';
 import { guardarAjustesTemporizador } from '../services/datos';
-import { avisoDescanso, alLimpiarUsuario, type AvisoDescanso, type EstadoNativo, type PermisosDescanso } from '../native/descanso';
+import {
+  avisoDescanso, alLimpiarUsuario, sonidoDesdeAlmacen, esSonidoDescanso, SONIDO_POR_DEFECTO, type SonidoDescanso, type AvisoDescanso, type EstadoNativo, type PermisosDescanso,
+} from '../native/descanso';
 import type { ProximaSerie } from '../utils/entreno';
 
 // ---------- Lógica pura (testeable, sin dependencias de Vue ni del DOM) ----------
@@ -346,12 +348,14 @@ watch(estado, (e) => guardarEstado(e), { deep: true });
 const ciclo = ref(0);
 
 // Aviso del fin en nativo: «aviso del descanso» (notificación y alarma) vive en el plugin Kotlin.
-const CLAVE_ALARMA = 'mypr_rest_timer_alarma';
-const leerAlarma = (): boolean => {
-  try { return localStorage.getItem(CLAVE_ALARMA) !== '0'; } catch { return true; }
+// Solo local (no va al servidor). `mypr_rest_timer_alarma` es la clave antigua (boolean '1'/'0'): se migra al leer.
+const CLAVE_SONIDO = 'mypr_rest_timer_sonido';
+const CLAVE_ALARMA_LEGADO = 'mypr_rest_timer_alarma';
+const leerSonido = (): SonidoDescanso => {
+  try { return sonidoDesdeAlmacen(localStorage.getItem(CLAVE_SONIDO), localStorage.getItem(CLAVE_ALARMA_LEGADO)); } catch { return SONIDO_POR_DEFECTO; }
 };
-/** El aviso de fin suena como alarma (aunque el móvil esté en silencio). Por defecto sí. */
-const sonidoComoAlarma = ref(leerAlarma());
+/** Sonido del aviso de fin (alarma, notificación o tap). Por defecto alarma. */
+const sonido = ref<SonidoDescanso>(leerSonido());
 
 let aviso: AvisoDescanso | null = null;
 /** Lo último que sabe el lado nativo (se actualiza al enviar y al recibir): evita ecos */
@@ -432,7 +436,7 @@ const ejecutarComando = async (a: AvisoDescanso, c: ComandoNativo) => {
         ejercicio: proxima?.ejercicio ?? infoInicio.ejercicio,
         siguiente: infoInicio.siguiente,
         proxima,
-        sonidoComoAlarma: sonidoComoAlarma.value,
+        sonido: sonido.value,
       }).then(aplicarPermisos);
     }
     case 'pausar': return a.pausar({ restanteMs: c.restanteMs });
@@ -608,16 +612,20 @@ export function useRestTimer() {
     estado.value = null;
     if (aviso && nativoYaSinEstado) aviso.quitarAvisoFin().catch((e) => avisarFallo('quitarAvisoFin', e));
   };
-  const setSonidoComoAlarma = (v: boolean) => {
-    sonidoComoAlarma.value = v;
-    try { localStorage.setItem(CLAVE_ALARMA, v ? '1' : '0'); } catch { /* solo vale en esta sesión */ }
+  const setSonido = (v: SonidoDescanso) => {
+    if (!esSonidoDescanso(v)) return;
+    sonido.value = v;
+    try {
+      localStorage.setItem(CLAVE_SONIDO, v);
+      localStorage.removeItem(CLAVE_ALARMA_LEGADO);
+    } catch { /* solo vale en esta sesión */ }
   };
 
   return {
     habilitado: computed(() => habilitado.value),
     duracionSeg: computed(() => duracionSeg.value),
     autoIniciar: computed(() => autoIniciar.value),
-    sonidoComoAlarma: computed(() => sonidoComoAlarma.value),
+    sonido: computed(() => sonido.value),
     errorGuardado: computed(() => errorGuardado.value),
     notificacionesOk: computed(() => notificacionesOk.value),
     solicitarPermisosNativos,
@@ -626,7 +634,7 @@ export function useRestTimer() {
     setHabilitado,
     setDuracion,
     setAutoIniciar,
-    setSonidoComoAlarma,
+    setSonido,
     cargarDesdeServidor,
     iniciar,
     iniciarAuto,

@@ -11,6 +11,36 @@ export interface EstadoNativo {
   pausadoMs: number | null;
 }
 
+/** Sonido del aviso de fin: tono de alarma del sistema, tono de notificación o dos «taps» propios. Alarma y tap suenan por el volumen de alarma; notificación respeta el modo silencio. */
+export const SONIDOS_DESCANSO = ['alarma', 'notificacion', 'tap'] as const;
+export type SonidoDescanso = (typeof SONIDOS_DESCANSO)[number];
+/** Quien no cambia nada sigue con la alarma de siempre. */
+export const SONIDO_POR_DEFECTO: SonidoDescanso = 'alarma';
+
+export const esSonidoDescanso = (v: unknown): v is SonidoDescanso =>
+  typeof v === 'string' && (SONIDOS_DESCANSO as readonly string[]).includes(v);
+
+/**
+ * Sonido guardado en el dispositivo. `nuevo` (clave actual) manda; si no hay, se migra el valor antiguo del boolean
+ * («0» → notificación, cualquier otro → alarma); sin nada, la alarma.
+ */
+export const sonidoDesdeAlmacen = (nuevo: string | null, legado: string | null): SonidoDescanso => {
+  if (esSonidoDescanso(nuevo)) return nuevo;
+  if (legado === '0') return 'notificacion';
+  return SONIDO_POR_DEFECTO;
+};
+
+/** Sonido al que mueve una flecha en el radiogroup (circular); null si la tecla no es una flecha. */
+export const sonidoPorTecla = (actual: SonidoDescanso, tecla: string): SonidoDescanso | null => {
+  const paso = tecla === 'ArrowRight' || tecla === 'ArrowDown' ? 1 : tecla === 'ArrowLeft' || tecla === 'ArrowUp' ? -1 : 0;
+  if (!paso) return null;
+  const n = SONIDOS_DESCANSO.length;
+  return SONIDOS_DESCANSO[(SONIDOS_DESCANSO.indexOf(actual) + paso + n) % n];
+};
+
+/** Equivalente del boolean antiguo (`sonidoComoAlarma`): solo `notificacion` respeta el modo silencio; `tap` va por el volumen de alarma. */
+export const sonidoComoAlarmaLegado = (s: SonidoDescanso): boolean => s !== 'notificacion';
+
 export interface OpcionesInicio {
   finMs: number;
   totalMs: number;
@@ -18,8 +48,8 @@ export interface OpcionesInicio {
   ejercicio?: string;
   /** Texto de la serie siguiente, p. ej. «Serie 3 · 82,5 kg × 8» */
   siguiente?: string;
-  /** true: el aviso de fin suena como alarma (aunque el móvil esté en silencio) */
-  sonidoComoAlarma?: boolean;
+  /** Sonido del aviso de fin (el plugin también acepta el antiguo `sonidoComoAlarma` boolean) */
+  sonido?: SonidoDescanso;
   /** Serie que toca a continuación: la que marca el botón «Hecha» de la notificación */
   proxima?: ProximaSerie | null;
 }
@@ -76,6 +106,8 @@ export interface AvisoDescanso {
   alHecha(cb: (o: OrdenHechaNativa) => void): Promise<() => void>;
   /** Retira solo el aviso de fin de la bandeja; NO cancela la alarma ni el descanso en curso. */
   quitarAvisoFin(): Promise<void>;
+  /** «Probar»: suena el sonido elegido por su canal de audio. false si no se pudo (o en la web, donde no aplica). */
+  probarSonido(sonido: SonidoDescanso): Promise<boolean>;
   pausar(o: { restanteMs: number }): Promise<void>;
   reanudar(o: { finMs: number }): Promise<void>;
   ajustar(o: { deltaMs: number }): Promise<void>;
@@ -101,6 +133,7 @@ export const avisoDescansoWeb: AvisoDescanso = {
   confirmarHecha: async () => {},
   alHecha: async () => () => {},
   quitarAvisoFin: async () => {},
+  probarSonido: async () => false,
   pausar: async () => {},
   reanudar: async () => {},
   ajustar: async () => {},
@@ -120,6 +153,7 @@ interface PluginDescanso {
   permisos(): Promise<unknown>;
   solicitarPermisos(): Promise<unknown>;
   quitarAvisoFin(): Promise<void>;
+  probarSonido(o: { sonido: SonidoDescanso }): Promise<unknown>;
   actualizarProxima(o: { proxima: ProximaSerie | null; completado?: boolean }): Promise<void>;
   limpiarUsuario(): Promise<void>;
   ordenesHecha(): Promise<{ ordenes?: unknown }>;
@@ -147,6 +181,10 @@ export const crearAvisoNativo = (
   permisos: async () => normalizarPermisos(await plugin.permisos()),
   solicitarPermisos: async () => normalizarPermisos(await plugin.solicitarPermisos()),
   quitarAvisoFin: () => plugin.quitarAvisoFin(),
+  probarSonido: async (sonido) => {
+    const r = await plugin.probarSonido({ sonido });
+    return !!r && typeof r === 'object' && (r as Record<string, unknown>).reproducido === true;
+  },
   // `completado` solo viaja cuando es true: JS es quien decide cuándo el widget dice «Entreno completado»
   actualizarProxima: (p, completado) => plugin.actualizarProxima(completado ? { proxima: p, completado: true } : { proxima: p }),
   limpiarUsuario: () => plugin.limpiarUsuario(),

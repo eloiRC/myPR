@@ -89,9 +89,9 @@ object DescansoControl {
     }
 
     @Synchronized
-    fun iniciar(ctx: Context, finMs: Long, totalMs: Long, ejercicio: String?, siguiente: String?, proxima: ProximaSerie?, sonidoComoAlarma: Boolean?): EstadoDescanso? {
+    fun iniciar(ctx: Context, finMs: Long, totalMs: Long, ejercicio: String?, siguiente: String?, proxima: ProximaSerie?, sonido: TipoSonido?): EstadoDescanso? {
         val e = EstadoDescanso.iniciar(finMs, totalMs) ?: return null
-        if (sonidoComoAlarma != null) DescansoAlmacen.guardarSonidoComoAlarma(ctx, sonidoComoAlarma)
+        if (sonido != null) DescansoAlmacen.guardarSonido(ctx, sonido)
         DescansoAlmacen.guardarEjercicio(ctx, ejercicio)
         DescansoAlmacen.guardarSiguiente(ctx, siguiente)
         DescansoAlmacen.guardarProxima(ctx, proxima)
@@ -273,11 +273,11 @@ object DescansoControl {
             }
             EstadoDescanso.AccionFin.AVISAR -> Unit
         }
-        val alarma = DescansoAlmacen.sonidoComoAlarma(ctx)
+        val sonido = DescansoAlmacen.sonido(ctx)
         val ejercicio = DescansoAlmacen.ejercicio(ctx)
         val siguiente = DescansoAlmacen.siguiente(ctx)
         limpiar(ctx)
-        DescansoNotificaciones.mostrarFin(ctx, alarma, ejercicio, siguiente)
+        DescansoNotificaciones.mostrarFin(ctx, sonido, ejercicio, siguiente)
         avisar(null)
     }
 }

@@ -113,6 +113,7 @@ const crearFake = () => {
   const plugin = {
     iniciar: async (o: unknown) => { llamadas.push(['iniciar', o]); return permisos; },
     quitarAvisoFin: async () => { llamadas.push(['quitarAvisoFin']); },
+    probarSonido: async (o: unknown) => { llamadas.push(['probarSonido', o]); return { sonido: (o as { sonido: string }).sonido, reproducido: true }; },
     pausar: async (o: unknown) => { llamadas.push(['pausar', o]); },
     reanudar: async (o: unknown) => { llamadas.push(['reanudar', o]); },
     ajustar: async (o: unknown) => { llamadas.push(['ajustar', o]); },
@@ -235,11 +236,11 @@ describe('useRestTimer con plugin nativo falso', () => {
   });
 
   it('iniciar envía fin, total, ejercicio y serie siguiente; ajustar, pausar, reanudar y cerrar se traducen', async () => {
-    rt.setSonidoComoAlarma(false);
+    rt.setSonido('notificacion');
     rt.iniciar(90, { ejercicio: 'Press banca', siguiente: 'Serie 3 · 82,5 kg × 8 reps' });
     await nextTick();
     expect(fake.llamadas).toEqual([['iniciar', {
-      finMs: T0 + 90_000, totalMs: 90_000, ejercicio: 'Press banca', siguiente: 'Serie 3 · 82,5 kg × 8 reps', proxima: null, sonidoComoAlarma: false,
+      finMs: T0 + 90_000, totalMs: 90_000, ejercicio: 'Press banca', siguiente: 'Serie 3 · 82,5 kg × 8 reps', proxima: null, sonido: 'notificacion',
     }]]);
 
     fake.llamadas.length = 0;
@@ -262,7 +263,7 @@ describe('useRestTimer con plugin nativo falso', () => {
     rt.cerrar();
     await nextTick();
     expect(fake.llamadas).toEqual([['cerrar']]);
-    rt.setSonidoComoAlarma(true);
+    rt.setSonido('alarma');
   });
 
   it('un cambio nativo (+15 s en la notificación) se refleja sin devolver eco', async () => {

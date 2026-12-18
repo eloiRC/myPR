@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useRestTimer, DURACIONES_PRESET, DURACION_MIN_SEG, DURACION_MAX_SEG } from '../../composables/useRestTimer';
 import { mmss } from '../../utils/segmentos';
 import SegDisplay from '../SegDisplay.vue';
-import { avisoDescanso } from '../../native/descanso';
+import { avisoDescanso, SONIDOS_DESCANSO, sonidoPorTecla, type SonidoDescanso } from '../../native/descanso';
 import SwitchRow from './SwitchRow.vue';
 
 // Ajustes por usuario, guardados en el servidor a través de useRestTimer
@@ -27,6 +27,34 @@ const onCambiarPersonalizada = (e: Event) => {
   if (!Number.isFinite(n)) return;
   duracionPersonalizada.value = n;
   rest.setDuracion(n);
+};
+
+const ETIQUETAS_SONIDO: Record<SonidoDescanso, string> = { alarma: 'Alarma', notificacion: 'Notificación', tap: 'Tap (pitido corto)' };
+const DESCRIPCION_SONIDO: Record<SonidoDescanso, string> = {
+  alarma: 'Tono de alarma del sistema. Suena aunque el móvil esté en silencio.',
+  notificacion: 'Tono de notificación. Respeta el modo silencio del móvil.',
+  tap: 'Dos pitidos secos y cortos. Suena como una alarma, aunque el móvil esté en silencio.',
+};
+const grupoSonido = ref<HTMLElement | null>(null);
+const probando = ref(false);
+
+const elegirSonido = (s: SonidoDescanso) => rest.setSonido(s);
+// Una sola parada de tabulador; las flechas mueven la selección (patrón radiogroup)
+const onTeclaSonido = (e: KeyboardEvent) => {
+  const nuevo = sonidoPorTecla(rest.sonido.value, e.key);
+  if (!nuevo) return;
+  e.preventDefault();
+  elegirSonido(nuevo);
+  grupoSonido.value?.querySelector<HTMLElement>(`[data-s="${nuevo}"]`)?.focus();
+};
+const probarSonido = async () => {
+  if (probando.value) return;
+  probando.value = true;
+  try {
+    await avisoDescanso.probarSonido(rest.sonido.value);
+  } catch { /* sin plugin: no hay nada que probar */ }
+  // El sonido dura ~2,5 s como máximo: se evita encadenar pruebas
+  setTimeout(() => { probando.value = false; }, 1500);
 };
 
 onMounted(() => {
@@ -64,9 +92,21 @@ onMounted(() => {
           :max="DURACION_MAX_SEG" :value="rest.duracionSeg.value" @change="onCambiarPersonalizada" />
       </div>
 
-      <SwitchRow v-if="esNativo" id="rest-alarma" label="Aviso de fin como alarma"
-        hint="Suena aunque el móvil esté en silencio" :model-value="rest.sonidoComoAlarma.value"
-        @update:model-value="rest.setSonidoComoAlarma($event)" />
+      <template v-if="esNativo">
+        <div class="tmp-readout">
+          <span class="tmp-readout-label" id="tmp-son-l">Sonido del aviso de fin</span>
+        </div>
+        <div ref="grupoSonido" class="tmp-presets tmp-sonidos" role="radiogroup" aria-labelledby="tmp-son-l"
+          aria-describedby="tmp-son-d" @keydown="onTeclaSonido">
+          <button v-for="s in SONIDOS_DESCANSO" :key="s" type="button" role="radio" class="tmp-preset" :data-s="s"
+            :aria-checked="rest.sonido.value === s" :tabindex="rest.sonido.value === s ? 0 : -1"
+            @click="elegirSonido(s)">{{ ETIQUETAS_SONIDO[s] }}</button>
+        </div>
+        <p id="tmp-son-d" class="tmp-aviso-texto">{{ DESCRIPCION_SONIDO[rest.sonido.value] }}</p>
+        <button type="button" class="btn btn-secondary tmp-probar" :disabled="probando" @click="probarSonido">
+          {{ probando ? 'Sonando…' : 'Probar' }}
+        </button>
+      </template>
 
       <SwitchRow id="rest-auto" label="Iniciar al completar una serie" :model-value="rest.autoIniciar.value"
         @update:model-value="rest.setAutoIniciar($event)" />
@@ -104,6 +144,10 @@ onMounted(() => {
 .tmp-preset[aria-checked='true'] { background: var(--led-amber); color: var(--on-amber); }
 .tmp-preset:focus-visible { outline-offset: -2px; position: relative; }
 .tmp-custom { margin-bottom: 0.5rem; }
+.tmp-sonidos { margin-bottom: 0.5rem; }
+.tmp-sonidos .tmp-preset { flex: 1 1 0; font-size: 0.9rem; line-height: 1.15; padding: 0.4rem 0.35rem; }
+.tmp-probar { width: 100%; margin: 0.5rem 0 0.75rem; }
+@media (min-width: 768px) { .tmp-probar { width: auto; } }
 .tmp-aviso { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin: 0.75rem 0 0; }
 .tmp-aviso-texto { margin: 0; font-size: 0.875rem; color: var(--n7); }
 .tmp-error { margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--led-red); }
