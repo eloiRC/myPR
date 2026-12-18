@@ -6,8 +6,8 @@ package com.eloirebollo.mypr
  */
 enum class Intensidad(val clave: String, val factor: Float) {
     APAGADO("apagado", 0f),
-    SUAVE("suave", 0.4f),
-    NORMAL("normal", 0.75f),
+    SUAVE("suave", 0.5f),
+    NORMAL("normal", 0.9f),
     FUERTE("fuerte", 1f);
 
     companion object {
@@ -28,6 +28,15 @@ enum class Predefinido(val id: Int) {
     CLICK(0), DOUBLE_CLICK(1), TICK(2), HEAVY_CLICK(5)
 }
 
+/**
+ * Efectos afinados por el propio sistema (View.performHapticFeedback), los que usan las apps con mejor tacto en Pixel.
+ * Se traducen a HapticFeedbackConstants en EfectosSistemaAndroid (nunca por número a mano); sdkMin es la API desde la que existe.
+ * No admiten escala de intensidad (decisión de producto: solo se apagan con «Desactivada»).
+ */
+enum class EfectoSistema(val sdkMin: Int) {
+    CONFIRM(30), REJECT(30), SEGMENT_TICK(34), TOGGLE_OFF(34)
+}
+
 data class PasoPrimitiva(val primitiva: Primitiva, val escala: Float, val retrasoMs: Int)
 
 /** Forma de onda con amplitud (reserva sin primitivas). tiempos[0] es la espera inicial; las amplitudes van de 0 a 255. */
@@ -46,9 +55,11 @@ data class Patron(
     val predefinido: Predefinido,
     /** Aviso que no depende del ajuste táctil del sistema (fin del descanso: es una alarma, no una respuesta al toque) */
     val esAlarma: Boolean = false,
+    /** Efecto del sistema preferido cuando el dispositivo lo soporta (null = siempre el patrón propio) */
+    val sistema: EfectoSistema? = null,
 )
 
-enum class Via { COMPOSICION, ONDA_AMPLITUD, PREDEFINIDO, ONDA_SIMPLE }
+enum class Via { SISTEMA, COMPOSICION, ONDA_AMPLITUD, PREDEFINIDO, ONDA_SIMPLE }
 
 object PatronesHaptico {
     /** Mismos tiempos que la vibración del canal de notificación del fin del descanso: una sola fuente. */
@@ -62,12 +73,14 @@ object PatronesHaptico {
         listOf(p(Primitiva.TICK, 0.5f)),
         Onda(listOf(0, 8), listOf(0, 70)),
         Predefinido.TICK,
+        sistema = EfectoSistema.SEGMENT_TICK,
     )
     val HECHA = Patron(
         "hecha",
-        listOf(p(Primitiva.CLICK, 0.9f)),
-        Onda(listOf(0, 16), listOf(0, 200)),
-        Predefinido.CLICK,
+        listOf(p(Primitiva.THUD, 1f), p(Primitiva.CLICK, 1f, 60)),
+        Onda(listOf(0, 40, 50, 30), listOf(0, 255, 0, 255)),
+        Predefinido.HEAVY_CLICK,
+        sistema = EfectoSistema.CONFIRM,
     )
     val RECORD = Patron(
         "record",
@@ -84,21 +97,23 @@ object PatronesHaptico {
     )
     val BORRAR = Patron(
         "borrar",
-        listOf(p(Primitiva.LOW_TICK, 0.65f), p(Primitiva.LOW_TICK, 0.45f, 90)),
-        Onda(listOf(0, 20, 80, 20), listOf(0, 110, 0, 80)),
+        listOf(p(Primitiva.CLICK, 0.9f), p(Primitiva.LOW_TICK, 0.7f, 90)),
+        Onda(listOf(0, 30, 80, 25), listOf(0, 220, 0, 150)),
         Predefinido.DOUBLE_CLICK,
     )
     val DESHACER = Patron(
         "deshacer",
-        listOf(p(Primitiva.TICK, 0.6f)),
-        Onda(listOf(0, 10), listOf(0, 100)),
-        Predefinido.TICK,
+        listOf(p(Primitiva.CLICK, 0.7f)),
+        Onda(listOf(0, 20), listOf(0, 170)),
+        Predefinido.CLICK,
+        sistema = EfectoSistema.TOGGLE_OFF,
     )
     val ERROR = Patron(
         "error",
         listOf(p(Primitiva.THUD, 1f), p(Primitiva.THUD, 1f, 90)),
         Onda(listOf(0, 45, 70, 45), listOf(0, 255, 0, 255)),
         Predefinido.HEAVY_CLICK,
+        sistema = EfectoSistema.REJECT,
     )
     val COACH = Patron(
         "coach",
@@ -110,6 +125,9 @@ object PatronesHaptico {
     val TODOS: List<Patron> = listOf(TICK, HECHA, RECORD, FIN_DESCANSO, BORRAR, DESHACER, ERROR, COACH)
 
     fun porNombre(nombre: String?): Patron? = TODOS.firstOrNull { it.nombre == nombre }
+
+    /** Efecto del sistema a usar, o null si hay que reproducir el patrón propio (sin efecto, API insuficiente o alarma). */
+    fun efectoSistema(p: Patron, sdk: Int): EfectoSistema? = p.sistema?.takeIf { !p.esAlarma && sdk >= it.sdkMin }
 
     /** Amplitud mínima que se nota: por debajo el motor no llega a mover la masa. */
     const val AMPLITUD_MIN = 12

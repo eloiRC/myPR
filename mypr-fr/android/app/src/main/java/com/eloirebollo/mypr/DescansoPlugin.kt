@@ -29,17 +29,24 @@ class DescansoPlugin : Plugin() {
 
     /** Mi oyente: al destruirse una instancia vieja no se anula el de la nueva. */
     private var miOyente: ((EstadoDescanso?) -> Unit)? = null
+    private var miOyenteHecha: ((OrdenHecha) -> Unit)? = null
 
     override fun load() {
         DescansoNotificaciones.crearCanales(context)
         val oyente: (EstadoDescanso?) -> Unit = { e -> notifyListeners("cambio", aJson(e)) }
         miOyente = oyente
         DescansoControl.oyente = oyente
+        // retainUntilConsumed: si JS aún no ha registrado su oyente (arranque en frío), el evento se guarda hasta que lo haga
+        val oyenteHecha: (OrdenHecha) -> Unit = { o -> notifyListeners("hecha", aJson(o), true) }
+        miOyenteHecha = oyenteHecha
+        DescansoControl.oyenteHecha = oyenteHecha
     }
 
     override fun handleOnDestroy() {
         if (DescansoControl.oyente === miOyente) DescansoControl.oyente = null
         miOyente = null
+        if (DescansoControl.oyenteHecha === miOyenteHecha) DescansoControl.oyenteHecha = null
+        miOyenteHecha = null
     }
 
     /** Abre los ajustes de notificaciones de la app (cuando ya no se puede preguntar por el permiso). */
@@ -64,6 +71,25 @@ class DescansoPlugin : Plugin() {
         o.put("finMs", e?.finMs ?: JSONObject.NULL)
         o.put("pausadoMs", e?.pausadoMs ?: JSONObject.NULL)
         return o
+    }
+
+    private fun aJson(o: OrdenHecha): JSObject {
+        val j = JSObject()
+        j.put("serieId", o.serieId)
+        j.put("entrenoId", o.entrenoId)
+        j.put("ts", o.ts)
+        return j
+    }
+
+    /** Serie próxima que manda JS ({serieId, entrenoId, ejercicio, texto, contador}); null si falta o es inválida. */
+    private fun proximaDe(call: PluginCall): ProximaSerie? {
+        val o = call.data.optJSONObject("proxima") ?: return null
+        if (!o.has("serieId")) return null
+        val ejercicio = o.optString("ejercicio", "")
+        val texto = o.optString("texto", "")
+        if (ejercicio.isBlank() || texto.isBlank()) return null
+        val contador = if (o.isNull("contador")) null else o.optString("contador", "").ifBlank { null }
+        return ProximaSerie(o.optLong("serieId"), o.optLong("entrenoId"), ejercicio.take(80), texto.take(80), contador?.take(16))
     }
 
     private fun permisoNotificaciones(): String =
@@ -105,7 +131,7 @@ class DescansoPlugin : Plugin() {
             call.reject("Faltan finMs o totalMs")
             return
         }
-        val e = DescansoControl.iniciar(context, fin, total, call.getString("ejercicio"), call.getString("siguiente"), call.getBoolean("sonidoComoAlarma"))
+        val e = DescansoControl.iniciar(context, fin, total, call.getString("ejercicio"), call.getString("siguiente"), proximaDe(call), call.getBoolean("sonidoComoAlarma"))
         if (e == null) {
             call.reject("totalMs debe ser positivo")
             return
@@ -122,9 +148,7 @@ class DescansoPlugin : Plugin() {
     @PermissionCallback
     fun tras_permiso_inicio(call: PluginCall) {
         if (DescansoNotificaciones.puedeNotificar(context)) {
-            DescansoControl.estado(context)?.let {
-                DescansoNotificaciones.mostrarEnCurso(context, it, DescansoAlmacen.ejercicio(context), DescansoAlmacen.siguiente(context))
-            }
+            DescansoControl.repintar(context)
         } else {
             Log.w("Descanso", "El usuario denegó las notificaciones: sigue el temporizador web y la alarma sin aviso visible")
         }
@@ -157,6 +181,35 @@ class DescansoPlugin : Plugin() {
     @PluginMethod
     fun cerrar(call: PluginCall) {
         DescansoControl.cerrar(context, avisarAJs = false)
+        call.resolve()
+    }
+
+    /** La serie que toca ha cambiado (marcada, desmarcada, editada, otro entreno) o ya no hay ninguna (null). */
+    @PluginMethod
+    fun actualizarProxima(call: PluginCall) {
+        DescansoControl.actualizarProxima(context, proximaDe(call))
+        call.resolve()
+    }
+
+    /** Órdenes «Hecha» pendientes de ejecutar (las que se pulsaron con la app cerrada o con JS parado). */
+    @PluginMethod
+    fun ordenesHecha(call: PluginCall) {
+        val arr = org.json.JSONArray()
+        DescansoControl.ordenes(context).forEach { arr.put(aJson(it)) }
+        val r = JSObject()
+        r.put("ordenes", arr)
+        call.resolve(r)
+    }
+
+    /** JS ha ejecutado la orden: se borra y la notificación pasa a la serie siguiente (o a «Entreno completado»). */
+    @PluginMethod
+    fun confirmarHecha(call: PluginCall) {
+        val serie = numero(call, "serieId")
+        if (serie == null) {
+            call.reject("Falta serieId")
+            return
+        }
+        DescansoControl.confirmarHecha(context, serie, proximaDe(call), call.getBoolean("completado") ?: false)
         call.resolve()
     }
 

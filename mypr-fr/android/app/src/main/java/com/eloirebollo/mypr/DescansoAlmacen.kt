@@ -14,6 +14,13 @@ object DescansoAlmacen {
     private const val K_ALARMA = "sonidoComoAlarma"
     private const val K_ARRANQUE = "arranque"
     private const val K_PAUSA_DESDE = "pausadoDesde"
+    private const val K_P_SERIE = "proxSerieId"
+    private const val K_P_ENTRENO = "proxEntrenoId"
+    private const val K_P_EJERCICIO = "proxEjercicio"
+    private const val K_P_TEXTO = "proxTexto"
+    private const val K_P_CONTADOR = "proxContador"
+    private const val K_ORDENES = "ordenesHecha"
+    private const val K_ULTIMA_ACCION = "ultimaAccionHecha"
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -55,7 +62,44 @@ object DescansoAlmacen {
 
     fun borrar(ctx: Context) {
         prefs(ctx).edit().remove(K_TOTAL).remove(K_FIN).remove(K_PAUSA).remove(K_PAUSA_DESDE).remove(K_ARRANQUE)
-            .remove(K_EJERCICIO).remove(K_SIGUIENTE).apply()
+            .remove(K_EJERCICIO).remove(K_SIGUIENTE)
+            .remove(K_P_SERIE).remove(K_P_ENTRENO).remove(K_P_EJERCICIO).remove(K_P_TEXTO).remove(K_P_CONTADOR)
+            .apply() // las órdenes «Hecha» NO se borran aquí: siguen pendientes de que JS las ejecute aunque el descanso acabe
+    }
+
+    /** Serie que toca a continuación (la que marca el botón «Hecha» de la notificación). */
+    fun proxima(ctx: Context): ProximaSerie? {
+        val p = prefs(ctx)
+        if (!p.contains(K_P_SERIE)) return null
+        val ejercicio = p.getString(K_P_EJERCICIO, null) ?: return null
+        val texto = p.getString(K_P_TEXTO, null) ?: return null
+        return ProximaSerie(p.getLong(K_P_SERIE, 0L), p.getLong(K_P_ENTRENO, 0L), ejercicio, texto, p.getString(K_P_CONTADOR, null))
+    }
+
+    fun guardarProxima(ctx: Context, s: ProximaSerie?) {
+        val ed = prefs(ctx).edit()
+        if (s == null) {
+            ed.remove(K_P_SERIE).remove(K_P_ENTRENO).remove(K_P_EJERCICIO).remove(K_P_TEXTO).remove(K_P_CONTADOR)
+        } else {
+            ed.putLong(K_P_SERIE, s.serieId).putLong(K_P_ENTRENO, s.entrenoId).putString(K_P_EJERCICIO, s.ejercicio).putString(K_P_TEXTO, s.texto)
+            if (s.contador.isNullOrBlank()) ed.remove(K_P_CONTADOR) else ed.putString(K_P_CONTADOR, s.contador)
+        }
+        ed.apply()
+    }
+
+    /** Marca de la última orden «Hecha» aceptada o del último descanso iniciado (anti-rebote del botón). */
+    fun ultimaAccion(ctx: Context): Long = prefs(ctx).getLong(K_ULTIMA_ACCION, 0L)
+    fun marcarAccion(ctx: Context, ts: Long) { prefs(ctx).edit().putLong(K_ULTIMA_ACCION, ts).apply() }
+
+    /** Órdenes «Hecha» pendientes (sin las caducadas). */
+    fun ordenes(ctx: Context, ahora: Long = System.currentTimeMillis()): List<OrdenHecha> =
+        OrdenesHecha.depurar(OrdenesHecha.leer(prefs(ctx).getString(K_ORDENES, null)), ahora)
+
+    /** commit() síncrono: la orden no se puede perder si el proceso muere justo después de tocar el botón. */
+    fun guardarOrdenes(ctx: Context, lista: List<OrdenHecha>) {
+        val ed = prefs(ctx).edit()
+        if (lista.isEmpty()) ed.remove(K_ORDENES) else ed.putString(K_ORDENES, OrdenesHecha.serializar(lista))
+        ed.commit()
     }
 
     fun ejercicio(ctx: Context): String? = prefs(ctx).getString(K_EJERCICIO, null)

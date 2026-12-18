@@ -17,7 +17,7 @@ class HapticoPlugin : Plugin() {
             call.reject("Patrón desconocido")
             return
         }
-        val via = HapticoMotor.reproducir(context, patron)
+        val via = HapticoMotor.reproducir(context, patron, vista = bridge?.webView)
         val o = JSObject()
         o.put("reproducido", via != null)
         o.put("via", via?.name)

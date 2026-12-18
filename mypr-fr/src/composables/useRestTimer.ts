@@ -2,6 +2,7 @@ import { ref, computed, watch } from 'vue';
 import { apiFetch } from '../services/api';
 import { guardarAjustesTemporizador } from '../services/datos';
 import { avisoDescanso, type AvisoDescanso, type EstadoNativo, type PermisosDescanso } from '../native/descanso';
+import type { ProximaSerie } from '../utils/entreno';
 
 // ---------- Lógica pura (testeable, sin dependencias de Vue ni del DOM) ----------
 
@@ -358,7 +359,23 @@ let ultimoNativo: EstadoTemporizador | null = null;
 let cicloNativo = ciclo.value;
 /** false si el plugin falló al iniciar: entonces no se cierra el temporizador web por «no hay nada nativo» */
 let nativoVivo = true;
-let infoInicio: { ejercicio?: string; siguiente?: string } = {};
+/** `proxima`: undefined = usar la última conocida; null = ya no queda ninguna serie */
+export interface InfoInicio { ejercicio?: string; siguiente?: string; proxima?: ProximaSerie | null }
+let infoInicio: InfoInicio = {};
+
+// Serie que toca a continuación (la del botón «Hecha» de la notificación): la empuja la pantalla del entreno cada vez que cambia
+/** Una serie próxima conocida hace más que esto ya no es fiable (otro entreno, otro día): no se usa al arrancar un descanso manual */
+export const PROXIMA_VIGENTE_MS = 3 * 3600_000;
+let ultimaProxima: { p: ProximaSerie | null; ts: number } | null = null;
+/** Lo último enviado al nativo (JSON): evita repetir la misma serie */
+let proximaEnviada: string | null = null;
+/** Entreno al que pertenece la serie próxima del descanso en marcha: solo él puede cambiarla (abrir otro entreno no la pisa) */
+let entrenoDuenio: number | null = null;
+
+const proximaParaInicio = (ahora = Date.now()): ProximaSerie | null => {
+  if (infoInicio.proxima !== undefined) return infoInicio.proxima;
+  return ultimaProxima && ahora - ultimaProxima.ts <= PROXIMA_VIGENTE_MS ? ultimaProxima.p : null;
+};
 /** El fin nativo puede adelantarse un poco al reloj de la UI */
 const TOLERANCIA_FIN_MS = 2500;
 let quitarOyentes: Array<() => void> = [];
@@ -400,19 +417,40 @@ const avisarFallo = (accion: string, e: unknown) => {
 
 const ejecutarComando = async (a: AvisoDescanso, c: ComandoNativo) => {
   switch (c.tipo) {
-    case 'iniciar':
+    case 'iniciar': {
+      const proxima = proximaParaInicio();
+      proximaEnviada = JSON.stringify(proxima);
+      entrenoDuenio = proxima ? proxima.entrenoId : null;
       return a.iniciar({
         finMs: c.finMs,
         totalMs: c.totalMs,
-        ejercicio: infoInicio.ejercicio,
+        ejercicio: proxima?.ejercicio ?? infoInicio.ejercicio,
         siguiente: infoInicio.siguiente,
+        proxima,
         sonidoComoAlarma: sonidoComoAlarma.value,
       }).then(aplicarPermisos);
+    }
     case 'pausar': return a.pausar({ restanteMs: c.restanteMs });
     case 'reanudar': return a.reanudar({ finMs: c.finMs });
     case 'ajustar': return a.ajustar({ deltaMs: c.deltaMs });
-    case 'cerrar': return a.cerrar();
+    case 'cerrar': proximaEnviada = null; entrenoDuenio = null; return a.cerrar();
   }
+};
+
+/**
+ * Empuja al nativo la serie que toca a continuación (null = no queda ninguna). Llamar cada vez que cambie: serie marcada,
+ * desmarcada o editada, otro entreno. Se recuerda para los descansos que se arranquen a mano y no se repite si no cambió.
+ */
+export const empujarProxima = (p: ProximaSerie | null, entrenoId: number | undefined = p?.entrenoId): void => {
+  // Con un descanso en marcha solo empuja el entreno dueño de su serie próxima (otro abierto para consultar no la pisa ni la borra)
+  if (entrenoId !== undefined && entrenoDuenio !== null && estado.value !== null && entrenoId !== entrenoDuenio) return;
+  ultimaProxima = { p, ts: Date.now() };
+  const a = aviso;
+  if (!a || !nativoVivo) return;
+  const clave = JSON.stringify(p);
+  if (clave === proximaEnviada) return;
+  proximaEnviada = clave;
+  a.actualizarProxima(p).catch((e) => avisarFallo('actualizarProxima', e));
 };
 
 /** Refleja en la UI un estado nativo (lectura o evento `cambio`); la parte nativa manda mientras corre */
@@ -450,6 +488,8 @@ export const activarAvisoNativo = async (a: AvisoDescanso | null): Promise<void>
   quitarOyentes = [];
   aviso = a && a.nativo ? a : null;
   ultimoNativo = null;
+  proximaEnviada = null;
+  entrenoDuenio = null;
   nativoVivo = true;
   notificacionesOk.value = true;
   cicloNativo = ciclo.value;
@@ -523,7 +563,7 @@ export function useRestTimer() {
   };
 
   /** Inicia o reinicia con la duración por defecto (o la indicada) */
-  const iniciar = (seg?: number, info?: { ejercicio?: string; siguiente?: string }) => {
+  const iniciar = (seg?: number, info?: InfoInicio) => {
     if (!habilitado.value) return;
     infoInicio = info ?? {};
     estado.value = iniciarEstado(seg ?? duracionSeg.value, Date.now());
@@ -536,7 +576,7 @@ export function useRestTimer() {
   const iniciarAuto = (
     serie?: { DescansoSeg?: number | null } | null,
     ejercicio?: { DescansoSeg?: number | null } | null,
-    info?: { ejercicio?: string; siguiente?: string },
+    info?: InfoInicio,
   ) => {
     if (!habilitado.value || !autoIniciar.value) return;
     const seg = resolverDescanso(serie, ejercicio, { duracionSeg: duracionSeg.value });

@@ -16,6 +16,10 @@ object DescansoControl {
     @Volatile
     var oyente: ((EstadoDescanso?) -> Unit)? = null
 
+    /** El plugin se registra aquí para recibir las órdenes «Hecha» (evento `hecha`); null = app/plugin no cargado. */
+    @Volatile
+    var oyenteHecha: ((OrdenHecha) -> Unit)? = null
+
     private fun avisar(e: EstadoDescanso?) {
         try { oyente?.invoke(e) } catch (t: Throwable) { Log.w(TAG, "Fallo avisando a JS", t) }
     }
@@ -57,16 +61,34 @@ object DescansoControl {
     private fun aplicar(ctx: Context, e: EstadoDescanso, ahora: Long) {
         DescansoAlmacen.guardar(ctx, e)
         if (e.enPausa) DescansoAlarma.cancelar(ctx) else DescansoAlarma.programar(ctx, e.finMs ?: ahora)
-        DescansoNotificaciones.mostrarEnCurso(ctx, e, DescansoAlmacen.ejercicio(ctx), DescansoAlmacen.siguiente(ctx), ahora)
+        pintar(ctx, e, ahora)
+    }
+
+    /** Pinta la notificación en curso con el estado de la orden «Hecha» de la serie próxima (Marcando… / en cola). */
+    private fun pintar(ctx: Context, e: EstadoDescanso, ahora: Long) {
+        val proxima = DescansoAlmacen.proxima(ctx)
+        val orden = if (proxima == null) EstadoOrden.NINGUNA else OrdenesHecha.estado(DescansoAlmacen.ordenes(ctx, ahora), proxima.serieId, ahora)
+        DescansoNotificaciones.mostrarEnCurso(ctx, e, DescansoAlmacen.ejercicio(ctx), DescansoAlmacen.siguiente(ctx), proxima, orden, ahora)
+    }
+
+    /** Repinta la notificación en curso si hay descanso (p. ej. tras cambiar la serie próxima o expirar el «Marcando…»). */
+    @Synchronized
+    fun repintar(ctx: Context) {
+        val ahora = System.currentTimeMillis()
+        val e = estado(ctx, ahora) ?: return
+        pintar(ctx, e, ahora)
     }
 
     @Synchronized
-    fun iniciar(ctx: Context, finMs: Long, totalMs: Long, ejercicio: String?, siguiente: String?, sonidoComoAlarma: Boolean?): EstadoDescanso? {
+    fun iniciar(ctx: Context, finMs: Long, totalMs: Long, ejercicio: String?, siguiente: String?, proxima: ProximaSerie?, sonidoComoAlarma: Boolean?): EstadoDescanso? {
         val e = EstadoDescanso.iniciar(finMs, totalMs) ?: return null
         if (sonidoComoAlarma != null) DescansoAlmacen.guardarSonidoComoAlarma(ctx, sonidoComoAlarma)
         DescansoAlmacen.guardarEjercicio(ctx, ejercicio)
         DescansoAlmacen.guardarSiguiente(ctx, siguiente)
+        DescansoAlmacen.guardarProxima(ctx, proxima)
+        DescansoAlmacen.marcarAccion(ctx, System.currentTimeMillis())
         DescansoNotificaciones.quitarFin(ctx)
+        DescansoNotificaciones.quitarCompletado(ctx)
         aplicar(ctx, e, System.currentTimeMillis())
         return e
     }
@@ -112,6 +134,65 @@ object DescansoControl {
         val ahora = System.currentTimeMillis()
         val actual = estado(ctx, ahora) ?: return
         if (actual.enPausa) reanudar(ctx, null) else pausar(ctx, null)
+    }
+
+    /** JS empuja la serie que toca a continuación (cambió al marcar, desmarcar, editar o cambiar de entreno). */
+    @Synchronized
+    fun actualizarProxima(ctx: Context, proxima: ProximaSerie?) {
+        DescansoAlmacen.guardarProxima(ctx, proxima)
+        repintar(ctx)
+    }
+
+    /** Órdenes «Hecha» que JS aún no ha confirmado. */
+    @Synchronized
+    fun ordenes(ctx: Context): List<OrdenHecha> = DescansoAlmacen.ordenes(ctx)
+
+    /**
+     * Botón «Hecha» de la notificación: guarda la orden (idempotente) y repinta al instante («Marcando…» o
+     * «se guardará al abrir MyPR»). Devuelve true si JS está vivo y se le ha avisado (hay que revisar el plazo).
+     */
+    @Synchronized
+    fun hecha(ctx: Context, serieVista: Long?): Boolean {
+        val ahora = System.currentTimeMillis()
+        val e = estado(ctx, ahora) ?: return false
+        val p = DescansoAlmacen.proxima(ctx) ?: return false
+        // El botón va ligado a la serie que se veía: si ya no es la próxima, o es un rebote, no se marca nada
+        if (!OrdenesHecha.aceptar(p.serieId, serieVista, DescansoAlmacen.ultimaAccion(ctx), ahora)) {
+            Log.i(TAG, "«Hecha» ignorada (serie vista $serieVista, próxima ${p.serieId})")
+            pintar(ctx, e, ahora)
+            return false
+        }
+        DescansoAlmacen.marcarAccion(ctx, ahora)
+        val viva = oyenteHecha
+        val (lista, nueva) = OrdenesHecha.agregar(DescansoAlmacen.ordenes(ctx, ahora), OrdenHecha(p.serieId, p.entrenoId, ahora, viva != null))
+        if (!nueva) { pintar(ctx, e, ahora); return false } // ya estaba: no se duplica ni se vuelve a avisar
+        DescansoAlmacen.guardarOrdenes(ctx, lista)
+        pintar(ctx, e, ahora)
+        if (viva == null) return false
+        try { viva(lista.last { it.serieId == p.serieId }) } catch (t: Throwable) { Log.w(TAG, "Fallo avisando de la orden Hecha a JS", t) }
+        return true
+    }
+
+    /**
+     * JS ha ejecutado (o descartado) la orden: se borra y la notificación pasa a la siguiente serie. Si era la última
+     * (`completado`) se quita el descanso y se avisa «Entreno completado».
+     */
+    @Synchronized
+    fun confirmarHecha(ctx: Context, serieId: Long, proxima: ProximaSerie?, completado: Boolean) {
+        val ahora = System.currentTimeMillis()
+        DescansoAlmacen.guardarOrdenes(ctx, OrdenesHecha.quitar(DescansoAlmacen.ordenes(ctx, ahora), serieId))
+        if (completado) {
+            val habiaDescanso = estado(ctx, ahora) != null
+            limpiar(ctx)
+            DescansoNotificaciones.quitarFin(ctx)
+            if (habiaDescanso) {
+                DescansoNotificaciones.mostrarCompletado(ctx)
+                avisar(null)
+            }
+            return
+        }
+        DescansoAlmacen.guardarProxima(ctx, proxima) // JS manda siempre la próxima vigente: null = ya no hay (serie borrada o caducada)
+        repintar(ctx)
     }
 
     /** Cierra el descanso (botón «Cerrar» o cierre desde JS): quita todo, incluido el aviso de fin. */

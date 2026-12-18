@@ -4,7 +4,7 @@ import { nextTick } from 'vue';
 vi.mock('../services/datos', () => ({ guardarAjustesTemporizador: vi.fn().mockResolvedValue({}) }));
 
 import {
-  useRestTimer, comandosNativos, estadoDesdeNativo, activarAvisoNativo, avisoNativoActivo,
+  useRestTimer, empujarProxima, comandosNativos, estadoDesdeNativo, activarAvisoNativo, avisoNativoActivo,
   iniciarEstado, pausarEstado, ajustarEstado, reanudarEstado,
 } from '../composables/useRestTimer';
 import { ESTADO_NATIVO_VACIO, crearAvisoNativo, avisoDescansoWeb, type AvisoDescanso, type EstadoNativo } from '../native/descanso';
@@ -120,8 +120,12 @@ const crearFake = () => {
     estado: async () => estado,
     permisos: async () => permisos,
     solicitarPermisos: async () => { llamadas.push(['solicitarPermisos']); permisos = { notificacionesActivas: true, finCanalActivo: true }; return permisos; },
-    addListener: async (_ev: 'cambio', cb: (e: EstadoNativo) => void) => {
-      oyenteCambio = cb;
+    actualizarProxima: async (o: unknown) => { llamadas.push(['actualizarProxima', o]); },
+    ordenesHecha: async () => ({ ordenes: [] }),
+    confirmarHecha: async (o: unknown) => { llamadas.push(['confirmarHecha', o]); },
+    addListener: async (ev: string, cb: any) => {
+      if (ev !== 'cambio') return { remove: async () => {} };
+      oyenteCambio = cb as (e: EstadoNativo) => void;
       return { remove: async () => { oyenteCambio = null; } };
     },
   };
@@ -165,12 +169,45 @@ describe('useRestTimer con plugin nativo falso', () => {
     expect(avisoNativoActivo()).toBe(false);
   });
 
+  it('la serie próxima viaja al iniciar y se actualiza sin repetir; un descanso manual usa la última conocida', async () => {
+    const p = { serieId: 5, entrenoId: 1, ejercicio: 'Press banca', texto: '64 kg × 58 m', contador: '24/25' };
+    empujarProxima(p);
+    empujarProxima({ ...p });
+    expect(fake.llamadas).toEqual([['actualizarProxima', { proxima: p }]]); // la repetida no se vuelve a enviar
+    fake.llamadas.length = 0;
+    rt.iniciar(60); // manual, sin info
+    await nextTick();
+    expect(fake.llamadas[0]).toMatchObject(['iniciar', { proxima: p, ejercicio: 'Press banca' }]);
+    fake.llamadas.length = 0;
+    const q = { ...p, serieId: 6, contador: '25/25' };
+    rt.iniciar(60, { ejercicio: 'Press banca', proxima: q });
+    await nextTick();
+    expect(fake.llamadas[0]).toMatchObject(['iniciar', { proxima: q }]);
+    fake.llamadas.length = 0;
+    empujarProxima(null); // era la última
+    expect(fake.llamadas).toEqual([['actualizarProxima', { proxima: null }]]);
+  });
+
+  it('con un descanso en marcha, otro entreno no pisa ni borra la serie próxima', async () => {
+    const p = { serieId: 5, entrenoId: 1, ejercicio: 'Press banca', texto: '64 kg × 58 m', contador: '24/25' };
+    rt.iniciar(60, { ejercicio: 'Press banca', proxima: p });
+    await nextTick();
+    fake.llamadas.length = 0;
+    empujarProxima({ ...p, entrenoId: 2, serieId: 99 }); // un entreno histórico abierto para consultar
+    empujarProxima(null, 2);
+    expect(fake.llamadas).toEqual([]);
+    empujarProxima({ ...p, serieId: 6, contador: '25/25' }); // el dueño sí puede
+    expect(fake.llamadas).toEqual([['actualizarProxima', { proxima: { ...p, serieId: 6, contador: '25/25' } }]]);
+    empujarProxima(null, 1);
+    expect(fake.llamadas.length).toBe(2);
+  });
+
   it('iniciar envía fin, total, ejercicio y serie siguiente; ajustar, pausar, reanudar y cerrar se traducen', async () => {
     rt.setSonidoComoAlarma(false);
     rt.iniciar(90, { ejercicio: 'Press banca', siguiente: 'Serie 3 · 82,5 kg × 8 reps' });
     await nextTick();
     expect(fake.llamadas).toEqual([['iniciar', {
-      finMs: T0 + 90_000, totalMs: 90_000, ejercicio: 'Press banca', siguiente: 'Serie 3 · 82,5 kg × 8 reps', sonidoComoAlarma: false,
+      finMs: T0 + 90_000, totalMs: 90_000, ejercicio: 'Press banca', siguiente: 'Serie 3 · 82,5 kg × 8 reps', proxima: null, sonidoComoAlarma: false,
     }]]);
 
     fake.llamadas.length = 0;

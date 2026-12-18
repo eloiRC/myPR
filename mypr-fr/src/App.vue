@@ -6,6 +6,7 @@ import DeshacerToast from './components/DeshacerToast.vue';
 import IndicadorOffline from './components/IndicadorOffline.vue';
 import { useAuthStore } from './stores/auth';
 import { useRestTimer } from './composables/useRestTimer';
+import { iniciarHechaNativa } from './composables/useHechaNativa';
 import { useOnline } from './composables/useOnline';
 import { useOffline } from './composables/useOffline';
 import { useDeshacer } from './composables/useDeshacer';
@@ -13,6 +14,7 @@ import { useDeshacer } from './composables/useDeshacer';
 const route = useRoute();
 const auth = useAuthStore();
 const restTimer = useRestTimer();
+iniciarHechaNativa(); // APK: ejecuta las órdenes «Hecha» de la notificación del descanso
 const { online } = useOnline();
 const { indicador } = useOffline();
 const { actual: deshacerActual } = useDeshacer();

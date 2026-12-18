@@ -50,6 +50,7 @@ const probar = () => { void haptico.probar(); };
       {{ haptico.probando.value ? 'Probando…' : 'Probar' }}
     </button>
     <p v-if="haptico.nativo" class="vib-nota">El aviso del entrenador en segundo plano puede no llegar; al volver a la app verás la respuesta.</p>
+    <p v-if="haptico.nativo" class="vib-nota">Hecha, errores y ticks usan la vibración del sistema; la intensidad afecta a récord y borrado.</p>
     <p class="vib-nota">Toca, hecha, récord, borrar, error y fin del descanso, uno tras otro.</p>
   </section>
 </template>

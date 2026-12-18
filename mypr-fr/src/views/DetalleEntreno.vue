@@ -13,7 +13,7 @@ import { refrescarLectura, normalizarEdicionEntreno, coachDisponible, esFalloDeR
 import type { MapaIds, Operacion } from '../offline/tipos';
 import { leerVista, guardarVista, resolverIndiceTarjeta, abiertoPersistido } from '../utils/vistaEntreno';
 import {
-  agruparPorEjercicio, siguientePendiente, siguienteTrasSerie, textoSerieSiguiente, resumenSesion, inicioSesion, formatoSesion, MAX_SESION_SEG,
+  agruparPorEjercicio, siguientePendiente, infoTrasHecha, proximaSerie, resumenSesion, inicioSesion, formatoSesion, MAX_SESION_SEG,
 } from '../utils/entreno';
 import Chatbot from '../components/Chatbot.vue';
 import BottomSheet from '../components/BottomSheet.vue';
@@ -29,7 +29,8 @@ import ResumenSesion from '../components/entreno/ResumenSesion.vue';
 import DatosEntreno from '../components/entreno/DatosEntreno.vue';
 import NuevoEjercicioSheet from '../components/entreno/NuevoEjercicioSheet.vue';
 import { eliminarConDeshacer, ofrecerDeshacerCola } from '../composables/useDeshacer';
-import { useRestTimer } from '../composables/useRestTimer';
+import { useRestTimer, empujarProxima } from '../composables/useRestTimer';
+import { registrarEjecutorVista } from '../composables/useHechaNativa';
 import { haptico } from '../native/haptico';
 import { useCoachAcceso } from '../composables/useCoachAcceso';
 
@@ -173,6 +174,13 @@ const nombreEjercicio = (serie: { ExerciciId: number }) => nombreEjercicioId(ser
 const medidaEjercicioId = (id: number): Medida => medidaDe(ejercicios.value.find(e => e.ExerciciId === id));
 const medidaDeSerie = (serie: { ExerciciId: number }): Medida => medidaEjercicioId(serie.ExerciciId);
 
+const ejercicioDe = (id: number) => ejercicios.value.find(e => e.ExerciciId === id);
+// Serie que toca a continuación: se empuja a la notificación del descanso (botón «Hecha») cada vez que cambia
+// Una sola regla (la misma que infoTrasHecha): la primera pendiente tras la última marcada y, si no hay, la primera pendiente
+// (las series saltadas se ofrecen cuando no queda nada detrás; desmarcar una serie la convierte en la próxima)
+let ultimaMarcada: number | null = null;
+const proximaActual = () => proximaSerie(series.value, isCompletada, entrenoId.value, ejercicioDe, ultimaMarcada);
+
 const grupos = computed(() => agruparPorEjercicio(series.value, isCompletada));
 const pendiente = computed(() => siguientePendiente(series.value, isCompletada));
 const hechasCount = computed(() => series.value.filter(s => isCompletada(s.SerieId)).length);
@@ -234,7 +242,8 @@ const avanzarTrasHecha = (serieId: number) => {
   }, AVANCE_MS);
 };
 
-const toggleCompletadoCard = async (serieId: number) => {
+/** `sinDescansoSiUltima`: orden «Hecha» de la notificación; si era la última serie no se arranca descanso (la notificación dice «Entreno completado»). */
+const toggleCompletadoCard = async (serieId: number, opciones: { sinDescansoSiUltima?: boolean } = {}) => {
   const currentState = completadasMap.value[serieId] ?? false;
   const newState = !currentState;
   // Mantenemos serie.Completada al día para que reconstruir el mapa no pierda cambios
@@ -244,27 +253,26 @@ const toggleCompletadoCard = async (serieId: number) => {
     if (serie) serie.Completada = state ? 1 : 0;
   };
   setLocal(newState);
+  ultimaMarcada = newState ? serieId : null;
   if (newState) haptico.hecha(); else haptico.tick();
   if (newState) {
     // Temporizador de descanso (solo al marcar, no al desmarcar): serie > ejercicio > global
     const serieHecha = series.value.find(s => s.SerieId === serieId);
     const ejercicioHecho = serieHecha ? ejercicios.value.find(e => e.ExerciciId === serieHecha.ExerciciId) : undefined;
-    // Para la notificación: ejercicio y serie siguiente (si queda alguna); si no, el ejercicio recién hecho
-    const sig = siguienteTrasSerie(series.value, serieId, isCompletada);
-    const exSig = sig ? ejercicios.value.find(e => e.ExerciciId === sig.ExerciciId) : ejercicioHecho;
-    restTimer.iniciarAuto(serieHecha, ejercicioHecho, {
-      ejercicio: exSig?.Nom,
-      siguiente: sig ? textoSerieSiguiente(sig, series.value, medidaDeSerie(sig)) : undefined,
-    });
+    // Para la notificación: ejercicio, serie siguiente y serie próxima («Hecha»); si no queda ninguna, el ejercicio recién hecho
+    const info = infoTrasHecha(series.value, serieId, isCompletada, entrenoId.value, ejercicioDe);
+    if (!(opciones.sinDescansoSiUltima && !info.proxima)) restTimer.iniciarAuto(serieHecha, ejercicioHecho, info);
     avanzarTrasHecha(serieId);
   }
   try {
     // `previa`: el valor que ve el usuario ahora (instantánea + cola), para que marcar y desmarcar sin enviar se anule
     await colaRequerida().encolar({ kind: 'marcarSerieCompletada', serieId, entrenoId: entrenoId.value, completada: newState, previa: currentState });
     await cargarDesdeVista();
+    return true;
   } catch {
     setLocal(currentState);
     alertWindow('Error al guardar el estado de la serie');
+    return false;
   }
 };
 
@@ -799,7 +807,30 @@ const terminar = () => {
   router.push('/entrenos');
 };
 
+let quitarEjecutor: (() => void) | null = null;
+// Marcada, desmarcada, editada, borrada o cambio de entreno: la notificación del descanso muestra siempre la serie correcta
+watch([series, completadasMap, entrenoId], () => {
+  if (series.value.length) empujarProxima(proximaActual(), entrenoId.value);
+}, { deep: true });
+// Otro entreno: la «última marcada» del anterior no vale
+watch(entrenoId, () => { ultimaMarcada = null; });
+
 onMounted(() => {
+  // Las órdenes «Hecha» de la notificación pasan por la misma función que el botón de la tarjeta
+  quitarEjecutor = registrarEjecutorVista({
+    // Solo con los datos de ESE entreno ya cargados (los ids de la orden llegan resueltos a reales): si no, se usa la cola
+    coincide: (id) => !isLoading.value && entreno.value?.EntrenoId === id,
+    ejecutor: {
+      listo: () => !isLoading.value && series.value.length > 0,
+      estaHecha: async (id) => (series.value.some(s => s.SerieId === id) ? isCompletada(id) : null),
+      marcar: async (id) => {
+        if (isCompletada(id)) return;
+        // Si no se pudo guardar se lanza: la orden no se confirma y el nativo la conserva para reintentarla
+        if (!(await toggleCompletadoCard(id, { sinDescansoSiUltima: true }))) throw new Error('No se pudo marcar la serie');
+      },
+      proxima: async () => proximaActual(),
+    },
+  });
   quitarConfirmar = offline.cola.value?.alConfirmar(alConfirmar) ?? null;
   quitarIds = offline.alResolverIds(m => { void alResolverIds(m); });
   quitarVacia = offline.alVaciarse(() => { void relecturaTrasVaciar(); });
@@ -808,6 +839,7 @@ onMounted(() => {
   window.addEventListener('scroll', alHacerScroll, { passive: true });
 });
 onUnmounted(() => {
+  quitarEjecutor?.();
   quitarIds?.();
   quitarConfirmar?.();
   if (posibleTimer) clearTimeout(posibleTimer);

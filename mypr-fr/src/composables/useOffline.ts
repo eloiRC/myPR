@@ -1,12 +1,12 @@
 // Servicio de la capa offline para la interfaz: una sola cola por usuario con sesión, creada tras el login (o al restaurar
 // la sesión) y destruida al cerrar sesión. Un 401 NO la destruye: la cola se pausa y se reanuda al volver a entrar como el mismo usuario.
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch, type Ref } from 'vue';
 import { crearCola, type ColaOffline, type OpcionesCola } from '../offline/sync';
 import { pedirPersistencia } from '../offline/db';
 import { transporteApi } from '../offline/transporte';
 import { disparadoresPorDefecto, disparadorCapacitor, type Disparador } from '../offline/triggers';
 import type { EstadoCola, MapaIds } from '../offline/tipos';
-import { indicadorDe } from '../offline/glue';
+import { indicadorDe, type Indicador } from '../offline/glue';
 import { esNativo } from '../native';
 import { haptico } from '../native/haptico';
 import { apiFetch } from '../services/api';
@@ -190,6 +190,37 @@ export async function confirmarSalida(preguntar: (texto: string) => boolean = t 
   return aviso ? preguntar(aviso) : true;
 }
 
+// Indicador que se muestra: un envío normal con red (marcar una serie y que se confirme en un segundo) no debe asomar ni mover
+// la pantalla; solo se enseña «Sincronizando…» / «N sin enviar» si con conexión tarda más de ESPERA_INDICADOR_MS.
+// Sin conexión, conflictos, pausa y avisos salen al instante.
+export const ESPERA_INDICADOR_MS = 5000;
+/**
+ * Indicador diferido: sigue a `fuente` pero un estado transitorio (sincronizando / pendientes con red) solo se enseña si dura
+ * más de `esperaMs`. La espera NO se reinicia con cada cambio de la cola mientras el estado siga siendo transitorio (si no,
+ * con una cola que emite a menudo no asomaría nunca). `sinRed` dice si la cola está sin conexión (se enseña al instante).
+ */
+export function crearIndicadorDiferido(fuente: Ref<Indicador>, sinRed: () => boolean, esperaMs: number = ESPERA_INDICADOR_MS): Ref<Indicador> {
+  const visible = ref<Indicador>(fuente.value);
+  let temporizador: ReturnType<typeof setTimeout> | null = null;
+  const parar = () => { if (temporizador) { clearTimeout(temporizador); temporizador = null; } };
+  watch(fuente, (nuevo) => {
+    const transitorio = (nuevo.tipo === 'sincronizando' || nuevo.tipo === 'pendiente') && nuevo.conflictos === 0 && !sinRed();
+    if (!transitorio) { parar(); visible.value = nuevo; return; }
+    // Si ya se veía un estado visible lo actualiza (el texto cambia), si no espera
+    if (visible.value.tipo !== 'oculto') { parar(); visible.value = nuevo; return; }
+    // Los avisos secundarios (sin guardado offline, descartes) no esperan
+    if (visible.value.soloLinea !== nuevo.soloLinea || visible.value.descartadas !== nuevo.descartadas) {
+      visible.value = { ...visible.value, soloLinea: nuevo.soloLinea, descartadas: nuevo.descartadas };
+    }
+    if (temporizador) return; // ya hay una espera en marcha: no se reinicia
+    temporizador = setTimeout(() => { temporizador = null; visible.value = fuente.value; }, esperaMs);
+  });
+  return visible;
+}
+
+const indicadorBruto = computed(() => indicadorDe(estado.value));
+const indicadorVisible = crearIndicadorDiferido(indicadorBruto, () => estado.value?.status === 'offline');
+
 export function colaRequerida(): ColaOffline {
   if (!cola.value) throw new Error('La capa offline no está iniciada.');
   return cola.value;
@@ -203,7 +234,7 @@ export function useOffline() {
     modo: computed(() => cola.value?.modo ?? estado.value?.modo ?? 'solo-linea'),
     pendientes: computed(() => estado.value?.pendingCount ?? 0),
     conflictos: computed(() => estado.value?.conflicts ?? []),
-    indicador: computed(() => indicadorDe(estado.value)),
+    indicador: indicadorVisible,
     /** Se llama cuando la cola pasa a estar vacía; devuelve la función que lo quita */
     alVaciarse(cb: () => void) { oyentesVacia.add(cb); return () => { oyentesVacia.delete(cb); }; },
     alResolverIds(cb: (m: MapaIds) => void) { oyentesIds.add(cb); return () => { oyentesIds.delete(cb); }; },

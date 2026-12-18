@@ -27,6 +27,7 @@ object DescansoNotificaciones {
 
     const val ID_EN_CURSO = 4101
     const val ID_FIN = 4102
+    const val ID_COMPLETADO = 4103
 
     // Sufijo de los canales de fin sin vibración (intensidad «apagado»): un canal no puede cambiar de vibración tras crearse,
     // así que se crean solo cuando hacen falta y el usuario no los ve mientras no apague la háptica
@@ -43,7 +44,7 @@ object DescansoNotificaciones {
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
-            lockscreenVisibility = androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC
+            lockscreenVisibility = androidx.core.app.NotificationCompat.VISIBILITY_PRIVATE
         }
 
         val finAlarma = NotificationChannel(CANAL_FIN_ALARMA, "Fin del descanso (como alarma)", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -129,8 +130,9 @@ object DescansoNotificaciones {
         return PendingIntent.getActivity(ctx, 10, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun accion(ctx: Context, accion: String, codigo: Int): PendingIntent {
+    private fun accion(ctx: Context, accion: String, codigo: Int, datos: android.net.Uri? = null): PendingIntent {
         val i = Intent(ctx, DescansoReceiver::class.java).setAction(accion)
+        if (datos != null) i.data = datos // la URI forma parte de la identidad del PendingIntent: un botón por serie
         return PendingIntent.getBroadcast(ctx, codigo, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -146,37 +148,61 @@ object DescansoNotificaciones {
         }
     }
 
-    /** Notificación en curso: cronómetro en cuenta atrás (lo dibuja SystemUI, sin servicio) o «En pausa». */
-    fun mostrarEnCurso(ctx: Context, e: EstadoDescanso, ejercicio: String?, siguiente: String?, ahora: Long = System.currentTimeMillis()) {
+    /**
+     * Notificación en curso: cronómetro en cuenta atrás (lo dibuja SystemUI, sin servicio) o «En pausa».
+     * Con una serie próxima conocida lleva «Hecha» (primera acción), «+15 s» (o «Seguir» en pausa) y «Cerrar».
+     *
+     * Privacidad: VISIBILITY_PRIVATE + publicVersion. Con el móvil bloqueado solo se ve «Descanso» y el cronómetro,
+     * sin ejercicio ni pesos y sin acciones (la versión pública no las lleva) SOLO si el usuario eligió «Ocultar contenido
+     * sensible» en los ajustes del sistema; con «Mostrar todo el contenido» el sistema enseña la notificación completa.
+     * En Android 12+ «Hecha» exige desbloquear (setAuthenticationRequired); en Android 8-11 no existe y se puede tocar
+     * con la pantalla bloqueada (documentado en docs/APK-pruebas-P6.md).
+     */
+    fun mostrarEnCurso(
+        ctx: Context, e: EstadoDescanso, ejercicio: String?, siguiente: String?,
+        proxima: ProximaSerie? = null, orden: EstadoOrden = EstadoOrden.NINGUNA, ahora: Long = System.currentTimeMillis(),
+    ) {
         crearCanales(ctx)
+        val v = TextosDescanso.vistaEnCurso(e, ejercicio, siguiente, proxima, orden, ahora)
         val b = NotificationCompat.Builder(ctx, CANAL_EN_CURSO)
             .setSmallIcon(R.drawable.ic_stat_descanso)
-            .setContentTitle(if (ejercicio.isNullOrBlank()) "Descanso" else "Descanso · $ejercicio")
+            .setContentTitle(v.titulo)
+            .setContentText(v.texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(v.grande))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(abrirApp(ctx))
-            .addAction(0, "+15 s", accion(ctx, DescansoReceiver.ACCION_MAS15, 1))
 
+        // Aviso público (pantalla de bloqueo): «Descanso · mm:ss», sin datos del entreno
+        val publico = NotificationCompat.Builder(ctx, CANAL_EN_CURSO)
+            .setSmallIcon(R.drawable.ic_stat_descanso)
+            .setContentTitle(TextosDescanso.TITULO_PUBLICO)
+            .setOngoing(true)
+            .setSilent(true)
+        TextosDescanso.textoPublico(e, ahora)?.let { publico.setContentText(it) }
+
+        if (v.conHecha && proxima != null) {
+            // Acción 1: «Hecha» (TalkBack lee el título de la acción junto al de la notificación, que ya nombra el ejercicio)
+            b.addAction(accionHecha(ctx, proxima))
+        }
         if (e.enPausa) {
-            val restante = e.restanteMs(ahora)
-            val pausa = "En pausa · ${EstadoDescanso.formatearMmSs(restante)}"
-            b.setContentText(pausa)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(listOfNotNull(pausa, siguiente).joinToString("\n")))
-                .setShowWhen(false)
+            b.setShowWhen(false)
                 .setTimeoutAfter(EstadoDescanso.TIMEOUT_PAUSA_MS)
                 .addAction(0, "Seguir", accion(ctx, DescansoReceiver.ACCION_PAUSA, 2))
+            publico.setShowWhen(false)
         } else {
             val fin = e.finMs ?: ahora
-            b.setContentText(if (siguiente.isNullOrBlank()) "Descansando" else siguiente)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(listOfNotNull(ejercicio?.takeIf { it.isNotBlank() }, siguiente?.takeIf { it.isNotBlank() }).joinToString("\n").ifEmpty { "Descansando" }))
-                .setUsesChronometer(true)
+            b.setUsesChronometer(true)
                 .setChronometerCountDown(true)
                 .setShowWhen(true)
                 .setWhen(fin)
                 .setTimeoutAfter(EstadoDescanso.timeoutEnCursoMs(e.restanteMs(ahora)))
-                .addAction(0, "Pausa", accion(ctx, DescansoReceiver.ACCION_PAUSA, 2))
+                .addAction(0, "+15 s", accion(ctx, DescansoReceiver.ACCION_MAS15, 1))
+            // Sin «Hecha» (descanso manual, «Marcando…») sigue habiendo «Pausa» (máx. 3 acciones)
+            if (!v.conHecha) b.addAction(0, "Pausa", accion(ctx, DescansoReceiver.ACCION_PAUSA, 2))
+            publico.setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true).setWhen(fin)
             // Android 16 (API 36): Live Update, el cronómetro sale como chip en la barra de estado.
             // Requiere POST_PROMOTED_NOTIFICATIONS, estilo estándar, sin vista propia y sin colorized.
             if (Build.VERSION.SDK_INT >= 36) {
@@ -188,7 +214,38 @@ object DescansoNotificaciones {
             }
         }
         b.addAction(0, "Cerrar", accion(ctx, DescansoReceiver.ACCION_CERRAR, 3))
+        b.setPublicVersion(publico.build())
         notificar(ctx, ID_EN_CURSO, b.build())
+    }
+
+    /** «Hecha»: pide desbloqueo del dispositivo (API 31+) antes de enviar la orden. */
+    private fun accionHecha(ctx: Context, p: ProximaSerie): NotificationCompat.Action {
+        // Va ligada a la serie visible (en la URI): el receptor ignora el toque si la próxima ya es otra
+        val datos = android.net.Uri.parse("mypr://hecha/${p.serieId}")
+        val a = NotificationCompat.Action.Builder(0, "Hecha", accion(ctx, DescansoReceiver.ACCION_HECHA, 4, datos))
+        if (Build.VERSION.SDK_INT >= 31) a.setAuthenticationRequired(true)
+        return a.build()
+    }
+
+    /** Aviso breve al terminar la última serie desde la notificación (no es en curso: se cierra solo). */
+    fun mostrarCompletado(ctx: Context) {
+        crearCanales(ctx)
+        val publico = NotificationCompat.Builder(ctx, CANAL_EN_CURSO)
+            .setSmallIcon(R.drawable.ic_stat_descanso)
+            .setContentTitle("MyPR")
+            .build()
+        val n = NotificationCompat.Builder(ctx, CANAL_EN_CURSO)
+            .setSmallIcon(R.drawable.ic_stat_descanso)
+            .setContentTitle(TextosDescanso.COMPLETADO_TITULO)
+            .setContentText(TextosDescanso.COMPLETADO_TEXTO)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publico)
+            .setContentIntent(abrirApp(ctx))
+            .setTimeoutAfter(60_000L)
+            .build()
+        notificar(ctx, ID_COMPLETADO, n)
     }
 
     fun mostrarFin(ctx: Context, comoAlarma: Boolean, ejercicio: String? = null, siguiente: String? = null) {
@@ -213,6 +270,10 @@ object DescansoNotificaciones {
 
     fun quitarEnCurso(ctx: Context) {
         NotificationManagerCompat.from(ctx).cancel(ID_EN_CURSO)
+    }
+
+    fun quitarCompletado(ctx: Context) {
+        NotificationManagerCompat.from(ctx).cancel(ID_COMPLETADO)
     }
 
     fun quitarFin(ctx: Context) {

@@ -61,7 +61,7 @@ class PatronesHapticoTest {
         val s = PatronesHaptico.escalarOnda(PatronesHaptico.HECHA, Intensidad.SUAVE)!!.amplitudes.max()
         val f = PatronesHaptico.escalarOnda(PatronesHaptico.HECHA, Intensidad.FUERTE)!!.amplitudes.max()
         assertTrue(s < f)
-        assertEquals(200, f)
+        assertEquals(255, f)
     }
 
     @Test fun viaSegunDispositivo() {
@@ -138,5 +138,15 @@ class NotificacionesCoachTest {
         val largo = NotificacionesCoach.recortar("palabra ".repeat(100))
         assertTrue(largo.length <= NotificacionesCoach.MAX_TEXTO + 1)
         assertTrue(largo.endsWith("…"))
+    }
+
+    @Test fun losEfectosDelSistemaSoloDondeExistenYNuncaEnAlarmas() {
+        assertEquals(EfectoSistema.CONFIRM, PatronesHaptico.efectoSistema(PatronesHaptico.HECHA, 34))
+        assertEquals(EfectoSistema.CONFIRM, PatronesHaptico.efectoSistema(PatronesHaptico.HECHA, 30))
+        assertNull(PatronesHaptico.efectoSistema(PatronesHaptico.HECHA, 29))
+        assertNull(PatronesHaptico.efectoSistema(PatronesHaptico.TICK, 33))
+        assertEquals(EfectoSistema.SEGMENT_TICK, PatronesHaptico.efectoSistema(PatronesHaptico.TICK, 34))
+        assertNull(PatronesHaptico.efectoSistema(PatronesHaptico.FIN_DESCANSO, 36))
+        assertNull(PatronesHaptico.efectoSistema(PatronesHaptico.RECORD, 36))
     }
 }

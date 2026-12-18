@@ -1,7 +1,7 @@
 // Lógica pura de la pantalla de entreno: agrupación por ejercicio, siguiente serie pendiente,
 // resumen de sesión, tiempo de sesión y elección del entreno «actual».
 import { kgDisplay, mmss } from './segmentos';
-import { textoSerie, type Medida } from './medidas';
+import { textoSerie, medidaDe, type Medida } from './medidas';
 
 export interface SerieBase {
   SerieId: number;
@@ -146,4 +146,66 @@ export function textoSerieSiguiente<S extends SerieBase>(serie: S, series: S[], 
     if (s.SerieId === serie.SerieId) break;
   }
   return `Serie ${Math.max(1, n)} · ${textoSerie(serie.Kg, serie.Reps, medida)}`;
+}
+
+/**
+ * La serie que toca hacer a continuación, lista para la notificación del descanso (lo que se empuja al lado nativo).
+ * Todo el texto va ya formateado: la parte nativa no sabe de unidades.
+ */
+export interface ProximaSerie {
+  serieId: number;
+  entrenoId: number;
+  ejercicio: string;
+  /** Lo mismo que la tarjeta: «64 kg × 58 m», «80 kg × 8 reps», «45 s» */
+  texto: string;
+  /** Posición de la serie en el entreno: «24/25» */
+  contador: string;
+}
+
+export interface EjercicioInfo { Nom?: string | null; Unitat?: unknown; UsaPes?: unknown }
+
+/**
+ * Próxima serie pendiente del entreno. Con `tras` (la serie recién marcada) es la primera pendiente después de ella
+ * (como el texto «siguiente» del descanso); sin él, la primera pendiente de todas. null si todo está hecho o no hay series.
+ */
+export function proximaSerie<S extends SerieBase>(
+  series: S[],
+  esHecha: EsHecha,
+  entrenoId: number,
+  ejercicioDe: (id: number) => EjercicioInfo | undefined | null,
+  tras?: number | null,
+): ProximaSerie | null {
+  const s = tras != null ? siguienteTrasSerie(series, tras, esHecha) : siguientePendiente(series, esHecha);
+  if (!s) return null;
+  const ej = ejercicioDe(s.ExerciciId);
+  const kg = Math.round((Number(s.Kg) || 0) * 100) / 100; // sin restos de coma flotante
+  return {
+    serieId: s.SerieId,
+    entrenoId,
+    ejercicio: (ej?.Nom ?? '').trim() || 'Ejercicio',
+    texto: textoSerie(kg, s.Reps, medidaDe(ej)),
+    contador: `${series.findIndex(x => x.SerieId === s.SerieId) + 1}/${series.length}`,
+  };
+}
+
+/**
+ * Lo que necesita el descanso tras marcar `serieId` como hecha (`esHecha` ya debe contarla): ejercicio y texto de la serie
+ * siguiente para el aviso, y la serie próxima para el botón «Hecha» de la notificación (null = era la última pendiente).
+ * Una sola fuente para la tarjeta, la lista y la orden «Hecha» de la notificación.
+ */
+export function infoTrasHecha<S extends SerieBase>(
+  series: S[],
+  serieId: number,
+  esHecha: EsHecha,
+  entrenoId: number,
+  ejercicioDe: (id: number) => EjercicioInfo | undefined | null,
+): { ejercicio?: string; siguiente?: string; proxima: ProximaSerie | null } {
+  const hecha = series.find(s => s.SerieId === serieId);
+  const sig = siguienteTrasSerie(series, serieId, esHecha);
+  const ejercicio = sig ? ejercicioDe(sig.ExerciciId) : hecha ? ejercicioDe(hecha.ExerciciId) : undefined;
+  return {
+    ejercicio: ejercicio?.Nom ?? undefined,
+    siguiente: sig ? textoSerieSiguiente(sig, series, medidaDe(ejercicioDe(sig.ExerciciId))) : undefined,
+    proxima: proximaSerie(series, esHecha, entrenoId, ejercicioDe, serieId),
+  };
 }

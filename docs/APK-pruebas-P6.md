@@ -1,6 +1,6 @@
 # Pruebas en dispositivo de la háptica y los avisos (P6)
 
-Requisito: Pixel 7 (o cualquier móvil con vibrador) con el APK `versionCode 6`. **El emulador no vibra**: nada de esto se ha sentido todavía en un dispositivo real; esta lista es la primera pasada.
+Requisito: Pixel 7 (o cualquier móvil con vibrador) con el APK `versionCode 8`. **El emulador no vibra**: nada de esto se ha sentido todavía en un dispositivo real; esta lista es la primera pasada.
 Ajustes del móvil: «Vibración al tocar» activada (Ajustes > Sonido y vibración > Intensidad de vibración y respuesta háptica), modo normal.
 
 ## 1. Pantalla de calibración (Perfil > Vibración)
@@ -59,3 +59,36 @@ Ajustes del móvil: «Vibración al tocar» activada (Ajustes > Sonido y vibraci
 - Pantalla de bloqueo con «mostrar todo el contenido»: la notificación del entrenador solo dice «El entrenador ha respondido», sin texto (F3).
 - Toque en el aviso en caliente y en frío; matar el proceso y volver desde Recientes: no debe reabrir el chat viejo (F4). Enlaces fuera de la lista blanca se ignoran.
 - Fin del descanso con notificaciones denegadas: la reserva debe ser la onda larga de ~1,8 s, no unos toques cortos (F5).
+
+## 8. Notificación del descanso con «Hecha» (versionCode 8)
+Requisito: descanso activado en Perfil, notificaciones permitidas, un entreno con varias series pendientes.
+
+**Qué debe mostrar** (al marcar una serie y arrancar el descanso): título «Descanso · <ejercicio de la próxima serie>», texto «64 kg × 58 m · serie 24/25» (mismo formato que la tarjeta: kg × reps, o solo tiempo/metros según el ejercicio; coma decimal) y, desplegada, tres líneas: ejercicio, peso × cantidad y «Serie 24/25». Cronómetro en cuenta atrás. Acciones, por este orden: **Hecha · +15 s · Cerrar** (en pausa: Hecha · Seguir · Cerrar). «Pausa» ya no está en la notificación (se pausa desde la app).
+
+1. **Hecha con la app en primer plano / segundo plano**: tocar «Hecha». La notificación pasa al instante a «Marcando… · <ejercicio>» (sin botón Hecha) y, en un par de segundos, vuelve a «Descanso · …» con la serie siguiente y un descanso nuevo en marcha. Al abrir la app, la serie aparece hecha y, si era récord, el aviso de PR (solo si la pantalla de ese entreno está abierta).
+2. **Doble toque**: tocar «Hecha» muy rápido dos veces: la serie se marca una sola vez (no hay doble marca ni dos descansos).
+3. **App cerrada del todo (matada)**: con el descanso en marcha, matar la app desde Recientes y tocar «Hecha». Debe mostrar «Hecha · se guardará al abrir MyPR» (no «Marcando…»). Abrir MyPR: la serie queda marcada en pocos segundos y, si el descanso sigue, la notificación pasa a la siguiente.
+4. **WebView congelada** (app en segundo plano un buen rato, pantalla apagada): tocar «Hecha»; «Marcando…» debe pasar a «Hecha · se guardará al abrir MyPR» a los ~5 s si JS no responde. Al volver a la app, la orden se ejecuta una sola vez. Anotar cuánto tarda en confirmarse con la app en segundo plano a 10 s, 1 min y 5 min.
+5. **Sin red**: con modo avión, «Hecha» marca por la cola offline (la serie aparece hecha y «N sin enviar»); al volver la red se sincroniza una sola vez.
+6. **Última serie**: marcar «Hecha» en la última pendiente. La notificación en curso desaparece, no arranca descanso y aparece «Entreno completado» (se cierra sola al minuto).
+7. **Serie ya hecha desde la app**: con el descanso en marcha, marcar la próxima serie desde la tarjeta y luego tocar «Hecha» de una notificación antigua (o tocarla justo a la vez): no debe marcar la siguiente ni desmarcar nada.
+8. **Cambios en la app**: desmarcar la serie anterior, editar peso/reps de la próxima o cambiar de entreno: la notificación debe reflejar la serie correcta (puede tardar un instante). Un descanso arrancado a mano (botón del temporizador) también lleva «Hecha» si hay un entreno abierto en las últimas 3 h.
+9. **Pantalla de bloqueo, dos variantes** (Ajustes > Pantalla de bloqueo > Notificaciones):
+   - «Ocultar contenido sensible» (o «No mostrar notificaciones» en la parte privada): con el móvil bloqueado solo se ve «Descanso» + cronómetro (o «En pausa · m:ss»), sin ejercicio, pesos ni botones. Es VISIBILITY_PRIVATE con versión pública, igual que el aviso del entrenador. Probar también con la pantalla siempre activa (AOD).
+   - «Mostrar todo el contenido»: Android enseña la notificación completa en el bloqueo (ejercicio, pesos y botones). Es decisión del usuario del sistema, no de la app. Comprobar también en un móvil actualizado desde la versión 7 (no instalación limpia), con «Ocultar contenido sensible».
+10. **Desbloqueo**: con el móvil bloqueado y «Mostrar todo el contenido», tocar «Hecha»: en Android 12 o superior debe pedir desbloquear antes de marcar (setAuthenticationRequired). **En Android 8-11 esa protección no existe** y «Hecha» se puede tocar con la pantalla bloqueada (minSdk 26; el Pixel 7 no se ve afectado).
+10b. **Botón obsoleto / rebote**: con una notificación de la serie A que sigue en pantalla, marcar A desde la app y tocar enseguida el «Hecha» antiguo: no debe marcar la serie B (el botón va ligado a la serie que se veía). Dos toques en menos de 1,5 s: una sola marca.
+10c. **Otro entreno**: con el descanso en marcha, abrir un entreno antiguo con series sin marcar: la notificación sigue mostrando la serie del entreno en curso.
+10d. **Arranque en frío**: matar la app con el descanso en marcha, tocar «Hecha» y abrir MyPR directamente en la pantalla de ese entreno con mala cobertura: la serie debe quedar marcada (la orden no se pierde mientras carga).
+10e. **«+15 s» justo tras «Hecha»**: tocar «Hecha» y a continuación «+15 s» o «Cerrar» en menos de 1 s: deben responder sin esperar.
+11. **TalkBack**: la notificación se lee con ejercicio, peso y «Serie 24/25»; los botones se anuncian «Hecha», «+15 s», «Cerrar».
+12. **Fin del descanso**: el aviso «Descanso terminado» sigue como antes (sin botón Hecha: ver límites).
+
+**Compromisos y límites conocidos**
+- Con el móvil bloqueado no se ve nada del entreno ni se puede marcar: hace falta desbloquear. Es deliberado (privacidad y evitar marcados accidentales en el bolsillo).
+- La orden se guarda siempre primero en el lado nativo (SharedPreferences, sin duplicados por serie, caduca a las 12 h); si el proceso muere no se pierde. JS la ejecuta y la confirma; si JS no puede (WebView congelada, sin sesión), queda pendiente hasta abrir/reanudar la app. Sin sesión iniciada la orden no se ejecuta (se conserva).
+- Con la pantalla del entreno abierta, la orden usa exactamente la función del botón de la tarjeta (incluido el aviso de PR). Sin ella se marca directamente en la cola offline: sin aviso de PR en el momento, el récord se confirma al sincronizar.
+- Con la app matada solo cabe una orden «Hecha» (la notificación pasa a «se guardará al abrir MyPR» y no se puede marcar la siguiente ni arranca descanso nuevo hasta abrir la app).
+- Tras una orden desde la notificación la háptica «hecha» solo se nota si la app está a la vista; con la app en segundo plano normalmente no vibra.
+- «Hecha» solo existe en la notificación en curso del descanso; el aviso de fin («¡A por la siguiente serie!») no lo lleva.
+- No probado en dispositivo real (solo compilación y tests unitarios): todo lo anterior es la primera pasada.

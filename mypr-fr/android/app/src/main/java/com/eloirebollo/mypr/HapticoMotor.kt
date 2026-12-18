@@ -9,6 +9,7 @@ import android.os.VibratorManager
 import android.media.AudioAttributes
 import android.provider.Settings
 import android.util.Log
+import android.view.View
 
 /**
  * Reproduce los patrones en el vibrador. La lógica (qué patrón, qué escala, qué vía) está en PatronesHaptico;
@@ -68,7 +69,17 @@ object HapticoMotor {
     }
 
     /** Devuelve la vía usada, o null si no se reprodujo (apagado, sin vibrador, ajuste del sistema o error). */
-    fun reproducir(ctx: Context, patron: Patron, intensidad: Intensidad = HapticoAlmacen.intensidad(ctx)): Via? {
+    fun reproducir(ctx: Context, patron: Patron, intensidad: Intensidad = HapticoAlmacen.intensidad(ctx), vista: View? = null): Via? {
+        // Efecto del sistema (afinado por el fabricante, estilo Apple): respeta el ajuste táctil del sistema y solo se apaga con «Desactivada»
+        val sistema = PatronesHaptico.efectoSistema(patron, Build.VERSION.SDK_INT)
+        if (vista != null && sistema != null && intensidad != Intensidad.APAGADO) {
+            try {
+                vista.post { try { vista.performHapticFeedback(sistema.constante()) } catch (t: Throwable) { Log.w(TAG, "performHapticFeedback", t) } }
+                return Via.SISTEMA
+            } catch (t: Throwable) {
+                Log.w(TAG, "No se pudo lanzar el efecto del sistema", t)
+            }
+        }
         val v = vibrador(ctx)
         val hay = v?.hasVibrator() == true
         if (v == null || !PatronesHaptico.debeVibrar(intensidad, patron, hapticoSistema(ctx), hay)) return null
@@ -85,6 +96,7 @@ object HapticoMotor {
                     VibrationEffect.createWaveform(o.tiemposMs.toLongArray(), o.amplitudes.toIntArray(), -1)
                 }
                 Via.PREDEFINIDO -> VibrationEffect.createPredefined(predefinido(patron.predefinido))
+                Via.SISTEMA -> error("La vía SISTEMA no pasa por el vibrador") // viaPara nunca la devuelve
                 Via.ONDA_SIMPLE -> VibrationEffect.createWaveform(patron.onda.tiemposMs.toLongArray(), -1)
             }
             lanzar(v, efecto, patron.esAlarma)

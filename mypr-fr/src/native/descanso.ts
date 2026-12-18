@@ -1,6 +1,7 @@
 // Temporizador de descanso nativo (plugin Kotlin `Descanso`). En la web es un no-op.
 // Solo importa @capacitor/core: useRestTimer lo carga y no puede arrastrar el store de auth (ciclo).
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import type { ProximaSerie } from '../utils/entreno';
 
 /** Estado nativo del descanso; `activo: false` = no hay ninguno (nunca existió, se cerró o ya sonó el fin). */
 export interface EstadoNativo {
@@ -19,6 +20,23 @@ export interface OpcionesInicio {
   siguiente?: string;
   /** true: el aviso de fin suena como alarma (aunque el móvil esté en silencio) */
   sonidoComoAlarma?: boolean;
+  /** Serie que toca a continuación: la que marca el botón «Hecha» de la notificación */
+  proxima?: ProximaSerie | null;
+}
+
+/** Orden «Hecha» pulsada en la notificación y pendiente de ejecutar (guardada en el lado nativo hasta confirmarla). */
+export interface OrdenHechaNativa {
+  serieId: number;
+  entrenoId: number;
+  /** Marca de tiempo (ms) de la pulsación */
+  ts: number;
+}
+
+/** Confirmación de una orden: la notificación pasa a `proxima`, o a «Entreno completado» si `completado`. */
+export interface ConfirmacionHecha {
+  serieId: number;
+  proxima: ProximaSerie | null;
+  completado: boolean;
 }
 
 /** Lo que dice el lado nativo sobre si el aviso de fin podrá verse y oírse. */
@@ -45,6 +63,14 @@ export interface AvisoDescanso {
   permisos(): Promise<PermisosDescanso | null>;
   /** Pide el permiso de notificaciones (o abre los ajustes si ya no se puede preguntar). */
   solicitarPermisos(): Promise<PermisosDescanso | null>;
+  /** Empuja la serie que toca a continuación (null = ya no queda ninguna). Sin descanso en marcha solo se guarda. */
+  actualizarProxima(p: ProximaSerie | null): Promise<void>;
+  /** Órdenes «Hecha» pulsadas en la notificación que JS aún no ha confirmado. */
+  ordenesHecha(): Promise<OrdenHechaNativa[]>;
+  /** Borra la orden (ejecutada o descartada) y actualiza la notificación. */
+  confirmarHecha(c: ConfirmacionHecha): Promise<void>;
+  /** Llega una orden «Hecha» (con retención nativa: también las pulsadas antes de registrar el oyente). */
+  alHecha(cb: (o: OrdenHechaNativa) => void): Promise<() => void>;
   /** Retira solo el aviso de fin de la bandeja; NO cancela la alarma ni el descanso en curso. */
   quitarAvisoFin(): Promise<void>;
   pausar(o: { restanteMs: number }): Promise<void>;
@@ -66,6 +92,10 @@ export const avisoDescansoWeb: AvisoDescanso = {
   iniciar: async () => null,
   permisos: async () => null,
   solicitarPermisos: async () => null,
+  actualizarProxima: async () => {},
+  ordenesHecha: async () => [],
+  confirmarHecha: async () => {},
+  alHecha: async () => () => {},
   quitarAvisoFin: async () => {},
   pausar: async () => {},
   reanudar: async () => {},
@@ -86,8 +116,21 @@ interface PluginDescanso {
   permisos(): Promise<unknown>;
   solicitarPermisos(): Promise<unknown>;
   quitarAvisoFin(): Promise<void>;
+  actualizarProxima(o: { proxima: ProximaSerie | null }): Promise<void>;
+  ordenesHecha(): Promise<{ ordenes?: unknown }>;
+  confirmarHecha(c: ConfirmacionHecha): Promise<void>;
   addListener(evento: 'cambio', cb: (e: EstadoNativo) => void): Promise<PluginListenerHandle>;
+  addListener(evento: 'hecha', cb: (o: OrdenHechaNativa) => void): Promise<PluginListenerHandle>;
 }
+
+/** Orden válida a partir de lo que llega del plugin; null si le falta algo. */
+export const normalizarOrden = (r: unknown): OrdenHechaNativa | null => {
+  if (!r || typeof r !== 'object') return null;
+  const o = r as Record<string, unknown>;
+  const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  if (!num(o.serieId) || !num(o.entrenoId)) return null;
+  return { serieId: o.serieId, entrenoId: o.entrenoId, ts: num(o.ts) ? o.ts : 0 };
+};
 
 /** Envuelve un plugin (el real o uno falso en los tests) con la interfaz AvisoDescanso. */
 export const crearAvisoNativo = (
@@ -99,6 +142,16 @@ export const crearAvisoNativo = (
   permisos: async () => normalizarPermisos(await plugin.permisos()),
   solicitarPermisos: async () => normalizarPermisos(await plugin.solicitarPermisos()),
   quitarAvisoFin: () => plugin.quitarAvisoFin(),
+  actualizarProxima: (p) => plugin.actualizarProxima({ proxima: p }),
+  ordenesHecha: async () => {
+    const r = await plugin.ordenesHecha();
+    return Array.isArray(r?.ordenes) ? r.ordenes.map(normalizarOrden).filter((o): o is OrdenHechaNativa => o !== null) : [];
+  },
+  confirmarHecha: (c) => plugin.confirmarHecha(c),
+  alHecha: async (cb) => {
+    const h = await plugin.addListener('hecha', (o) => { const n = normalizarOrden(o); if (n) cb(n); });
+    return () => { void h.remove(); };
+  },
   pausar: (o) => plugin.pausar(o),
   reanudar: (o) => plugin.reanudar(o),
   ajustar: (o) => plugin.ajustar(o),
