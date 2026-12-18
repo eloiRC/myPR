@@ -104,7 +104,7 @@ onBeforeUnmount(liberar);
   display: flex;
   flex-direction: column;
   background: var(--n1);
-  border: 1px solid var(--n3);
+  border: 1px solid var(--n4);
   border-bottom: none;
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   padding-bottom: env(safe-area-inset-bottom);
@@ -150,7 +150,7 @@ onBeforeUnmount(liberar);
   color: var(--n7);
   cursor: pointer;
 }
-.sheet-close:hover { background: var(--n2); color: var(--n8); }
+.sheet-close:hover { background: var(--n3); color: var(--n8); }
 .sheet-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 1rem; }
 .sheet-foot { padding: 0.75rem 1rem; border-top: 1px solid var(--n3); }
 

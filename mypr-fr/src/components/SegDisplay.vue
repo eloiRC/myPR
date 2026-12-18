@@ -20,7 +20,7 @@ const celdas = computed<Celda[]>(() => celdasDe(texto.value));
 const ariaLabel = computed(() => props.label ?? texto.value.replace('.', ','));
 
 // Geometría en una caja de 60×100: segmentos hexagonales de grosor T
-const T = 10;
+const T = 14;
 const G = 2;
 const L = 10, R = 50, TOP = 10, MID = 50, BOT = 90;
 const h = (x1: number, x2: number, cy: number) =>
@@ -46,11 +46,11 @@ const TODOS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
         <polygon v-for="s in TODOS" :key="s" :points="SEG[s]" :class="segmentosDe(c.char).includes(s) ? 'on' : 'off'" />
       </svg>
       <svg v-else-if="c.tipo === 'punto'" class="seg-cell seg-cell--narrow" viewBox="0 0 16 100" aria-hidden="true">
-        <rect x="3" y="83" width="10" height="10" class="on" />
+        <rect x="1" y="81" width="14" height="14" class="on" />
       </svg>
       <svg v-else-if="c.tipo === 'dospuntos'" class="seg-cell seg-cell--narrow" viewBox="0 0 16 100" aria-hidden="true">
-        <rect x="3" y="28" width="10" height="10" class="on" />
-        <rect x="3" y="62" width="10" height="10" class="on" />
+        <rect x="1" y="26" width="14" height="14" class="on" />
+        <rect x="1" y="60" width="14" height="14" class="on" />
       </svg>
       <span v-else class="seg-gap" aria-hidden="true"></span>
     </template>
@@ -71,7 +71,7 @@ const TODOS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 .seg-cell--narrow { width: 0.16em; }
 .seg-gap { display: inline-block; width: 0.3em; }
 .seg .on { fill: currentColor; }
-.seg .off { fill: var(--n3); }
+.seg .off { fill: var(--seg-off); }
 .seg--noghost .off { fill: transparent; }
 /* Colores forzados: el sistema pinta todos los segmentos igual; los apagados se distinguen por opacidad */
 @media (forced-colors: active) {

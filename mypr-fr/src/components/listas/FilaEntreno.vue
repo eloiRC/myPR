@@ -36,7 +36,7 @@ const emit = defineEmits<{ (e: 'abrir'): void; (e: 'menu'): void }>();
   box-shadow: var(--bevel);
   margin-bottom: 0.5rem;
 }
-.fila:hover { background: var(--n2); border-color: var(--n4); }
+.fila:hover { background: var(--n3); border-color: var(--n4); }
 .fila-main {
   flex: 1;
   min-width: 0;

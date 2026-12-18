@@ -84,8 +84,10 @@ const ayuda = computed(() => {
   cursor: pointer;
 }
 .segmento-btn + .segmento-btn { border-left: 1px solid var(--n4); }
-.segmento-btn.activo { background: var(--n8); color: var(--n0); }
-.segmento-btn:focus-visible { outline: 2px solid var(--led-amber); outline-offset: -3px; }
+/* Activo: relleno n3 con texto y filete lima (10,3:1); el blanco pleno era lo más brillante de la pantalla */
+.segmento-btn.activo { background: var(--n3); color: var(--led-amber); box-shadow: inset 0 0 0 1px var(--led-amber); }
+/* Foco: aro n8 dentro del botón, visible tanto sobre n1 como sobre el relleno activo */
+.segmento-btn:focus-visible { outline: 2px solid var(--n8); outline-offset: -4px; }
 .ayuda { margin: 0; font-size: 0.85rem; color: var(--n6); }
 .aviso {
   margin: 0;

@@ -534,7 +534,7 @@ onMounted(() => {
   text-transform: uppercase;
   cursor: pointer;
 }
-.filtro:hover:not(.active) { background: var(--n2); color: var(--n8); }
+.filtro:hover:not(.active) { background: var(--n3); color: var(--n8); }
 .filtro.active { background: var(--led-amber); border-color: var(--led-amber); color: var(--on-amber); }
 .filtro:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 2px; }
 

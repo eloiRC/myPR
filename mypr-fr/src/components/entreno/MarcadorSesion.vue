@@ -186,7 +186,7 @@ const posEtiqueta = computed(() => {
   color: var(--n7);
   cursor: pointer;
 }
-.icono:hover { background: var(--n2); color: var(--n8); }
+.icono:hover { background: var(--n3); color: var(--n8); }
 .nombre { flex: 1; min-width: 0; margin: 0; font-size: inherit; }
 .nombre-btn, .nombre-input {
   width: 100%;
@@ -209,7 +209,7 @@ const posEtiqueta = computed(() => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.nombre-btn:hover { background: var(--n2); }
+.nombre-btn:hover { background: var(--n3); }
 .nombre-input {
   padding: 0 0.5rem;
   background: var(--n0);
@@ -266,7 +266,8 @@ const posEtiqueta = computed(() => {
 .tira:focus-visible { outline: 2px solid var(--led-amber); outline-offset: -2px; border-radius: var(--radius-sm); }
 .celda { flex: 1; min-width: 1px; height: 6px; background: var(--n3); border-radius: 1px; pointer-events: none; }
 .celda--hecha { background: var(--judge-white); }
-.celda--actual { background: var(--led-amber); }
+/* En curso: más alta que las hechas (6 px) aunque no sea el cursor, para no depender solo del tono */
+.celda--actual { background: var(--led-amber); height: 10px; }
 .celda--corte { margin-left: 4px; }
 /* Cursor: la serie que se está viendo, más alta que el resto */
 .celda--cursor { height: 16px; box-shadow: 0 0 0 1px var(--n8); }

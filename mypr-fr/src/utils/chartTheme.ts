@@ -5,9 +5,9 @@
 
 export const CHART_COLORS = {
   // Los datos se dibujan en tinta suave (n7): el ámbar se reserva para lo accionable o en curso
-  accent: '#463C54' /* --n7 */,
-  pr: '#241B2F' /* --judge-white (tinta, = --n8) */,
-  surface: '#FBF9F4' /* --n1 */,
+  accent: '#AEB6C4' /* --n7 */,
+  pr: '#F2F4F8' /* --judge-white (tinta, = --n8) */,
+  surface: '#171A21' /* --n1 */,
 } as const;
 
 let themed = false;
@@ -22,8 +22,8 @@ export function applyChartTheme() {
   const d = ChartJS.defaults;
   d.font.family = "'Barlow', system-ui, -apple-system, sans-serif";
   d.font.size = 12;
-  d.color = '#6B6078' /* --n6 */;
-  d.borderColor = '#E2DACB' /* --n3 */;
+  d.color = '#8F98A8' /* --n6 */;
+  d.borderColor = '#2A2F3B' /* --n3 */;
 
   // defaults.set crea la ruta aunque ese tipo de elemento aún no esté registrado
   d.set('elements.line', {
@@ -43,15 +43,15 @@ export function applyChartTheme() {
   });
 
   d.set('plugins.tooltip', {
-    backgroundColor: '#FBF9F4' /* --n1 */,
-    borderColor: '#CFC6B6' /* --n4 */,
+    backgroundColor: '#2A2F3B' /* --n3: se separa del panel n1 */,
+    borderColor: '#6F7889' /* --n5 */,
     borderWidth: 1,
     cornerRadius: 4,
     padding: { x: 12, y: 10 },
     caretSize: 6,
     displayColors: false,
-    titleColor: '#241B2F' /* --n8 */,
-    bodyColor: '#241B2F' /* --n8 */,
+    titleColor: '#F2F4F8' /* --n8 */,
+    bodyColor: '#F2F4F8' /* --n8 */,
     titleFont: { weight: '600' },
     bodyFont: { weight: '700', size: 13 },
   });
@@ -91,7 +91,7 @@ export function roundedChartOptions(opts: { yTitle?: string; tooltipLabel: (valu
       y: {
         beginAtZero: true,
         border: { display: false, dash: [4, 6] },
-        grid: { color: '#E2DACB' /* --n3 */, drawTicks: false },
+        grid: { color: '#2A2F3B' /* --n3 */, drawTicks: false },
         ticks: { padding: 10, maxTicksLimit: 5 },
         title: opts.yTitle ? { display: true, text: opts.yTitle } : { display: false },
       },

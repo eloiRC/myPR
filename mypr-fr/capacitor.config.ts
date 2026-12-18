@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from '@capacitor/cli'
 
-// Paleta C: fondo n0 #F6F2EA (ver src/style.css)
+// Paleta D «pizarra y lima»: fondo n0 #0E1014 (ver src/style.css)
 const config: CapacitorConfig = {
   appId: 'com.eloirebollo.mypr',
   appName: 'MyPR',
@@ -8,6 +8,8 @@ const config: CapacitorConfig = {
   android: {
     // Solo https, sin tráfico en claro
     allowMixedContent: false,
+    // El WebView pinta blanco por defecto: sin esto hay destello al recargar o restaurar la actividad
+    backgroundColor: '#0E1014',
   },
   server: {
     androidScheme: 'https',
@@ -16,19 +18,19 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 0,
       launchAutoHide: false,
-      backgroundColor: '#F6F2EA',
+      backgroundColor: '#0E1014',
       androidScaleType: 'CENTER_INSIDE',
       showSpinner: false,
     },
-    // Android 15+ es de borde a borde: el color de la barra lo da el fondo de la web (paleta C).
+    // Android 15+ es de borde a borde: el color de la barra lo da el fondo de la web (paleta D).
     // 'native' + viewport-fit=cover => env(safe-area-inset-*) con los valores reales (o relleno nativo en WebView antiguo).
     SystemBars: {
       insetsHandling: 'native',
       initialViewportFitValueHint: 'cover',
-      style: 'LIGHT', // iconos oscuros sobre fondo claro
+      style: 'DARK', // iconos claros sobre fondo oscuro
     },
     StatusBar: {
-      style: 'LIGHT',
+      style: 'DARK',
     },
   },
 }

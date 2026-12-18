@@ -230,7 +230,7 @@ const enviar = () => {
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
-.btn-cuadrado:hover { background: var(--n2); border-color: var(--n5); }
+.btn-cuadrado:hover { background: var(--n3); border-color: var(--n5); }
 
 .ultima { margin: -0.25rem 0 0; font-size: 0.85rem; color: var(--n7); }
 .ultima strong { color: var(--n8); font-variant-numeric: tabular-nums; }

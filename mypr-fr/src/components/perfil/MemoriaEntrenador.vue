@@ -280,7 +280,7 @@ textarea.memory-text:focus { outline: none; border-color: var(--led-amber); box-
   background: none; border: 0; border-radius: var(--radius-sm); color: var(--n7); cursor: pointer;
   font-family: var(--font-display); font-size: 0.9rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
 }
-.mem-act:hover:not(:disabled) { background: var(--n2); color: var(--n8); }
+.mem-act:hover:not(:disabled) { background: var(--n3); color: var(--n8); }
 .mem-act--danger:hover:not(:disabled) { background: var(--led-red-dim); color: var(--led-red); }
 .mem-act:disabled { opacity: 0.5; cursor: default; }
 

@@ -101,12 +101,14 @@
 }
 
 .detalle-entreno .segmento-btn.activo {
-    background: var(--n8);
-    color: var(--n0);
+    background: var(--n3);
+    color: var(--led-amber);
+    box-shadow: inset 0 0 0 1px var(--led-amber);
 }
 
 .detalle-entreno .segmento-btn:focus-visible {
-    outline-offset: -3px;
+    outline: 2px solid var(--n8);
+    outline-offset: -4px;
 }
 
 .detalle-entreno .terminar {

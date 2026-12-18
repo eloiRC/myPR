@@ -44,7 +44,7 @@ const emit = defineEmits<{ (e: 'abrir'): void; (e: 'editar'): void }>();
   box-shadow: var(--bevel);
   margin-bottom: 0.5rem;
 }
-.fe:hover { background: var(--n2); border-color: var(--n4); }
+.fe:hover { background: var(--n3); border-color: var(--n4); }
 .fe-main {
   flex: 1;
   min-width: 0;

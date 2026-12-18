@@ -537,7 +537,7 @@ onMounted(loadEjercicio);
   color: var(--n7);
   cursor: pointer;
 }
-.icono:hover:not(:disabled) { background: var(--n2); color: var(--n8); }
+.icono:hover:not(:disabled) { background: var(--n3); color: var(--n8); }
 .icono:disabled { opacity: 0.35; cursor: not-allowed; }
 .icono:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 2px; }
 
@@ -611,7 +611,7 @@ onMounted(loadEjercicio);
   text-align: left;
   cursor: pointer;
 }
-.fila-pr:hover { background: var(--n2); border-color: var(--n4); }
+.fila-pr:hover { background: var(--n3); border-color: var(--n4); }
 .fila-pr:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 2px; }
 .fila-pr-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
 .fila-pr-nombre {

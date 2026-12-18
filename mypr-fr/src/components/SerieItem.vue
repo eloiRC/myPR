@@ -3,7 +3,7 @@
 // Toque = marcar hecha. Pulsación larga (~450 ms) = levantar la fila y arrastrarla sobre otra para reordenar.
 // En escritorio se mantiene el arrastre HTML5 con el ratón.
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
-import { Pencil, Timer } from 'lucide-vue-next';
+import { Check, Pencil, Timer } from 'lucide-vue-next';
 import { textoDescanso } from '../composables/useRestTimer';
 import { kgTexto } from '../utils/entreno';
 import { MEDIDA_DEFECTO, cantidadDisplay, etiquetaCorta, textoSerie, type Medida } from '../utils/medidas';
@@ -201,7 +201,7 @@ const resumenAria = computed(() =>
           <span v-if="descanso" class="fila-descanso" title="Descanso propio de esta serie"><Timer :size="13" :stroke-width="2" />{{ descanso }}</span>
         </span>
       </span>
-      <span class="luz" :class="{ 'luz--hecha': completada, 'luz--actual': actual && !completada }" aria-hidden="true"></span>
+      <span class="luz" :class="{ 'luz--hecha': completada, 'luz--actual': actual && !completada }" aria-hidden="true"><Check v-if="completada" :size="12" :stroke-width="4" /></span>
     </button>
     <button type="button" class="fila-editar" :aria-label="`Editar serie ${n}`" @click.stop="emit('edit', serie)">
       <Pencil :size="18" :stroke-width="2" aria-hidden="true" />
@@ -292,19 +292,25 @@ const resumenAria = computed(() =>
   line-height: 1.35;
 }
 
-/* Estado de la serie: pendiente (aro) · en curso (ámbar) · hecha (blanco de jueces) */
+/* Estado de la serie, por forma además de por tono:
+   pendiente (aro vacío) · en curso (punto ámbar con halo) · hecha (disco blanco de jueces con check) */
 .luz {
-  width: 1.05rem;
-  height: 1.05rem;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
   border-radius: 50%;
   border: 2px solid var(--n5);
   background: transparent;
+  color: var(--n0);
 }
-.luz--actual { border-color: var(--led-amber); background: var(--led-amber); }
+.luz--actual { border-color: var(--led-amber); background: var(--led-amber); box-shadow: inset 0 0 0 2px var(--n1); }
 .luz--hecha { border-color: var(--judge-white); background: var(--judge-white); }
 
 .fila--hecha .kg, .fila--hecha .reps { color: var(--n7); }
-.fila--hecha .fila-num { color: var(--n5); }
+/* Fila destino del arrastre: n6 sobre lima tenue da 4,45:1; n7 sube el contraste */
+.fila.serie-drop-target .fila-num, .fila.serie-drop-target .uds, .fila.serie-drop-target .por { color: var(--n7); }
 
 .fila-editar {
   flex: 0 0 var(--touch-min);
@@ -320,5 +326,5 @@ const resumenAria = computed(() =>
 }
 .fila-editar:hover { background: var(--n3); color: var(--n8); }
 .fila-toque:focus-visible, .fila-editar:focus-visible { outline-offset: -3px; }
-.fila-toque:hover { background: var(--n2); }
+.fila-toque:hover { background: var(--n3); }
 </style>

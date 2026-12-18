@@ -121,6 +121,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
           </div>
 
           <p class="carga">
+            <span v-if="hecha(serie.SerieId)" class="hecha-tag"><Check :size="14" :stroke-width="3.25" aria-hidden="true" />HECHA</span>
             <span v-if="serie.PR" class="pr-tag">PR</span>
             <template v-if="medida.usaPes">{{ cargaTotal }} kg en total</template>
             <span v-if="serie.DescansoSeg != null" class="descanso" title="Descanso propio de esta serie"><Timer :size="15" :stroke-width="2" />{{ textoDescanso(serie.DescansoSeg) }}</span>
@@ -165,6 +166,20 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
   font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--judge-white);
+}
+/* Hecha: relleno blanco de jueces + check (forma y texto, no solo el tono de las cifras) */
+.hecha-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.4rem;
+  border-radius: var(--radius-sm);
+  background: var(--judge-white);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--n0);
+  line-height: 1.5;
 }
 .ejercicio {
   max-width: 100%;

@@ -188,7 +188,7 @@ const MODOS = [['series', 'Series'], ['reps', 'Reps'], ['carga', 'Carga (kg)']] 
 .area:focus { outline: none; border-color: var(--led-amber); box-shadow: 0 0 0 1px var(--led-amber); }
 .estrellas-edit { display: flex; gap: 0.25rem; }
 .estrella { min-width: var(--touch-min); min-height: var(--touch-min); display: grid; place-items: center; background: none; border: none; border-radius: var(--radius-sm); cursor: pointer; }
-.estrella:hover { background: var(--n2); }
+.estrella:hover { background: var(--n3); }
 .nota { margin: 0; font-size: 0.8rem; color: var(--n6); }
 .error { margin: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--led-red); border-radius: var(--radius-sm); background: var(--led-red-dim); color: var(--led-red); font-size: 0.9rem; }
 .acciones { display: flex; gap: 0.5rem; margin-top: 0.5rem; }

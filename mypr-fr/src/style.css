@@ -2,29 +2,35 @@
 /* Fuentes: Barlow y Barlow Condensed autoalojadas (@fontsource, importadas en main.ts) */
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
+  accent-color: var(--led-amber);
   --font-display: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
   --font-sans: 'Barlow', system-ui, -apple-system, sans-serif;
 
-  /* Escala tonal fija de 9 pasos: carcasa → chapa → rótulos. No se usan grises sueltos. */
-  --n0: #F6F2EA;
-  --n1: #FBF9F4;
-  --n2: #EFE9DD;
-  --n3: #E2DACB;
-  --n4: #CFC6B6;
-  --n5: #8C8296;
-  --n6: #6B6078;
-  --n7: #463C54;
-  --n8: #241B2F;
+  /* Paleta D «pizarra y lima». Escala tonal fija de 9 pasos, de oscuro (página) a claro (tinta).
+     n0 página, n1 tarjeta, n2 banda/hundido, n3 borde, n4 borde fuerte, n5 borde de control,
+     n6 texto atenuado, n7 texto secundario, n8 tinta. No se usan grises sueltos. */
+  --n0: #0E1014;
+  --n1: #171A21;
+  --n2: #12151B;
+  --n3: #2A2F3B;
+  --n4: #3A4150;
+  --n5: #6F7889;
+  --n6: #8F98A8;
+  --n7: #AEB6C4;
+  --n8: #F2F4F8;
 
-  /* Pilotos: ámbar = vivo o accionable; rojo = alarma o borrar; blanco de jueces = hecha / válida / PR */
-  --led-amber: #7A40B5;
-  --led-amber-hover: #6A33A3;
-  --led-amber-dim: rgba(122, 64, 181, 0.10);
-  --on-amber: #FFFFFF;
-  --led-red: #B3342A;
-  --led-red-dim: rgba(179, 52, 42, 0.10);
-  --judge-white: #241B2F;
+  /* Pilotos: lima = vivo o accionable; coral = alarma, borrar o descanso; blanco de jueces (tinta) = hecha / válida / PR */
+  --led-amber: #C8F23A;
+  --led-amber-hover: #B4DB2E;
+  --led-amber-dim: rgba(200, 242, 58, 0.12);
+  --on-amber: #0E1014;
+  --led-red: #FF7A6B;
+  --led-red-dim: rgba(255, 122, 107, 0.12);
+  --on-red: #0E1014;
+  --judge-white: #F2F4F8;
+  /* Segmentos apagados del display: casi invisibles sobre la tarjeta */
+  --seg-off: #232733;
 
   /* Alias semánticos (los usan las pantallas existentes) */
   --bg-primary: var(--n0);
@@ -41,16 +47,16 @@
   --border-control: var(--n5);
   /* Alojamiento hundido: relleno n2 con sombra interior tenue de tinta */
   --well-bg: var(--n2);
-  --well-shadow: inset 0 1px 3px rgba(36, 27, 47, 0.18);
+  --well-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
   --accent-primary: var(--led-amber);
   --accent-primary-hover: var(--led-amber-hover);
-  --accent-primary-dark: #5F2D94;
+  --accent-primary-dark: #9FC21F;
   --accent-secondary: var(--led-red);
   --accent-glow: transparent;
   --on-accent: var(--on-amber);
   --error: var(--led-red);
   --pr: var(--judge-white);
-  --pr-strong: #3A2F49;
+  --pr-strong: #FFFFFF;
   --success: var(--judge-white);
   --warning: var(--led-amber);
 
@@ -63,11 +69,11 @@
   --radius-lg: 6px;
 
   /* Sin halos: solo bisel de chapa y sombras con desplazamiento */
-  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --shadow-sm: 0 0 0 1px var(--n4);
   --shadow-md: 0 0 0 1px var(--n4);
   --shadow-lg: 0 0 0 1px var(--n4);
-  --scrim: rgba(36, 27, 47, 0.45);
+  --scrim: rgba(0, 0, 0, 0.65);
 
   --space-page-x: 1rem;
   --space-footer: 1.5rem;
@@ -207,7 +213,7 @@ body::before {
 
 .list-card:hover {
   border-color: var(--n4);
-  background: var(--n2);
+  background: var(--n3);
 }
 
 .list-card-body {
@@ -315,6 +321,12 @@ textarea {
   caret-color: var(--accent-primary-hover);
 }
 
+/* El placeholder del navegador (#757575) queda fuera de la escala y a 3,8-4,1:1; n6 da 6,5:1 sobre n0 */
+::placeholder {
+  color: var(--n6);
+  opacity: 1;
+}
+
 /* Autorrelleno del navegador: sin el azul/amarillo por defecto, con los tonos de la app */
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
@@ -350,7 +362,7 @@ textarea:-webkit-autofill {
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: var(--n2);
+  background: var(--n3);
   border-color: var(--n5);
 }
 
@@ -630,7 +642,7 @@ textarea.prompt-input:focus {
 
 .toast-error {
   background: var(--led-red);
-  color: var(--judge-white);
+  color: var(--on-red);
 }
 
 @keyframes toast-in {

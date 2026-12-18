@@ -2,7 +2,7 @@
 // Uso: yarn apk:assets   (usa «sharp», disponible en node_modules de la raíz del repo; no es dependencia del front)
 // - Primer plano adaptativo: el logo (mancuerna + «mypr») con fondo transparente por diferencia con el fondo oscuro.
 // - Fondo adaptativo: el azul casi negro del icono. Monocromo: el mismo logo en blanco (iconos con tema de Android 13+).
-// - Splash: fondo paleta C (#F6F2EA) con la ficha del icono centrada.
+// - Splash: fondo paleta D (#0E1014) con la ficha del icono centrada.
 import sharp from 'sharp'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +14,7 @@ const res = path.join(aqui, '../android/app/src/main/res')
 
 const FONDO = { r: 21, g: 22, b: 31 } // #15161F, color medio del fondo del icono
 const FONDO_HEX = '#15161F'
-const PALETA_C = '#F6F2EA'
+const PALETA_C = '#0E1014' // paleta D (nombre histórico de la constante)
 const LOGO = { left: 235, top: 370, width: 790, height: 510 } // mancuerna + texto dentro del PNG de 1254 px
 const FICHA = { left: 115, top: 97, width: 1026, height: 1052 } // cuadrado redondeado (sin el borde negro)
 

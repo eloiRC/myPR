@@ -346,7 +346,7 @@ onMounted(() => {
 }
 .switch-btn { flex: 1; white-space: nowrap; }
 .switch-nav { width: var(--touch-min); display: grid; place-items: center; flex-shrink: 0; }
-.switch-btn:hover:not(.active), .switch-nav:hover:not(:disabled) { color: var(--n8); background: var(--n2); }
+.switch-btn:hover:not(.active), .switch-nav:hover:not(:disabled) { color: var(--n8); background: var(--n3); }
 .switch-btn.active {
   background: var(--n3);
   border-color: var(--led-amber);
