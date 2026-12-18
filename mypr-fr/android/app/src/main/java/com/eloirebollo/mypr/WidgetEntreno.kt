@@ -5,10 +5,12 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.Configuration
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 
@@ -59,13 +61,21 @@ object WidgetEntreno {
                     o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0),
                     o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0),
                 )
+                // En vertical el alto real del widget es MAX_HEIGHT; en horizontal, MIN_HEIGHT
+                val vertical = app.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+                val alto = o.getInt(if (vertical) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                val bajo = TextosWidget.esBajo(compacto, alto)
+                Log.d(TAG, "Widget $id: vertical=$vertical minW=${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)} " +
+                    "minH=${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)} maxW=${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)} " +
+                    "maxH=${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)} compacto=$compacto bajo=$bajo")
                 val layout = if (compacto) R.layout.widget_entreno_compacto else R.layout.widget_entreno
                 if (parcial) {
                     val rv = RemoteViews(app.packageName, layout)
+                    pintarSecundario(rv, vista, bajo)
                     pintarDescanso(app, rv, vista.descanso, compacto, ahora)
                     mgr.partiallyUpdateAppWidget(id, rv)
                 } else {
-                    mgr.updateAppWidget(id, construir(app, layout, vista, compacto, ahora))
+                    mgr.updateAppWidget(id, construir(app, layout, vista, compacto, bajo, ahora))
                 }
             }
             if (!parcial) programarVencimiento(app, ahora)
@@ -100,12 +110,13 @@ object WidgetEntreno {
         )
     }
 
-    private fun construir(ctx: Context, layout: Int, v: VistaWidget, compacto: Boolean, ahora: Long): RemoteViews {
+    private fun construir(ctx: Context, layout: Int, v: VistaWidget, compacto: Boolean, bajo: Boolean, ahora: Long): RemoteViews {
         val rv = RemoteViews(ctx.packageName, layout)
         rv.setOnClickPendingIntent(R.id.w_raiz, abrirApp(ctx, v.entrenoId))
         texto(rv, R.id.w_kicker, v.kicker)
-        rv.setTextViewText(R.id.w_titulo, v.titulo)
-        texto(rv, R.id.w_detalle, v.detalle)
+        // w_titulo es el texto GRANDE y w_detalle el secundario: con una serie, el dato (64 kg × 50 m) manda y el ejercicio pasa a secundario
+        rv.setTextViewText(R.id.w_titulo, TextosWidget.principal(v))
+        pintarSecundario(rv, v, bajo)
         texto(rv, R.id.w_estado, v.estado)
 
         val boton = v.botonTexto
@@ -113,9 +124,12 @@ object WidgetEntreno {
             rv.setViewVisibility(R.id.w_hecha, View.GONE)
         } else {
             rv.setViewVisibility(R.id.w_hecha, View.VISIBLE)
-            rv.setTextViewText(R.id.w_hecha, boton)
+            rv.setTextViewText(R.id.w_hecha_texto, boton)
+            // «MARCANDO…» no cabe a 14sp en el botón estrecho
+            rv.setTextViewTextSize(R.id.w_hecha_texto, TypedValue.COMPLEX_UNIT_SP, if (boton.length > 7) 11f else 14f)
+            rv.setViewVisibility(R.id.w_hecha_icono, if (v.botonActivo) View.VISIBLE else View.GONE)
             rv.setInt(R.id.w_hecha, "setBackgroundResource", if (v.botonActivo) R.drawable.widget_boton_hecha else R.drawable.widget_boton_inactivo)
-            rv.setTextColor(R.id.w_hecha, ctx.getColor(if (v.botonActivo) R.color.widget_sobre_lima else R.color.widget_texto_suave))
+            rv.setTextColor(R.id.w_hecha_texto, ctx.getColor(if (v.botonActivo) R.color.widget_sobre_lima else R.color.widget_texto_suave))
             rv.setContentDescription(R.id.w_hecha, v.descripcionBoton ?: boton)
             if (v.botonActivo && v.serieId != null) {
                 rv.setOnClickPendingIntent(R.id.w_hecha, accionHecha(ctx, v.serieId))
@@ -126,6 +140,11 @@ object WidgetEntreno {
         }
         pintarDescanso(ctx, rv, v.descanso, compacto, ahora)
         return rv
+    }
+
+    /** Línea secundaria; con poco alto y una cuenta atrás en marcha se oculta para que quepa la franja del descanso. */
+    private fun pintarSecundario(rv: RemoteViews, v: VistaWidget, bajo: Boolean) {
+        texto(rv, R.id.w_detalle, if (bajo && v.descanso != null) null else TextosWidget.secundario(v))
     }
 
     private fun texto(rv: RemoteViews, id: Int, t: String?) {

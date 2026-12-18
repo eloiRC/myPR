@@ -70,8 +70,8 @@ object HapticoMotor {
 
     /** Devuelve la vía usada, o null si no se reprodujo (apagado, sin vibrador, ajuste del sistema o error). */
     fun reproducir(ctx: Context, patron: Patron, intensidad: Intensidad = HapticoAlmacen.intensidad(ctx), vista: View? = null): Via? {
-        // Efecto del sistema (afinado por el fabricante, estilo Apple): respeta el ajuste táctil del sistema y solo se apaga con «Desactivada»
-        val sistema = PatronesHaptico.efectoSistema(patron, Build.VERSION.SDK_INT)
+        // Efecto del sistema (afinado por el fabricante): respeta el ajuste táctil del sistema; hasta «Fuerte» solo se apaga con «Desactivada», y en «Muy fuerte»/«Máxima» se usa el patrón propio escalado
+        val sistema = PatronesHaptico.efectoSistema(patron, Build.VERSION.SDK_INT, intensidad)
         if (vista != null && sistema != null && intensidad != Intensidad.APAGADO) {
             try {
                 vista.post { try { vista.performHapticFeedback(sistema.constante()) } catch (t: Throwable) { Log.w(TAG, "performHapticFeedback", t) } }
@@ -84,7 +84,7 @@ object HapticoMotor {
         val hay = v?.hasVibrator() == true
         if (v == null || !PatronesHaptico.debeVibrar(intensidad, patron, hapticoSistema(ctx), hay)) return null
         return try {
-            val via = PatronesHaptico.viaPara(patron, Build.VERSION.SDK_INT, primitivasSoportadas(v, patron.primitivas), v.hasAmplitudeControl())
+            val via = PatronesHaptico.viaPara(patron, Build.VERSION.SDK_INT, primitivasSoportadas(v, patron.primitivas), v.hasAmplitudeControl(), intensidad)
             val efecto = when (via) {
                 Via.COMPOSICION -> {
                     val c = VibrationEffect.startComposition()

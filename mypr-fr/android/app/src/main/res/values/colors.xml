@@ -2,6 +2,10 @@
 <resources>
     <!-- Widget del entreno: paleta de la app (pizarra, lima, coral) -->
     <color name="widget_fondo">#12151B</color>
+    <color name="widget_fondo_arriba">#171B23</color>
+    <color name="widget_fondo_abajo">#10131A</color>
+    <color name="widget_franja">#1D222C</color>
+    <color name="widget_coral_suave">#26FF7A6B</color>
     <color name="widget_borde">#2A303B</color>
     <color name="widget_lima">#C8F23A</color>
     <color name="widget_coral">#FF7A6B</color>

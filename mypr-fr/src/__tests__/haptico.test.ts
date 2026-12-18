@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   crearHaptico, patronWeb, normalizarIntensidad, duracionWeb, PATRONES_WEB, TICK_MIN_MS, SECUENCIA_PRUEBA,
-  CLAVE_INTENSIDAD, ERROR_MIN_MS, type DepsHaptico, type PluginHaptico, type PatronHaptico,
+  CLAVE_INTENSIDAD, ERROR_MIN_MS, INTENSIDADES, PULSO_MAX_MS, type DepsHaptico, type PluginHaptico, type PatronHaptico,
 } from '../native/haptico';
 import { decidirAvisoCoach, rutaCoach, rutaDesdeUrl, textoAviso, crearNotificacionesNativas, notificacionesWeb } from '../native/notificaciones';
 
@@ -34,6 +34,14 @@ describe('intensidad', () => {
     expect(normalizarIntensidad('fuerte')).toBe('fuerte');
     expect(normalizarIntensidad(3)).toBe('normal');
     expect(normalizarIntensidad(null)).toBe('normal');
+    expect(normalizarIntensidad('muyfuerte')).toBe('muyfuerte');
+    expect(normalizarIntensidad('maxima')).toBe('maxima');
+    expect(normalizarIntensidad('Maxima')).toBe('normal');
+  });
+
+  it('hay seis niveles ordenados de menor a mayor (el slider usa el índice)', () => {
+    expect(INTENSIDADES).toEqual(['apagado', 'suave', 'normal', 'fuerte', 'muyfuerte', 'maxima']);
+    expect(montar({ guardado: 'maxima' }).h.intensidad.value).toBe('maxima');
   });
 
   it('setIntensidad guarda y lo sincroniza con el plugin nativo', () => {
@@ -77,6 +85,30 @@ describe('web (navigator.vibrate)', () => {
       if (k % 2 === 1) { expect(suave[k]).toBe(ms); expect(fuerte[k]).toBe(ms); }
       else { expect(suave[k]).toBeLessThan(ms); expect(fuerte[k]).toBeGreaterThan(ms); }
     });
+  });
+
+  it('muy fuerte y máxima alargan más que fuerte, sin pasar del tope ni acortar pulsos largos', () => {
+    for (const p of Object.keys(PATRONES_WEB) as PatronHaptico[]) {
+      const f = patronWeb(p, 'fuerte')!, mf = patronWeb(p, 'muyfuerte')!, mx = patronWeb(p, 'maxima')!;
+      PATRONES_WEB[p].forEach((ms, k) => {
+        if (k % 2 === 1) { expect(mf[k]).toBe(ms); expect(mx[k]).toBe(ms); return; }
+        expect(f[k]).toBeLessThanOrEqual(mf[k]);
+        expect(mf[k]).toBeLessThanOrEqual(mx[k]);
+        expect(mx[k]).toBeGreaterThanOrEqual(ms);
+        expect(mx[k]).toBeLessThanOrEqual(Math.max(ms, PULSO_MAX_MS));
+      });
+    }
+    expect(patronWeb('hecha', 'maxima')![0]).toBeGreaterThan(patronWeb('hecha', 'fuerte')![0]);
+    // un pulso largo (fin del descanso) no se toca por encima de normal
+    expect(patronWeb('finDescanso', 'maxima')).toEqual(PATRONES_WEB.finDescanso);
+  });
+
+  it('muy fuerte y máxima vibran por navigator.vibrate', () => {
+    for (const i of ['muyfuerte', 'maxima'] as const) {
+      const { h, vibrar } = montar({ guardado: i });
+      h.hecha();
+      expect(vibrar).toHaveBeenLastCalledWith(patronWeb('hecha', i));
+    }
   });
 
   it('un pulso nunca baja del mínimo', () => {

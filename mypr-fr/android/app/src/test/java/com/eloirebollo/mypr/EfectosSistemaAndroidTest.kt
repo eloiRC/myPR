@@ -24,4 +24,10 @@ class EfectosSistemaAndroidTest {
         assertEquals(EfectoSistema.REJECT, PatronesHaptico.efectoSistema(PatronesHaptico.ERROR, 30))
         assertEquals(null, PatronesHaptico.efectoSistema(PatronesHaptico.ERROR, 29))
     }
+
+    @Test fun muyFuerteYMaximaDejanDeUsarElSistema() {
+        assertEquals(EfectoSistema.REJECT, PatronesHaptico.efectoSistema(PatronesHaptico.ERROR, 34, Intensidad.FUERTE))
+        assertEquals(null, PatronesHaptico.efectoSistema(PatronesHaptico.ERROR, 34, Intensidad.MUY_FUERTE))
+        assertEquals(null, PatronesHaptico.efectoSistema(PatronesHaptico.DESHACER, 34, Intensidad.MAXIMA))
+    }
 }

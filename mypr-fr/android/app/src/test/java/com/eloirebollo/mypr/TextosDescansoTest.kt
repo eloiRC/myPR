@@ -61,4 +61,33 @@ class TextosDescansoTest {
         assertNull(TextosDescanso.textoPublico(corriendo, t0))
         assertEquals("En pausa · 1:30", TextosDescanso.textoPublico(corriendo.pausar(t0), t0))
     }
+
+    @Test fun elAvisoDeFinDiceEjercicioPesoYReps() {
+        val (t, x) = TextosDescanso.vistaFin("otro", "texto libre", prox)
+        assertEquals("Descanso terminado · Peso muerto", t)
+        assertEquals("64 kg × 58 m · serie 24/25", x)
+    }
+
+    @Test fun elAvisoDeFinConPesosOcultosNoDiceEjercicioNiPesos() {
+        val (t, x) = TextosDescanso.vistaFin("Press banca", "Serie 3 · 80 kg × 8", prox, ocultarPesos = true)
+        assertEquals("Descanso terminado", t)
+        assertEquals("¡A por la siguiente serie!", x)
+    }
+
+    @Test fun elAvisoDeFinConEjercicioVacioNoDejaSeparadorColgando() {
+        assertEquals("Descanso terminado", TextosDescanso.vistaFin(null, null, prox.copy(ejercicio = " ")).first)
+    }
+
+    @Test fun laProximaYaMarcadaNoSeAnunciaEnElAvisoDeFin() {
+        assertEquals(prox, TextosDescanso.proximaParaFin(prox, EstadoOrden.NINGUNA))
+        assertNull(TextosDescanso.proximaParaFin(prox, EstadoOrden.EN_COLA))
+        assertNull(TextosDescanso.proximaParaFin(prox, EstadoOrden.MARCANDO))
+    }
+
+    @Test fun elAvisoDeFinSinSerieConocidaUsaElTextoLibre() {
+        val (t, x) = TextosDescanso.vistaFin("Press banca", "Serie 3 · 80 kg × 8 reps", null)
+        assertEquals("Descanso terminado · Press banca", t)
+        assertEquals("¡A por la siguiente serie! · Serie 3 · 80 kg × 8 reps", x)
+        assertEquals("¡A por la siguiente serie!", TextosDescanso.vistaFin(null, null, null).second)
+    }
 }

@@ -25,6 +25,23 @@ object TextosDescanso {
     fun textoPublico(e: EstadoDescanso, ahora: Long): String? =
         if (e.enPausa) "En pausa · ${EstadoDescanso.formatearMmSs(e.restanteMs(ahora))}" else null
 
+    /** La próxima serie solo se anuncia en el aviso de fin si aún no tiene una orden «Hecha» pendiente (si no, ya está hecha). */
+    fun proximaParaFin(proxima: ProximaSerie?, orden: EstadoOrden): ProximaSerie? = proxima?.takeIf { orden == EstadoOrden.NINGUNA }
+
+    /** Aviso de fin: con la serie próxima conocida dice ejercicio, peso y reps; si no, el texto libre que mandó JS. */
+    fun vistaFin(ejercicio: String?, siguiente: String?, proxima: ProximaSerie?, ocultarPesos: Boolean = false): Pair<String, String> {
+        // «Ocultar pesos»: el aviso se ve en la pantalla de bloqueo, así que ni ejercicio ni pesos
+        if (ocultarPesos) return "Descanso terminado" to "¡A por la siguiente serie!"
+        if (proxima != null) {
+            val ejProx = proxima.ejercicio.takeIf { it.isNotBlank() }
+            return (if (ejProx == null) "Descanso terminado" else "Descanso terminado · $ejProx") to detalle(proxima)
+        }
+        val ej = ejercicio?.takeIf { it.isNotBlank() }
+        val sig = siguiente?.takeIf { it.isNotBlank() }
+        return (if (ej == null) "Descanso terminado" else "Descanso terminado · $ej") to
+            ("¡A por la siguiente serie!" + (if (sig == null) "" else " · $sig"))
+    }
+
     fun vistaEnCurso(
         e: EstadoDescanso,
         ejercicio: String?,

@@ -227,14 +227,14 @@ object DescansoNotificaciones {
         notificar(ctx, ID_COMPLETADO, n)
     }
 
-    fun mostrarFin(ctx: Context, sonido: TipoSonido, ejercicio: String? = null, siguiente: String? = null) {
+    fun mostrarFin(ctx: Context, sonido: TipoSonido, ejercicio: String? = null, siguiente: String? = null, proxima: ProximaSerie? = null) {
         crearCanales(ctx)
-        val textoFin = "¡A por la siguiente serie!" + (if (siguiente.isNullOrBlank()) "" else " · $siguiente")
+        val (tituloFin, textoFin) = TextosDescanso.vistaFin(ejercicio, siguiente, proxima, WidgetAjustes.ocultarPesos(ctx))
         val vibrar = HapticoAlmacen.intensidad(ctx) != Intensidad.APAGADO
         if (!vibrar) crearCanalFinMudo(ctx, ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager, sonido)
         val b = NotificationCompat.Builder(ctx, idCanalFin(ctx, sonido))
             .setSmallIcon(R.drawable.ic_stat_descanso)
-            .setContentTitle(if (ejercicio.isNullOrBlank()) "Descanso terminado" else "Descanso terminado · $ejercicio")
+            .setContentTitle(tituloFin)
             .setContentText(textoFin)
             .setStyle(NotificationCompat.BigTextStyle().bigText(textoFin))
             .setCategory(NotificationCompat.CATEGORY_ALARM)

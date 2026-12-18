@@ -4,11 +4,13 @@ Requisito: Pixel 7 (o cualquier móvil con vibrador) con el APK `versionCode 9`.
 Ajustes del móvil: «Vibración al tocar» activada (Ajustes > Sonido y vibración > Intensidad de vibración y respuesta háptica), modo normal.
 
 ## 1. Pantalla de calibración (Perfil > Vibración)
-1. Aparece la sección «Vibración» con Desactivada / Suave / Normal / Fuerte (por defecto Normal) y el botón «Probar».
+1. Aparece la sección «Vibración» con un **slider** de 6 posiciones (Desactivada · Suave · Normal · Fuerte · Muy fuerte · Máxima; por defecto Normal) y el botón «Probar».
 2. «Probar» reproduce en orden, con pausas: tick, hecha, récord, borrar, error, fin del descanso. Cada uno debe notarse **distinto**: tick casi imperceptible, hecha seca y nítida, récord tres pasos que suben, borrar doble suave, error dos golpes secos, fin del descanso largo y fuerte.
 3. Repetir en Suave, Normal y Fuerte: de Suave a Fuerte cada patrón debe notarse más intenso, y Suave debe seguir notándose. En Desactivada, «Probar» está deshabilitado y la app no vibra en ninguna parte.
 4. Cerrar y reabrir la app: la intensidad elegida se conserva (también en el lado nativo: abrir el descanso con la app cerrada, ver 3).
-5. Accesibilidad: con TalkBack los cuatro botones se anuncian como opciones de un grupo («Vibración»), con la seleccionada marcada; las flechas cambian de opción.
+5. Accesibilidad: con TalkBack el slider se anuncia como «Vibración» con el valor en texto («Fuerte», «Máxima»...); deslizar arriba/abajo o las flechas del teclado cambian de nivel.
+6. Slider: arrastrar no vibra; **al soltar** suena «hecha» con el nivel elegido (con el teclado, en cada pulsación); en Desactivada no vibra. Comparar Fuerte, Muy fuerte y Máxima: cada uno debe notarse claramente más que el anterior. Muy fuerte y Máxima suben la amplitud de los toques flojos y alargan los pulsos (tope 120 ms; Máxima usa la onda con amplitud en vez de las primitivas).
+7. Efectos del sistema: hasta Fuerte, tick de tarjetas, deshacer y error usan la vibración del sistema (no cambian con el nivel). En Muy fuerte y Máxima usan el patrón propio escalado: comprobar que el tick de navegación sigue siendo breve (no un zumbido) y que error y deshacer suenan más que en Fuerte. El fin del descanso (notificación) no cambia de fuerza: solo se apaga con Desactivada.
 
 ## 2. Cada háptica por sensación
 | Dónde | Qué hacer | Debe sentirse |
@@ -51,7 +53,7 @@ Ajustes del móvil: «Vibración al tocar» activada (Ajustes > Sonido y vibraci
 7. Intensidad «Desactivada»: la notificación llega sin vibrar (canal «sin vibración»).
 
 ## 6. Web (navegador de móvil con vibración)
-- Perfil muestra «Vibración» solo si el navegador soporta `navigator.vibrate` (Chrome Android sí; iOS/Safari y escritorio no: la sección no aparece). Suave/Normal/Fuerte solo cambian la duración de los pulsos.
+- Perfil muestra «Vibración» solo si el navegador soporta `navigator.vibrate` (Chrome Android sí; iOS/Safari y escritorio no: la sección no aparece). Los niveles solo cambian la duración de los pulsos (Suave los acorta; Fuerte, Muy fuerte y Máxima los alargan hasta 120 ms).
 - No hay notificación del entrenador en la web.
 
 ## 7. Cambios de la revisión (comprobar también)
@@ -136,6 +138,12 @@ Requisito: APK `versionCode 9` instalado encima del anterior, sesión iniciada y
 - Con la app matada solo cabe una orden HECHA pendiente (igual que la notificación).
 - Sin actualizaciones periódicas (`updatePeriodMillis=0`): solo se repinta con acciones de la app, el sistema y los botones.
 - No probado en dispositivo real (solo compilación y tests unitarios): todo lo anterior es la primera pasada.
+
+### 9.x Rediseño visual del widget (versionCode 14)
+
+Solo cambia el aspecto, no la lógica. El dato de la serie (**64 kg × 50 m**) pasa a ser el texto grande en blanco (26-28sp, se reduce solo si no cabe); el ejercicio queda debajo como línea secundaria y «SERIE 24/25» como etiqueta lima en mayúsculas. El descanso va en una píldora gris con el cronómetro coral grande y el chip «+15 s» (40dp de alto). HECHA es ahora un botón lima redondeado de 88x72dp con un check, en vez de la losa de alto completo; en el 2x2 ocupa la franja inferior a ancho completo (48dp). Fondo con degradado suave, esquinas de 28dp y borde sutil.
+
+Qué probar: 4x2 y 2x2 (y redimensionar a más alto/ancho), serie normal, con descanso (con poco alto la línea del ejercicio se oculta mientras corre la cuenta atrás), en pausa («Seguir»), «Marcando…» y «En cola» (botón apagado y sin check), «Ocultar pesos», «Sin entreno» y «Entreno completado»; nombres de ejercicio largos y pesos largos (no deben desbordar); fuente grande del sistema; vista previa en el selector de widgets.
 
 ## 10. Sonido de fin de descanso: Tap (versionCode 13)
 

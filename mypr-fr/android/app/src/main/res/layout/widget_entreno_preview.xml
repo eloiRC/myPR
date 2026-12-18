@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Vista previa estática del selector de widgets (Android 12+): texto de ejemplo -->
+<!-- Vista previa estática del selector de widgets (Android 12+): texto de ejemplo, misma estructura que widget_entreno -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_fondo"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="14dp">
+    android:paddingBottom="12dp"
+    android:paddingEnd="16dp"
+    android:paddingStart="16dp"
+    android:paddingTop="12dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -18,21 +21,11 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
+            android:letterSpacing="0.12"
             android:maxLines="1"
-            android:text="Serie 24/25"
+            android:text="SERIE 3/4"
             android:textColor="@color/widget_lima"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:text="Press banca"
-            android:textColor="@color/widget_texto"
-            android:textSize="18sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
@@ -40,52 +33,47 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="80 kg × 8 reps"
+            android:text="80 kg × 8"
+            android:textColor="@color/widget_texto"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Press banca"
             android:textColor="@color/widget_texto_suave"
             android:textSize="15sp" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:textColor="@color/widget_coral"
-            android:textSize="13sp"
-             />
-
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="44dp"
             android:layout_marginTop="6dp"
+            android:background="@drawable/widget_franja_descanso"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            >
+            android:paddingEnd="2dp"
+            android:paddingStart="16dp">
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="1:23"
+                android:layout_weight="1"
+                android:text="01:23"
                 android:textColor="@color/widget_coral"
-                android:textSize="22sp"
+                android:textSize="26sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/widget_coral"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                 />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_height="40dp"
                 android:background="@drawable/widget_boton_descanso"
-                android:paddingBottom="5dp"
-                android:paddingEnd="12dp"
-                android:paddingStart="12dp"
-                android:paddingTop="5dp"
+                android:gravity="center"
+                android:minWidth="64dp"
+                android:paddingEnd="16dp"
+                android:paddingStart="16dp"
                 android:text="+15 s"
                 android:textColor="@color/widget_coral"
                 android:textSize="14sp"
@@ -93,14 +81,28 @@
         </LinearLayout>
     </LinearLayout>
 
-    <TextView
-        android:layout_width="104dp"
-        android:layout_height="match_parent"
+    <LinearLayout
+        android:layout_width="88dp"
+        android:layout_height="72dp"
         android:layout_marginStart="12dp"
         android:background="@drawable/widget_boton_hecha"
         android:gravity="center"
-        android:text="HECHA"
-        android:textColor="@color/widget_sobre_lima"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+        android:orientation="vertical">
+
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_widget_check" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:letterSpacing="0.06"
+            android:text="HECHA"
+            android:textColor="@color/widget_sobre_lima"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 </LinearLayout>

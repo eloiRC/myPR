@@ -4,11 +4,19 @@ package com.eloirebollo.mypr
  * Lógica pura de la háptica (sin android.*): patrones, escalado por intensidad y elección de vía de reproducción.
  * Todo lo que toca el vibrador está en HapticoMotor; aquí solo hay datos y funciones comprobables con JUnit.
  */
-enum class Intensidad(val clave: String, val factor: Float) {
+/**
+ * `factor` multiplica escalas de primitivas y amplitudes de onda (con tope en 1 / 255): hasta FUERTE (1) solo baja;
+ * por encima de 1 (MUY_FUERTE, MAXIMA) sube los toques flojos del patrón, que es lo único que se puede reforzar cuando lo fuerte ya está al máximo.
+ * `alargue` multiplica la duración de los pulsos de las ondas (más masa en movimiento = más fuerza percibida), con tope PULSO_MAX_MS.
+ * `propio` = en estos niveles los efectos del sistema (tick, deshacer, error), que no admiten escala, se sustituyen por el patrón propio escalado.
+ */
+enum class Intensidad(val clave: String, val factor: Float, val alargue: Float = 1f, val propio: Boolean = false) {
     APAGADO("apagado", 0f),
     SUAVE("suave", 0.5f),
     NORMAL("normal", 0.9f),
-    FUERTE("fuerte", 1f);
+    FUERTE("fuerte", 1f),
+    MUY_FUERTE("muyfuerte", 1.35f, alargue = 1.25f, propio = true),
+    MAXIMA("maxima", 1.8f, alargue = 1.5f, propio = true);
 
     companion object {
         val DEFECTO = NORMAL
@@ -31,7 +39,8 @@ enum class Predefinido(val id: Int) {
 /**
  * Efectos afinados por el propio sistema (View.performHapticFeedback), los que usan las apps con mejor tacto en Pixel.
  * Se traducen a HapticFeedbackConstants en EfectosSistemaAndroid (nunca por número a mano); sdkMin es la API desde la que existe.
- * No admiten escala de intensidad (decisión de producto: solo se apagan con «Desactivada»).
+ * No admiten escala de intensidad: hasta «Fuerte» solo se apagan con «Desactivada»; en «Muy fuerte» y «Máxima» se
+ * sustituyen por el patrón propio escalado (ver Intensidad.propio y efectoSistema), para que el ajuste llegue a todo.
  */
 enum class EfectoSistema(val sdkMin: Int) {
     CONFIRM(30), REJECT(30), SEGMENT_TICK(34), TOGGLE_OFF(34)
@@ -126,24 +135,39 @@ object PatronesHaptico {
 
     fun porNombre(nombre: String?): Patron? = TODOS.firstOrNull { it.nombre == nombre }
 
-    /** Efecto del sistema a usar, o null si hay que reproducir el patrón propio (sin efecto, API insuficiente o alarma). */
-    fun efectoSistema(p: Patron, sdk: Int): EfectoSistema? = p.sistema?.takeIf { !p.esAlarma && sdk >= it.sdkMin }
+    /**
+     * Efecto del sistema a usar, o null si hay que reproducir el patrón propio (sin efecto, API insuficiente, alarma o
+     * intensidad alta). Porqué: el efecto del sistema tiene una fuerza fija que no se puede subir; a «Muy fuerte» y «Máxima»
+     * el usuario pide más y solo el patrón propio (amplitud reforzada y pulsos más largos) puede dársela.
+     */
+    fun efectoSistema(p: Patron, sdk: Int, i: Intensidad = Intensidad.NORMAL): EfectoSistema? =
+        p.sistema?.takeIf { !p.esAlarma && !i.propio && sdk >= it.sdkMin }
 
     /** Amplitud mínima que se nota: por debajo el motor no llega a mover la masa. */
     const val AMPLITUD_MIN = 12
     const val ESCALA_MIN = 0.1f
 
+    /** Un pulso de un toque (no alarma) nunca pasa de aquí al alargarlo; los que ya son más largos no se tocan. */
+    const val PULSO_MAX_MS = 120L
+
     /** null = intensidad apagada (no se reproduce nada). */
     fun escalarPrimitivas(p: Patron, i: Intensidad): List<PasoPrimitiva>? {
         if (i == Intensidad.APAGADO) return null
-        return p.primitivas.map { it.copy(escala = (it.escala * i.factor / Intensidad.FUERTE.factor).coerceIn(ESCALA_MIN, 1f)) }
+        return p.primitivas.map { it.copy(escala = (it.escala * i.factor).coerceIn(ESCALA_MIN, 1f)) }
     }
 
-    /** Las pausas (amplitud 0) se conservan; los pulsos se escalan sin bajar de AMPLITUD_MIN ni pasar de 255. */
+    /**
+     * Las pausas (amplitud 0) y sus tiempos se conservan; los pulsos se escalan sin bajar de AMPLITUD_MIN ni pasar de 255 y,
+     * con alargue > 1, duran más (hasta PULSO_MAX_MS, sin acortar nunca un pulso ya más largo ni alargar una alarma).
+     */
     fun escalarOnda(p: Patron, i: Intensidad): Onda? {
         if (i == Intensidad.APAGADO) return null
-        val amps = p.onda.amplitudes.map { a -> if (a <= 0) 0 else Math.round(a * i.factor / Intensidad.FUERTE.factor).coerceIn(AMPLITUD_MIN, 255) }
-        return Onda(p.onda.tiemposMs, amps)
+        val amps = p.onda.amplitudes.map { a -> if (a <= 0) 0 else Math.round(a * i.factor).coerceIn(AMPLITUD_MIN, 255) }
+        val tiempos = p.onda.tiemposMs.mapIndexed { k, t ->
+            if (p.esAlarma || p.onda.amplitudes[k] <= 0 || i.alargue <= 1f) t
+            else maxOf(t, minOf(Math.round(t * i.alargue).toLong(), PULSO_MAX_MS))
+        }
+        return Onda(tiempos, amps)
     }
 
     /**
@@ -156,9 +180,12 @@ object PatronesHaptico {
      * Vía para un patrón concreto: una alarma (fin del descanso) usa siempre la onda larga, que es lo que se nota en el
      * bolsillo; ni la composición (unos 600 ms) ni un único efecto predefinido bastan.
      */
-    fun viaPara(p: Patron, sdk: Int, primitivasSoportadas: Boolean, controlAmplitud: Boolean): Via =
-        if (p.esAlarma) (if (controlAmplitud) Via.ONDA_AMPLITUD else Via.ONDA_SIMPLE)
-        else viaGeneral(sdk, primitivasSoportadas, controlAmplitud)
+    fun viaPara(p: Patron, sdk: Int, primitivasSoportadas: Boolean, controlAmplitud: Boolean, i: Intensidad = Intensidad.NORMAL): Via = when {
+        p.esAlarma -> if (controlAmplitud) Via.ONDA_AMPLITUD else Via.ONDA_SIMPLE
+        // «Máxima»: las primitivas ya están al tope de escala y no se pueden alargar; la onda con amplitud 255 y pulsos más largos mueve más masa
+        i == Intensidad.MAXIMA && controlAmplitud -> Via.ONDA_AMPLITUD
+        else -> viaGeneral(sdk, primitivasSoportadas, controlAmplitud)
+    }
 
     private fun viaGeneral(sdk: Int, primitivasSoportadas: Boolean, controlAmplitud: Boolean): Via = when {
         sdk >= 30 && primitivasSoportadas -> Via.COMPOSICION

@@ -276,8 +276,10 @@ object DescansoControl {
         val sonido = DescansoAlmacen.sonido(ctx)
         val ejercicio = DescansoAlmacen.ejercicio(ctx)
         val siguiente = DescansoAlmacen.siguiente(ctx)
+        val proxima = DescansoAlmacen.proxima(ctx)?.takeIf { TextosWidget.proximaVigente(DescansoAlmacen.proximaTs(ctx), ahora) }
+            ?.let { p -> TextosDescanso.proximaParaFin(p, OrdenesHecha.estado(DescansoAlmacen.ordenes(ctx, ahora), p.serieId, ahora)) }
         limpiar(ctx)
-        DescansoNotificaciones.mostrarFin(ctx, sonido, ejercicio, siguiente)
+        DescansoNotificaciones.mostrarFin(ctx, sonido, ejercicio, siguiente, proxima)
         avisar(null)
     }
 }

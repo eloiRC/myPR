@@ -12,6 +12,8 @@ class PatronesHapticoTest {
         assertEquals(Intensidad.SUAVE, Intensidad.desde("suave"))
         assertEquals(Intensidad.FUERTE, Intensidad.desde(" Fuerte "))
         assertEquals(Intensidad.APAGADO, Intensidad.desde("apagado"))
+        assertEquals(Intensidad.MUY_FUERTE, Intensidad.desde("muyfuerte"))
+        assertEquals(Intensidad.MAXIMA, Intensidad.desde(" MAXIMA "))
         assertEquals(Intensidad.NORMAL, Intensidad.desde(null))
         assertEquals(Intensidad.NORMAL, Intensidad.desde("loquesea"))
     }
@@ -39,6 +41,69 @@ class PatronesHapticoTest {
         }
     }
 
+    @Test fun muyFuerteYMaximaSubenLasEscalasSinPasarDeUno() {
+        for (p in PatronesHaptico.TODOS) {
+            val f = PatronesHaptico.escalarPrimitivas(p, Intensidad.FUERTE)!!
+            val m = PatronesHaptico.escalarPrimitivas(p, Intensidad.MUY_FUERTE)!!
+            val x = PatronesHaptico.escalarPrimitivas(p, Intensidad.MAXIMA)!!
+            for (i in f.indices) {
+                assertTrue(f[i].escala <= m[i].escala && m[i].escala <= x[i].escala)
+                assertTrue(x[i].escala <= 1f)
+            }
+        }
+        // Un toque flojo del patrón suena claramente más en «Máxima»
+        val tf = PatronesHaptico.escalarPrimitivas(PatronesHaptico.TICK, Intensidad.FUERTE)!![0].escala
+        val tx = PatronesHaptico.escalarPrimitivas(PatronesHaptico.TICK, Intensidad.MAXIMA)!![0].escala
+        assertTrue(tx > tf * 1.5f)
+    }
+
+    @Test fun elAlargueDeLosPulsosTieneTopeYNoTocaPausasNiAlarmas() {
+        for (p in PatronesHaptico.TODOS) {
+            val f = PatronesHaptico.escalarOnda(p, Intensidad.FUERTE)!!
+            val m = PatronesHaptico.escalarOnda(p, Intensidad.MUY_FUERTE)!!
+            val x = PatronesHaptico.escalarOnda(p, Intensidad.MAXIMA)!!
+            assertEquals(p.onda.tiemposMs.size, x.tiemposMs.size)
+            p.onda.tiemposMs.forEachIndexed { k, t ->
+                if (p.onda.amplitudes[k] == 0 || p.esAlarma) {
+                    assertEquals(t, m.tiemposMs[k]); assertEquals(t, x.tiemposMs[k])
+                } else {
+                    assertTrue(f.tiemposMs[k] == t)
+                    assertTrue(t <= m.tiemposMs[k] && m.tiemposMs[k] <= x.tiemposMs[k])
+                    assertTrue(x.tiemposMs[k] <= maxOf(t, PatronesHaptico.PULSO_MAX_MS))
+                }
+            }
+        }
+        assertEquals(PatronesHaptico.FIN_DESCANSO.onda.tiemposMs, PatronesHaptico.escalarOnda(PatronesHaptico.FIN_DESCANSO, Intensidad.MAXIMA)!!.tiemposMs)
+        val hecha = PatronesHaptico.escalarOnda(PatronesHaptico.HECHA, Intensidad.MAXIMA)!!
+        assertTrue(hecha.tiemposMs[1] > PatronesHaptico.HECHA.onda.tiemposMs[1])
+        assertEquals(255, hecha.amplitudes.max())
+    }
+
+    @Test fun losTicksAltosSiguenSiendoBreves() {
+        val t = PatronesHaptico.escalarOnda(PatronesHaptico.TICK, Intensidad.MAXIMA)!!
+        assertTrue(t.duracionMs <= 20)
+        assertTrue(t.amplitudes.max() > PatronesHaptico.TICK.onda.amplitudes.max())
+    }
+
+    @Test fun enNivelesAltosLosEfectosDelSistemaSeSustituyenPorElPatronPropio() {
+        for (i in listOf(Intensidad.APAGADO, Intensidad.SUAVE, Intensidad.NORMAL, Intensidad.FUERTE)) {
+            assertEquals(EfectoSistema.REJECT, PatronesHaptico.efectoSistema(PatronesHaptico.ERROR, 34, i))
+        }
+        for (i in listOf(Intensidad.MUY_FUERTE, Intensidad.MAXIMA)) {
+            assertNull(PatronesHaptico.efectoSistema(PatronesHaptico.ERROR, 34, i))
+            assertNull(PatronesHaptico.efectoSistema(PatronesHaptico.TICK, 34, i))
+            assertNull(PatronesHaptico.efectoSistema(PatronesHaptico.DESHACER, 34, i))
+        }
+    }
+
+    @Test fun maximaPrefiereLaOndaConAmplitudYMuyFuerteConservaLaComposicion() {
+        assertEquals(Via.ONDA_AMPLITUD, PatronesHaptico.viaPara(PatronesHaptico.HECHA, 34, true, true, Intensidad.MAXIMA))
+        assertEquals(Via.COMPOSICION, PatronesHaptico.viaPara(PatronesHaptico.HECHA, 34, true, true, Intensidad.MUY_FUERTE))
+        assertEquals(Via.COMPOSICION, PatronesHaptico.viaPara(PatronesHaptico.HECHA, 34, true, true, Intensidad.FUERTE))
+        // Sin control de amplitud no hay onda con amplitud: se queda con la vía general
+        assertEquals(Via.COMPOSICION, PatronesHaptico.viaPara(PatronesHaptico.HECHA, 34, true, false, Intensidad.MAXIMA))
+    }
+
     @Test fun fuerteConservaLaEscalaOriginal() {
         val f = PatronesHaptico.escalarPrimitivas(PatronesHaptico.RECORD, Intensidad.FUERTE)!!
         assertEquals(PatronesHaptico.RECORD.primitivas.map { it.escala }, f.map { it.escala })
@@ -46,9 +111,11 @@ class PatronesHapticoTest {
 
     @Test fun laOndaConservaPausasYTiemposYAcotaAmplitudes() {
         for (p in PatronesHaptico.TODOS) {
-            for (i in listOf(Intensidad.SUAVE, Intensidad.NORMAL, Intensidad.FUERTE)) {
+            for (i in listOf(Intensidad.SUAVE, Intensidad.NORMAL, Intensidad.FUERTE, Intensidad.MUY_FUERTE, Intensidad.MAXIMA)) {
                 val o = PatronesHaptico.escalarOnda(p, i)!!
-                assertEquals(p.onda.tiemposMs, o.tiemposMs)
+                assertEquals(p.onda.tiemposMs.size, o.tiemposMs.size)
+                p.onda.tiemposMs.forEachIndexed { k, t -> if (p.onda.amplitudes[k] == 0) assertEquals(t, o.tiemposMs[k]) }
+                if (i.alargue <= 1f) assertEquals(p.onda.tiemposMs, o.tiemposMs)
                 o.amplitudes.forEachIndexed { k, a ->
                     if (p.onda.amplitudes[k] == 0) assertEquals(0, a)
                     else assertTrue("amplitud $a fuera de rango en ${p.nombre}", a in PatronesHaptico.AMPLITUD_MIN..255)

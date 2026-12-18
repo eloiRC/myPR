@@ -70,6 +70,18 @@ object TextosWidget {
     fun esCompacto(anchoDp: Int, altoDp: Int): Boolean =
         (anchoDp in 1 until ANCHO_NORMAL_DP) || (altoDp in 1 until ALTO_NORMAL_DP)
 
+    /** Por debajo de este alto (dp) el 4x2 no cabe con la franja del descanso y la línea secundaria a la vez. */
+    const val ALTO_HOLGADO_DP = 130
+
+    /** Poco espacio vertical: compacto, o alto conocido por debajo de ALTO_HOLGADO_DP. */
+    fun esBajo(compacto: Boolean, altoDp: Int): Boolean = compacto || (altoDp in 1 until ALTO_HOLGADO_DP)
+
+    /** Texto grande del widget: en una serie con pesos, el dato (peso × reps); en el resto, el título. */
+    fun principal(v: VistaWidget): String = if (v.modo == ModoWidget.SERIE && v.detalle != null) v.detalle else v.titulo
+
+    /** Texto secundario: el ejercicio (si el grande es el dato) o el detalle del resto de estados. */
+    fun secundario(v: VistaWidget): String? = if (v.modo == ModoWidget.SERIE && v.detalle != null) v.titulo else v.detalle
+
     /** ts <= 0: serie guardada por una versión sin marca de tiempo; se acepta. */
     fun proximaVigente(ts: Long, ahora: Long): Boolean = ts <= 0L || ahora - ts <= PROXIMA_MAX_MS
 

@@ -131,6 +131,25 @@ class TextosWidgetTest {
         assertFalse(TextosWidget.esCompacto(0, 0)) // sin dato: layout normal
     }
 
+    @Test fun alturaBajaSegunTamano() {
+        assertTrue(TextosWidget.esBajo(true, 300))
+        assertTrue(TextosWidget.esBajo(false, 110))
+        assertFalse(TextosWidget.esBajo(false, 150))
+        assertFalse(TextosWidget.esBajo(false, 0))
+    }
+
+    @Test fun enUnaSerieElDatoEsElTextoGrande() {
+        val v = vista()
+        assertEquals(v.detalle, TextosWidget.principal(v))
+        assertEquals(v.titulo, TextosWidget.secundario(v))
+    }
+
+    @Test fun sinEntrenoElTituloEsElTextoGrande() {
+        val v = vista(p = null)
+        assertEquals(v.titulo, TextosWidget.principal(v))
+        assertEquals(v.detalle, TextosWidget.secundario(v))
+    }
+
     @Test fun cuerpoAbreElEntrenoDeLaSerieONuncaActual() {
         assertEquals("mypr://app/entreno/77", TextosWidget.uriCuerpo(vista().entrenoId))
         assertEquals("mypr://app/entrenos", TextosWidget.uriCuerpo(null))

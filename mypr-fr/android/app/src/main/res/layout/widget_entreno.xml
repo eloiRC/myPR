@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget del entreno, tamaño normal (4x2 o mayor). Mismos ids que widget_entreno_compacto. Solo vistas admitidas por RemoteViews. -->
+<!-- Widget del entreno, tamaño normal (4x2 o mayor). Mismos ids que widget_entreno_compacto. Solo vistas admitidas por RemoteViews.
+     w_titulo es el texto GRANDE (en una serie, el dato «64 kg × 50 m») y w_detalle el secundario (el ejercicio): ver WidgetEntreno.construir. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_raiz"
     android:layout_width="match_parent"
@@ -7,7 +8,10 @@
     android:background="@drawable/widget_fondo"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="14dp">
+    android:paddingBottom="12dp"
+    android:paddingEnd="16dp"
+    android:paddingStart="16dp"
+    android:paddingTop="12dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -21,21 +25,28 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:letterSpacing="0.12"
             android:maxLines="1"
             android:text="@string/widget_entreno_nombre"
+            android:textAllCaps="true"
             android:textColor="@color/widget_lima"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/w_titulo"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="28sp"
+            android:autoSizeMinTextSize="16sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
+            android:textSize="28sp"
             android:ellipsize="end"
+            android:fontFeatureSettings="tnum"
             android:maxLines="2"
             android:text="@string/widget_entreno_nombre"
             android:textColor="@color/widget_texto"
-            android:textSize="18sp"
             android:textStyle="bold" />
 
         <TextView
@@ -60,24 +71,32 @@
         <LinearLayout
             android:id="@+id/w_fila_descanso"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="44dp"
             android:layout_marginTop="6dp"
+            android:background="@drawable/widget_franja_descanso"
             android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:paddingEnd="2dp"
+            android:paddingStart="16dp"
             android:visibility="gone">
 
             <Chronometer
                 android:id="@+id/w_crono"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
                 android:textColor="@color/widget_coral"
-                android:textSize="22sp"
+                android:textSize="26sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/w_pausa"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:textColor="@color/widget_coral"
                 android:textSize="16sp"
                 android:textStyle="bold"
@@ -86,13 +105,12 @@
             <TextView
                 android:id="@+id/w_accion_descanso"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_height="40dp"
                 android:background="@drawable/widget_boton_descanso"
-                android:paddingBottom="5dp"
-                android:paddingEnd="12dp"
-                android:paddingStart="12dp"
-                android:paddingTop="5dp"
+                android:gravity="center"
+                android:minWidth="64dp"
+                android:paddingEnd="16dp"
+                android:paddingStart="16dp"
                 android:text="+15 s"
                 android:textColor="@color/widget_coral"
                 android:textSize="14sp"
@@ -100,15 +118,35 @@
         </LinearLayout>
     </LinearLayout>
 
-    <TextView
+    <LinearLayout
         android:id="@+id/w_hecha"
-        android:layout_width="104dp"
-        android:layout_height="match_parent"
+        android:layout_width="88dp"
+        android:layout_height="72dp"
         android:layout_marginStart="12dp"
         android:background="@drawable/widget_boton_hecha"
         android:gravity="center"
-        android:text="HECHA"
-        android:textColor="@color/widget_sobre_lima"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+        android:orientation="vertical"
+        android:paddingEnd="4dp"
+        android:paddingStart="4dp">
+
+        <ImageView
+            android:id="@+id/w_hecha_icono"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_widget_check" />
+
+        <TextView
+            android:id="@+id/w_hecha_texto"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:letterSpacing="0.06"
+            android:maxLines="1"
+            android:text="HECHA"
+            android:textColor="@color/widget_sobre_lima"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 </LinearLayout>

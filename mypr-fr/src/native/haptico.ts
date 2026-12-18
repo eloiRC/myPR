@@ -4,8 +4,9 @@
 import { ref, readonly } from 'vue';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
-export type Intensidad = 'apagado' | 'suave' | 'normal' | 'fuerte';
-export const INTENSIDADES: readonly Intensidad[] = ['apagado', 'suave', 'normal', 'fuerte'];
+export type Intensidad = 'apagado' | 'suave' | 'normal' | 'fuerte' | 'muyfuerte' | 'maxima';
+/** De menor a mayor: el orden es el del slider de Perfil (posición 0 a 5) */
+export const INTENSIDADES: readonly Intensidad[] = ['apagado', 'suave', 'normal', 'fuerte', 'muyfuerte', 'maxima'];
 export const INTENSIDAD_DEFECTO: Intensidad = 'normal';
 export const CLAVE_INTENSIDAD = 'mypr_haptico_intensidad';
 
@@ -16,7 +17,7 @@ export const TICK_MIN_MS = 40;
 /** Dos errores seguidos (varios conflictos de un envío, aviso rojo + fallo de borrado) suenan como uno solo */
 export const ERROR_MIN_MS = 1000;
 
-/** Patrones de navigator.vibrate: [vibra, pausa, vibra, …] en ms, a intensidad «normal» (suave y fuerte los acortan y alargan) */
+/** Patrones de navigator.vibrate: [vibra, pausa, vibra, …] en ms, a intensidad «normal» (suave los acorta; fuerte, muy fuerte y máxima los alargan hasta PULSO_MAX_MS) */
 export const PATRONES_WEB: Record<PatronHaptico, number[]> = {
   tick: [8],
   hecha: [25, 30, 40, 50, 30, 50, 15],
@@ -29,8 +30,10 @@ export const PATRONES_WEB: Record<PatronHaptico, number[]> = {
 };
 
 /** navigator.vibrate no tiene amplitud: la intensidad acorta o alarga los pulsos (las pausas no cambian) */
-const FACTOR_WEB: Record<Exclude<Intensidad, 'apagado'>, number> = { suave: 0.5, normal: 1, fuerte: 1.5 };
+const FACTOR_WEB: Record<Exclude<Intensidad, 'apagado'>, number> = { suave: 0.5, normal: 1, fuerte: 1.5, muyfuerte: 2, maxima: 2.5 };
 const PULSO_MIN_MS = 5;
+/** Un pulso alargado nunca pasa de aquí (un tick de navegación no puede ser un zumbido); los que ya son más largos no se tocan */
+export const PULSO_MAX_MS = 120;
 
 export const normalizarIntensidad = (v: unknown): Intensidad =>
   typeof v === 'string' && (INTENSIDADES as readonly string[]).includes(v) ? (v as Intensidad) : INTENSIDAD_DEFECTO;
@@ -39,7 +42,10 @@ export const normalizarIntensidad = (v: unknown): Intensidad =>
 export const patronWeb = (p: PatronHaptico, i: Intensidad): number[] | null => {
   if (i === 'apagado') return null;
   const f = FACTOR_WEB[i];
-  return PATRONES_WEB[p].map((ms, k) => (k % 2 === 0 ? Math.max(PULSO_MIN_MS, Math.round(ms * f)) : ms));
+  return PATRONES_WEB[p].map((ms, k) => {
+    if (k % 2 === 1) return ms;
+    return f > 1 ? Math.max(ms, Math.min(Math.round(ms * f), PULSO_MAX_MS)) : Math.max(PULSO_MIN_MS, Math.round(ms * f));
+  });
 };
 
 /** Duración total de un patrón web, para esperar a que acabe en la secuencia de prueba */
