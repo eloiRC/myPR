@@ -23,7 +23,7 @@ async function logoConAlfa(mono) {
 
 async function lienzoAdaptivo(logo, px, mono) {
   // zona segura: 66 dp de 108 dp; el logo ocupa ~56 dp de ancho
-  const ancho = Math.round(px * (68 / 108)) // el glifo ocupa 0.94 del lienzo: ~64 dp de alto, dentro de la zona segura (66 dp)
+  const ancho = Math.round(px * (54 / 108)) // el glifo ocupa 0.94 del lienzo: ~51 dp de alto, dentro de la zona segura (66 dp)
   const buf = await sharp(logo.data, { raw: { width: logo.width, height: logo.height, channels: 4 } })
     .resize({ width: ancho })
     .raw().toBuffer({ resolveWithObject: true })

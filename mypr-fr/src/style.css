@@ -130,6 +130,10 @@ body {
   color: var(--text-primary);
 }
 
+/* Sin barras de scroll visibles (el scroll sigue funcionando; la app es táctil) */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
+
 /* Zonas seguras (APK de borde a borde; en navegador env() vale 0 y no cambia nada) */
 .app-shell { padding-top: env(safe-area-inset-top); }
 /* Tapa la franja de la barra de estado para que el contenido no se vea debajo al hacer scroll */

@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
-import SegDisplay from '../SegDisplay.vue';
 import {
   INICIALES_SEMANA, construirCalendario, diaCorto, diaLargo, diasEntrenados, etiquetaCelda,
-  mesAbreviado, nivelDeSeries, pluralEntrenos, pluralSeries, sumarDias, UMBRALES_NIVEL,
+  mesAbreviado, nivelDeSeries, UMBRALES_NIVEL,
   type CeldaDia, type DiaResumen,
 } from '../../utils/constancia';
 
@@ -20,8 +18,6 @@ const verTabla = ref(false);
 
 const seleccion = ref(props.hoy);
 watch(() => props.hoy, (h) => { seleccion.value = h; });
-const primera = computed(() => celdas.value[0].fecha);
-const celdaSel = computed(() => celdas.value.find((c) => c.fecha === seleccion.value) ?? celdas.value.find((c) => c.hoy)!);
 
 const porFila = computed(() => Array.from({ length: FILAS }, (_, f) => celdas.value.filter((c) => c.fila === f)));
 const meses = computed(() => {
@@ -51,7 +47,6 @@ const mover = (c: CeldaDia, dc: number, df: number) => {
   if (destino && !destino.futuro) seleccionar(destino.fecha, true);
 };
 const alTeclear = (e: KeyboardEvent, c: CeldaDia) => {
-  anunciar.value = false;
   const pasos: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (pasos[e.key]) { e.preventDefault(); mover(c, ...pasos[e.key]); return; }
   if (e.key === 'Home' || e.key === 'End') {
@@ -61,24 +56,12 @@ const alTeclear = (e: KeyboardEvent, c: CeldaDia) => {
   }
 };
 
-// Día anterior / siguiente desde la lectura (objetivos de 44 px para el pulgar)
-const hayAnterior = computed(() => seleccion.value > primera.value);
-const haySiguiente = computed(() => seleccion.value < props.hoy);
-// La región viva solo anuncia al usar los botones de día anterior/siguiente: con las flechas el lector ya lee la celda enfocada
-const anunciar = ref(false);
-const pasoDia = (n: number) => { anunciar.value = true; seleccionar(sumarDias(seleccion.value, n)); };
 
 const filasTabla = computed(() =>
   [...props.dias].filter((d) => d.entrenos > 0).sort((a, b) => (a.fecha < b.fecha ? 1 : -1))
     .map((d) => ({ ...d, nivel: nivelDeSeries(d.series), etiqueta: diaLargo(d.fecha) })));
 
 const leyenda = [0, 1, 2, 3, 4] as const;
-const textoLectura = computed(() => {
-  const c = celdaSel.value;
-  const quien = c.hoy ? 'Hoy' : diaCorto(c.fecha);
-  if (c.entrenos === 0) return `${quien} · sin entreno`;
-  return `${quien} · ${pluralEntrenos(c.entrenos)} · ${pluralSeries(c.series)} · nivel ${c.nivel}`;
-});
 </script>
 
 <template>
@@ -103,7 +86,7 @@ const textoLectura = computed(() => {
               :data-f="c.fecha"
               :tabindex="c.fecha === seleccion ? 0 : -1"
               :aria-label="etiquetaCelda(c)"
-              @click="anunciar = false; seleccionar(c.fecha)"
+              @click="seleccionar(c.fecha)"
               @keydown="alTeclear($event, c)"
             >
             </button>
@@ -115,15 +98,6 @@ const textoLectura = computed(() => {
         </div>
       </div>
 
-      <div class="lectura">
-        <button type="button" class="paso" aria-label="Día anterior" :disabled="!hayAnterior" @click="pasoDia(-1)"><ChevronLeft :size="20" aria-hidden="true" /></button>
-        <div class="lectura-cuerpo" role="status" :aria-live="anunciar ? 'polite' : 'off'">
-          <SegDisplay :value="celdaSel.series" :tone="celdaSel.hoy ? 'amber' : 'white'" :label="pluralSeries(celdaSel.series)" class="lectura-seg" aria-hidden="true" />
-          <span class="lectura-ud" aria-hidden="true">{{ celdaSel.series === 1 ? 'serie' : 'series' }}</span>
-          <span class="lectura-txt">{{ textoLectura }}</span>
-        </div>
-        <button type="button" class="paso" aria-label="Día siguiente" :disabled="!haySiguiente" @click="pasoDia(1)"><ChevronRight :size="20" aria-hidden="true" /></button>
-      </div>
     </template>
 
     <div v-else class="tabla-wrap" tabindex="0" role="region" aria-label="Tabla de entrenos de las últimas 12 semanas">
@@ -165,7 +139,7 @@ const textoLectura = computed(() => {
 .cal-cuenta { font-family: var(--font-display); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--n7); font-variant-numeric: tabular-nums; }
 
 /* Interruptor de vista: carriles ranurados como el del período */
-.paso:focus-visible, .ver-tabla:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; }
+.ver-tabla:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; }
 
 .rejilla { display: flex; flex-direction: column; gap: 3px; }
 .fila, .meses { display: grid; grid-template-columns: 1.1rem repeat(12, minmax(0, 1fr)); gap: 3px; align-items: center; }
@@ -186,14 +160,6 @@ button.cel { touch-action: manipulation; }
 .cel.sel { outline: 2px solid var(--judge-white); outline-offset: 1px; z-index: 1; }
 .cel:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; z-index: 1; }
 
-.lectura { display: flex; align-items: center; gap: 0.25rem; margin-top: 0.7rem; padding-top: 0.6rem; border-top: 1px solid var(--n3); }
-.paso { width: var(--touch-min); height: var(--touch-min); flex-shrink: 0; display: grid; place-items: center; background: var(--n2); border: 1px solid var(--n3); border-radius: var(--radius-md); color: var(--n7); cursor: pointer; }
-.paso:hover:not(:disabled) { color: var(--n8); background: var(--n3); }
-.paso:disabled { opacity: 0.3; cursor: not-allowed; }
-.lectura-cuerpo { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 0.4rem; flex-wrap: wrap; }
-.lectura-seg { font-size: 1.9rem; }
-.lectura-ud { font-family: var(--font-display); font-size: 0.85rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--n6); align-self: flex-end; line-height: 1; padding-bottom: 0.15rem; }
-.lectura-txt { flex-basis: 100%; text-align: center; font-size: 0.8rem; color: var(--n7); }
 
 .tabla-wrap { max-height: 15rem; overflow: auto; border: 1px solid var(--n3); border-radius: var(--radius-md); }
 .tabla-wrap:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; }
