@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { Download, LogOut, MonitorOff } from 'lucide-vue-next';
 import { useAuthStore } from '../stores/auth';
 import { apiFetch } from '../services/api';
+import { esNativo } from '../native';
 import TemporizadorDescanso from '../components/perfil/TemporizadorDescanso.vue';
 import MemoriaEntrenador from '../components/perfil/MemoriaEntrenador.vue';
 import { useCoachAcceso } from '../composables/useCoachAcceso';
@@ -110,7 +111,7 @@ onMounted(() => {
 
     <MemoriaEntrenador v-if="coachHabilitado" ref="memoria" @entrevista="abrirEntrevista" />
 
-    <section class="panel" aria-labelledby="datos-h">
+    <section v-if="!esNativo" class="panel" aria-labelledby="datos-h">
       <h2 id="datos-h" class="panel-title">Datos</h2>
       <p class="datos-desc">
         Un archivo JSON con todo tu historial: entrenos, ejercicios y series.

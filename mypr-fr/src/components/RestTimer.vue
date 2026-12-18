@@ -4,10 +4,10 @@ import { X } from 'lucide-vue-next';
 import SegDisplay from './SegDisplay.vue';
 import {
   useRestTimer, restanteMs, progresoEstado, estaPausado, pausarEstado,
-  reanudarEstado, ajustarEstado, formatearMmSs, PASO_AJUSTE_SEG,
+  reanudarEstado, ajustarEstado, formatearMmSs, PASO_AJUSTE_SEG, avisoNativoActivo,
 } from '../composables/useRestTimer';
 
-const { habilitado, estado, ciclo, iniciar, cerrar } = useRestTimer();
+const { habilitado, estado, ciclo, iniciar, cerrar, ocultarTrasFin } = useRestTimer();
 
 const ahora = ref(Date.now());
 const terminado = ref(false);
@@ -55,9 +55,14 @@ const finalizar = () => {
   if (terminado.value) return;
   terminado.value = true;
   anuncio.value = '¡A por la siguiente serie!';
-  try { navigator.vibrate?.([200, 100, 200]); } catch { /* sin vibración */ }
-  pitar();
-  tOcultar = setTimeout(() => cerrar(), 4000);
+  // En el APK avisa la notificación nativa (sonido y vibración) si está viva y con permiso; si no
+  // (web, notificaciones denegadas o plugin caído) suena el pitido y la vibración de la web
+  if (!avisoNativoActivo()) {
+    try { navigator.vibrate?.([200, 100, 200]); } catch { /* sin vibración */ }
+    pitar();
+  }
+  // Autocierre de la UI: no es un cierre del descanso, no debe cancelar la alarma ni el aviso nativo
+  tOcultar = setTimeout(() => ocultarTrasFin(), 4000);
 };
 
 const tick = () => {

@@ -28,6 +28,11 @@
 
         </activity>
 
+        <!-- Fin del descanso (alarma) y botones de la notificación; no exportado -->
+        <receiver
+            android:name=".DescansoReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -42,4 +47,12 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Temporizador de descanso nativo (P3) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Se concede al instalar en Android 13+ y el usuario no puede revocarlo; no hay tienda, no aplica la política de Play -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <!-- Android 16: cronómetro como Live Update (no es de tiempo de ejecución) -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 </manifest>

@@ -1,6 +1,7 @@
 import { ref, computed, watch } from 'vue';
 import { apiFetch } from '../services/api';
 import { guardarAjustesTemporizador } from '../services/datos';
+import { avisoDescanso, type AvisoDescanso, type EstadoNativo, type PermisosDescanso } from '../native/descanso';
 
 // ---------- Lógica pura (testeable, sin dependencias de Vue ni del DOM) ----------
 
@@ -262,6 +263,58 @@ function guardarEstado(e: EstadoTemporizador | null) {
   } catch { /* sin almacenamiento: solo vale en esta sesión */ }
 }
 
+// ---------- Temporizador nativo (APK): comandos y sincronización ----------
+
+export type ComandoNativo =
+  | { tipo: 'iniciar'; finMs: number; totalMs: number }
+  | { tipo: 'pausar'; restanteMs: number }
+  | { tipo: 'reanudar'; finMs: number }
+  | { tipo: 'ajustar'; deltaMs: number }
+  | { tipo: 'cerrar' };
+
+/**
+ * Qué hay que decirle al lado nativo para pasar de `prev` (lo último que sabe) a `next`.
+ * `reinicio`: el usuario arrancó un descanso nuevo (aunque hubiera otro en marcha).
+ */
+export const comandosNativos = (
+  prev: EstadoTemporizador | null,
+  next: EstadoTemporizador | null,
+  reinicio: boolean,
+  now: number,
+): ComandoNativo[] => {
+  if (!next) return prev ? [{ tipo: 'cerrar' }] : [];
+  if (!prev || reinicio) {
+    if (estaPausado(next)) {
+      const resto = restanteMs(next, now);
+      return [
+        { tipo: 'iniciar', finMs: now + resto, totalMs: next.totalMs },
+        { tipo: 'pausar', restanteMs: resto },
+      ];
+    }
+    return [{ tipo: 'iniciar', finMs: next.finMs as number, totalMs: next.totalMs }];
+  }
+  if (estaPausado(prev) !== estaPausado(next)) {
+    return estaPausado(next)
+      ? [{ tipo: 'pausar', restanteMs: next.pausadoMs as number }]
+      : [{ tipo: 'reanudar', finMs: next.finMs as number }];
+  }
+  const delta = estaPausado(next)
+    ? (next.pausadoMs as number) - (prev.pausadoMs as number)
+    : (next.finMs as number) - (prev.finMs as number);
+  return delta !== 0 ? [{ tipo: 'ajustar', deltaMs: delta }] : [];
+};
+
+/** Estado del temporizador a partir del nativo; null si no hay ninguno activo */
+export const estadoDesdeNativo = (n: EstadoNativo): EstadoTemporizador | null => {
+  if (!n.activo || !(n.totalMs > 0)) return null;
+  if (typeof n.pausadoMs === 'number') return { totalMs: n.totalMs, finMs: null, pausadoMs: n.pausadoMs };
+  if (typeof n.finMs === 'number') return { totalMs: n.totalMs, finMs: n.finMs, pausadoMs: null };
+  return null;
+};
+
+const igualEstado = (a: EstadoTemporizador | null, b: EstadoTemporizador | null): boolean =>
+  a === b || (!!a && !!b && a.totalMs === b.totalMs && a.finMs === b.finMs && a.pausadoMs === b.pausadoMs);
+
 // ---------- Estado compartido ----------
 
 const inicial = leerAjustes(); // arranque instantáneo / sin conexión
@@ -290,6 +343,142 @@ const estado = ref<EstadoTemporizador | null>(leerEstadoGuardado(Date.now()));
 watch(estado, (e) => guardarEstado(e), { deep: true });
 /** Se incrementa en cada inicio/reinicio (distingue de los ajustes ±15 s) */
 const ciclo = ref(0);
+
+// Aviso del fin en nativo: «aviso del descanso» (notificación y alarma) vive en el plugin Kotlin.
+const CLAVE_ALARMA = 'mypr_rest_timer_alarma';
+const leerAlarma = (): boolean => {
+  try { return localStorage.getItem(CLAVE_ALARMA) !== '0'; } catch { return true; }
+};
+/** El aviso de fin suena como alarma (aunque el móvil esté en silencio). Por defecto sí. */
+const sonidoComoAlarma = ref(leerAlarma());
+
+let aviso: AvisoDescanso | null = null;
+/** Lo último que sabe el lado nativo (se actualiza al enviar y al recibir): evita ecos */
+let ultimoNativo: EstadoTemporizador | null = null;
+let cicloNativo = ciclo.value;
+/** false si el plugin falló al iniciar: entonces no se cierra el temporizador web por «no hay nada nativo» */
+let nativoVivo = true;
+let infoInicio: { ejercicio?: string; siguiente?: string } = {};
+/** El fin nativo puede adelantarse un poco al reloj de la UI */
+const TOLERANCIA_FIN_MS = 2500;
+let quitarOyentes: Array<() => void> = [];
+
+/** false si el usuario denegó las notificaciones o silenció el canal del aviso de fin (se muestra un aviso en Perfil) */
+const notificacionesOk = ref(true);
+const aplicarPermisos = (p: PermisosDescanso | null) => {
+  if (p) notificacionesOk.value = p.notificacionesActivas && p.finCanalActivo;
+};
+const refrescarPermisos = async (a: AvisoDescanso) => {
+  try { aplicarPermisos(await a.permisos()); } catch (e) { avisarFallo('permisos', e); }
+};
+
+/**
+ * true solo si el lado nativo avisará de verdad del fin (plugin vivo y notificaciones permitidas):
+ * entonces la capa web no pita ni vibra. Si no, la web mantiene su propio pitido y vibración.
+ */
+export const avisoNativoActivo = (): boolean => aviso !== null && nativoVivo && notificacionesOk.value;
+
+/** El usuario cierra la UI tras el fin sin tocar nada (autocierre): no cancela la alarma ni el aviso nativo. */
+const ocultarTrasFin = () => {
+  ultimoNativo = null; // el observador no enviará `cerrar`
+  estado.value = null;
+  // Solo se retira el aviso de fin de la bandeja si la app está a la vista (el usuario ya lo ha visto)
+  const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+  if (aviso && visible) aviso.quitarAvisoFin().catch((e) => avisarFallo('quitarAvisoFin', e));
+};
+
+/** Pide el permiso de notificaciones (o abre los ajustes si ya no se puede preguntar) y refresca el estado */
+export const solicitarPermisosNativos = async (): Promise<void> => {
+  const a = aviso;
+  if (!a) return;
+  try { aplicarPermisos(await a.solicitarPermisos()); } catch (e) { avisarFallo('solicitarPermisos', e); }
+};
+
+const avisarFallo = (accion: string, e: unknown) => {
+  console.warn(`Descanso nativo: falló ${accion}`, e);
+};
+
+const ejecutarComando = async (a: AvisoDescanso, c: ComandoNativo) => {
+  switch (c.tipo) {
+    case 'iniciar':
+      return a.iniciar({
+        finMs: c.finMs,
+        totalMs: c.totalMs,
+        ejercicio: infoInicio.ejercicio,
+        siguiente: infoInicio.siguiente,
+        sonidoComoAlarma: sonidoComoAlarma.value,
+      }).then(aplicarPermisos);
+    case 'pausar': return a.pausar({ restanteMs: c.restanteMs });
+    case 'reanudar': return a.reanudar({ finMs: c.finMs });
+    case 'ajustar': return a.ajustar({ deltaMs: c.deltaMs });
+    case 'cerrar': return a.cerrar();
+  }
+};
+
+/** Refleja en la UI un estado nativo (lectura o evento `cambio`); la parte nativa manda mientras corre */
+const aplicarNativo = (n: EstadoNativo) => {
+  const nuevo = estadoDesdeNativo(n);
+  const local = estado.value;
+  if (nuevo) {
+    nativoVivo = true;
+    ultimoNativo = nuevo;
+    if (!igualEstado(local, nuevo)) estado.value = nuevo;
+    return;
+  }
+  // Nada activo en nativo: se cerró desde la notificación, o ya sonó el fin
+  if (!local || !nativoVivo) return;
+  // Ya terminó (nativo ya sonó el fin y limpió su estado): la UI lo remata sola. Nativo ya no tiene nada,
+  // así que el cierre posterior de la UI no debe enviarle `cerrar` (retiraría el aviso de fin).
+  if (local.finMs !== null && local.finMs <= Date.now() + TOLERANCIA_FIN_MS) {
+    ultimoNativo = null;
+    return;
+  }
+  ultimoNativo = null;
+  estado.value = null;
+};
+
+export const sincronizarDesdeNativo = async (): Promise<void> => {
+  const a = aviso;
+  if (!a) return;
+  try { aplicarNativo(await a.estado()); } catch (e) { avisarFallo('estado', e); }
+  await refrescarPermisos(a); // p. ej. el usuario volvió de los ajustes tras activar las notificaciones
+};
+
+/** Conecta (o desconecta con null) el aviso nativo; los tests inyectan uno falso */
+export const activarAvisoNativo = async (a: AvisoDescanso | null): Promise<void> => {
+  quitarOyentes.forEach((q) => q());
+  quitarOyentes = [];
+  aviso = a && a.nativo ? a : null;
+  ultimoNativo = null;
+  nativoVivo = true;
+  notificacionesOk.value = true;
+  cicloNativo = ciclo.value;
+  if (!aviso) return;
+  const activo = aviso;
+  try {
+    quitarOyentes.push(await activo.alCambiar(aplicarNativo));
+    quitarOyentes.push(await activo.alReanudar(() => { void sincronizarDesdeNativo(); }));
+  } catch (e) {
+    avisarFallo('suscripción', e);
+  }
+  await sincronizarDesdeNativo();
+};
+
+// UN solo observador del estado hacia el lado nativo (la UI y los ajustes ±15 s solo tocan `estado`)
+watch([estado, ciclo], ([e, c]) => {
+  const a = aviso;
+  if (!a) return;
+  const reinicio = c !== cicloNativo;
+  cicloNativo = c;
+  const cmds = comandosNativos(ultimoNativo, e, reinicio, Date.now());
+  ultimoNativo = e ? { ...e } : null;
+  for (const cmd of cmds) {
+    ejecutarComando(a, cmd).catch((err) => {
+      if (cmd.tipo === 'iniciar') nativoVivo = false;
+      avisarFallo(cmd.tipo, err);
+    });
+  }
+}, { deep: true });
 
 const depsReales: DepsSync = {
   leerUsuario: () => apiFetch<AjustesServidor>('/api/getUser', {}),
@@ -334,8 +523,9 @@ export function useRestTimer() {
   };
 
   /** Inicia o reinicia con la duración por defecto (o la indicada) */
-  const iniciar = (seg?: number) => {
+  const iniciar = (seg?: number, info?: { ejercicio?: string; siguiente?: string }) => {
     if (!habilitado.value) return;
+    infoInicio = info ?? {};
     estado.value = iniciarEstado(seg ?? duracionSeg.value, Date.now());
     ciclo.value++;
   };
@@ -343,26 +533,48 @@ export function useRestTimer() {
    * Llamar al marcar una serie como hecha: respeta el ajuste de auto-inicio y resuelve
    * la duración (serie > ejercicio > global).
    */
-  const iniciarAuto = (serie?: { DescansoSeg?: number | null } | null, ejercicio?: { DescansoSeg?: number | null } | null) => {
+  const iniciarAuto = (
+    serie?: { DescansoSeg?: number | null } | null,
+    ejercicio?: { DescansoSeg?: number | null } | null,
+    info?: { ejercicio?: string; siguiente?: string },
+  ) => {
     if (!habilitado.value || !autoIniciar.value) return;
     const seg = resolverDescanso(serie, ejercicio, { duracionSeg: duracionSeg.value });
-    if (seg !== null) iniciar(seg); // 0 = serie o ejercicio sin descanso: no se arranca
+    if (seg !== null) iniciar(seg, info); // 0 = serie o ejercicio sin descanso: no se arranca
   };
-  const cerrar = () => { estado.value = null; };
+  /** El usuario cierra el descanso (botón o celda): en nativo quita todo, incluido el aviso de fin */
+  const cerrar = () => {
+    // Si nativo aún tiene el descanso, el observador le enviará `cerrar` (que ya quita el aviso de fin)
+    const nativoYaSinEstado = ultimoNativo === null;
+    estado.value = null;
+    if (aviso && nativoYaSinEstado) aviso.quitarAvisoFin().catch((e) => avisarFallo('quitarAvisoFin', e));
+  };
+  const setSonidoComoAlarma = (v: boolean) => {
+    sonidoComoAlarma.value = v;
+    try { localStorage.setItem(CLAVE_ALARMA, v ? '1' : '0'); } catch { /* solo vale en esta sesión */ }
+  };
 
   return {
     habilitado: computed(() => habilitado.value),
     duracionSeg: computed(() => duracionSeg.value),
     autoIniciar: computed(() => autoIniciar.value),
+    sonidoComoAlarma: computed(() => sonidoComoAlarma.value),
     errorGuardado: computed(() => errorGuardado.value),
+    notificacionesOk: computed(() => notificacionesOk.value),
+    solicitarPermisosNativos,
     estado,
     ciclo,
     setHabilitado,
     setDuracion,
     setAutoIniciar,
+    setSonidoComoAlarma,
     cargarDesdeServidor,
     iniciar,
     iniciarAuto,
     cerrar,
+    ocultarTrasFin,
   };
 }
+
+// En el APK el plugin nativo se conecta al cargar el módulo; en la web `avisoDescanso` es un no-op
+if (avisoDescanso.nativo) void activarAvisoNativo(avisoDescanso);

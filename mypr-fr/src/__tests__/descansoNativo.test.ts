@@ -1,0 +1,309 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { nextTick } from 'vue';
+
+vi.mock('../services/datos', () => ({ guardarAjustesTemporizador: vi.fn().mockResolvedValue({}) }));
+
+import {
+  useRestTimer, comandosNativos, estadoDesdeNativo, activarAvisoNativo, avisoNativoActivo,
+  iniciarEstado, pausarEstado, ajustarEstado, reanudarEstado,
+} from '../composables/useRestTimer';
+import { ESTADO_NATIVO_VACIO, crearAvisoNativo, avisoDescansoWeb, type AvisoDescanso, type EstadoNativo } from '../native/descanso';
+import { textoSerieSiguiente, siguienteTrasSerie } from '../utils/entreno';
+
+const T0 = 2_000_000;
+
+describe('comandosNativos (lógica pura)', () => {
+  it('inicio, cierre y sin cambios', () => {
+    const e = iniciarEstado(90, T0);
+    expect(comandosNativos(null, e, true, T0)).toEqual([{ tipo: 'iniciar', finMs: T0 + 90_000, totalMs: 90_000 }]);
+    expect(comandosNativos(e, null, false, T0)).toEqual([{ tipo: 'cerrar' }]);
+    expect(comandosNativos(null, null, false, T0)).toEqual([]);
+    expect(comandosNativos(e, { ...e }, false, T0)).toEqual([]);
+  });
+
+  it('reinicio con otro descanso en marcha vuelve a iniciar', () => {
+    const e = iniciarEstado(90, T0);
+    const otro = iniciarEstado(60, T0 + 5000);
+    expect(comandosNativos(e, otro, true, T0 + 5000)[0]).toMatchObject({ tipo: 'iniciar', totalMs: 60_000 });
+  });
+
+  it('pausa, reanudar y ajuste', () => {
+    const e = iniciarEstado(60, T0);
+    const p = pausarEstado(e, T0 + 20_000);
+    expect(comandosNativos(e, p, false, T0 + 20_000)).toEqual([{ tipo: 'pausar', restanteMs: 40_000 }]);
+    const r = reanudarEstado(p, T0 + 30_000);
+    expect(comandosNativos(p, r, false, T0 + 30_000)).toEqual([{ tipo: 'reanudar', finMs: T0 + 70_000 }]);
+    expect(comandosNativos(e, ajustarEstado(e, 15_000, T0 + 1000), false, T0 + 1000)).toEqual([{ tipo: 'ajustar', deltaMs: 15_000 }]);
+    expect(comandosNativos(p, ajustarEstado(p, -15_000, T0), false, T0)).toEqual([{ tipo: 'ajustar', deltaMs: -15_000 }]);
+  });
+
+  it('restaurar en pausa: inicia y pausa', () => {
+    const p = pausarEstado(iniciarEstado(60, T0), T0 + 20_000);
+    expect(comandosNativos(null, p, true, T0 + 50_000)).toEqual([
+      { tipo: 'iniciar', finMs: T0 + 90_000, totalMs: 60_000 },
+      { tipo: 'pausar', restanteMs: 40_000 },
+    ]);
+  });
+
+  it('estadoDesdeNativo', () => {
+    expect(estadoDesdeNativo(ESTADO_NATIVO_VACIO)).toBeNull();
+    expect(estadoDesdeNativo({ activo: true, totalMs: 60_000, finMs: T0, pausadoMs: null })).toEqual({ totalMs: 60_000, finMs: T0, pausadoMs: null });
+    expect(estadoDesdeNativo({ activo: true, totalMs: 60_000, finMs: null, pausadoMs: 5000 })).toEqual({ totalMs: 60_000, finMs: null, pausadoMs: 5000 });
+  });
+});
+
+describe('textoSerieSiguiente', () => {
+  const series = [
+    { SerieId: 1, ExerciciId: 7, Kg: 80, Reps: 8 },
+    { SerieId: 2, ExerciciId: 9, Kg: 20, Reps: 10 },
+    { SerieId: 3, ExerciciId: 7, Kg: 82.5, Reps: 8 },
+  ];
+  it('numera dentro del ejercicio y usa coma decimal', () => {
+    expect(textoSerieSiguiente(series[2], series, { unitat: 'reps', usaPes: true })).toBe('Serie 2 · 82,5 kg × 8 reps');
+    expect(textoSerieSiguiente(series[1], series, { unitat: 'reps', usaPes: true })).toBe('Serie 1 · 20 kg × 10 reps');
+  });
+
+  it('unidad en segundos: «45 s» y «1:30 min»', () => {
+    const s = [{ SerieId: 1, ExerciciId: 4, Kg: 10, Reps: 45 }, { SerieId: 2, ExerciciId: 4, Kg: 10, Reps: 90 }];
+    expect(textoSerieSiguiente(s[0], s, { unitat: 's', usaPes: true })).toBe('Serie 1 · 10 kg × 45 s');
+    expect(textoSerieSiguiente(s[1], s, { unitat: 's', usaPes: false })).toBe('Serie 2 · 1:30 min');
+  });
+
+  it('unidad en metros y sin peso', () => {
+    const s = [{ SerieId: 1, ExerciciId: 5, Kg: 0, Reps: 200 }];
+    expect(textoSerieSiguiente(s[0], s, { unitat: 'm', usaPes: false })).toBe('Serie 1 · 200 m');
+    expect(textoSerieSiguiente({ SerieId: 1, ExerciciId: 5, Kg: 0, Reps: 12 }, [{ SerieId: 1, ExerciciId: 5, Kg: 0, Reps: 12 }], { unitat: 'reps', usaPes: false })).toBe('Serie 1 · 12 reps');
+  });
+
+  it('ejercicios intercalados (A1 B1 A2): numera dentro de su ejercicio', () => {
+    const s = [
+      { SerieId: 1, ExerciciId: 1, Kg: 50, Reps: 10 },
+      { SerieId: 2, ExerciciId: 2, Kg: 30, Reps: 10 },
+      { SerieId: 3, ExerciciId: 1, Kg: 50, Reps: 10 },
+    ];
+    expect(textoSerieSiguiente(s[2], s, { unitat: 'reps', usaPes: true })).toBe('Serie 2 · 50 kg × 10 reps');
+  });
+});
+
+describe('siguienteTrasSerie', () => {
+  const s = (id: number) => ({ SerieId: id, ExerciciId: 1, Kg: 10, Reps: 5 });
+  const series = [s(1), s(2), s(3), s(4)];
+  const hechas = (...ids: number[]) => (id: number) => ids.includes(id);
+
+  it('la pendiente siguiente a la hecha, no la primera pendiente', () => {
+    // Se salta la 2 y se hace la 3: sigue la 4
+    expect(siguienteTrasSerie(series, 3, hechas(1, 3))?.SerieId).toBe(4);
+    expect(siguienteTrasSerie(series, 1, hechas(1))?.SerieId).toBe(2);
+  });
+  it('si detrás no queda ninguna, la primera pendiente anterior', () => {
+    expect(siguienteTrasSerie(series, 4, hechas(1, 3, 4))?.SerieId).toBe(2);
+  });
+  it('última serie sin siguiente: null', () => {
+    expect(siguienteTrasSerie(series, 4, hechas(1, 2, 3, 4))).toBeNull();
+  });
+});
+
+/** Plugin falso que registra las llamadas y permite simular eventos nativos */
+const crearFake = () => {
+  const llamadas: Array<[string, unknown?]> = [];
+  let estado: EstadoNativo = { ...ESTADO_NATIVO_VACIO };
+  let oyenteCambio: ((e: EstadoNativo) => void) | null = null;
+  let oyenteResume: (() => void) | null = null;
+  let permisos: Record<string, unknown> = { notificacionesActivas: true, finCanalActivo: true };
+  const plugin = {
+    iniciar: async (o: unknown) => { llamadas.push(['iniciar', o]); return permisos; },
+    quitarAvisoFin: async () => { llamadas.push(['quitarAvisoFin']); },
+    pausar: async (o: unknown) => { llamadas.push(['pausar', o]); },
+    reanudar: async (o: unknown) => { llamadas.push(['reanudar', o]); },
+    ajustar: async (o: unknown) => { llamadas.push(['ajustar', o]); },
+    cerrar: async () => { llamadas.push(['cerrar']); },
+    estado: async () => estado,
+    permisos: async () => permisos,
+    solicitarPermisos: async () => { llamadas.push(['solicitarPermisos']); permisos = { notificacionesActivas: true, finCanalActivo: true }; return permisos; },
+    addListener: async (_ev: 'cambio', cb: (e: EstadoNativo) => void) => {
+      oyenteCambio = cb;
+      return { remove: async () => { oyenteCambio = null; } };
+    },
+  };
+  const aviso: AvisoDescanso = crearAvisoNativo(plugin, async (cb) => {
+    oyenteResume = cb;
+    return () => { oyenteResume = null; };
+  });
+  return {
+    aviso, llamadas,
+    ponerPermisos: (p: Record<string, unknown>) => { permisos = p; },
+    ponerEstado: (e: EstadoNativo) => { estado = e; },
+    emitirCambio: (e: EstadoNativo) => { estado = e; oyenteCambio?.(e); },
+    volverAPrimerPlano: () => oyenteResume?.(),
+  };
+};
+
+describe('useRestTimer con plugin nativo falso', () => {
+  let fake: ReturnType<typeof crearFake>;
+  const rt = useRestTimer();
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    fake = crearFake();
+    await rt.setHabilitado(true);
+    rt.cerrar();
+    await nextTick();
+    await activarAvisoNativo(fake.aviso);
+    fake.llamadas.length = 0;
+  });
+  afterEach(async () => {
+    rt.cerrar();
+    await nextTick();
+    await activarAvisoNativo(null);
+    vi.useRealTimers();
+  });
+
+  it('marca el aviso nativo como activo y la web no', async () => {
+    expect(avisoNativoActivo()).toBe(true);
+    await activarAvisoNativo(avisoDescansoWeb);
+    expect(avisoNativoActivo()).toBe(false);
+  });
+
+  it('iniciar envía fin, total, ejercicio y serie siguiente; ajustar, pausar, reanudar y cerrar se traducen', async () => {
+    rt.setSonidoComoAlarma(false);
+    rt.iniciar(90, { ejercicio: 'Press banca', siguiente: 'Serie 3 · 82,5 kg × 8 reps' });
+    await nextTick();
+    expect(fake.llamadas).toEqual([['iniciar', {
+      finMs: T0 + 90_000, totalMs: 90_000, ejercicio: 'Press banca', siguiente: 'Serie 3 · 82,5 kg × 8 reps', sonidoComoAlarma: false,
+    }]]);
+
+    fake.llamadas.length = 0;
+    rt.estado.value = ajustarEstado(rt.estado.value!, 15_000, T0);
+    await nextTick();
+    expect(fake.llamadas).toEqual([['ajustar', { deltaMs: 15_000 }]]);
+
+    fake.llamadas.length = 0;
+    vi.setSystemTime(T0 + 10_000);
+    rt.estado.value = pausarEstado(rt.estado.value!, T0 + 10_000);
+    await nextTick();
+    expect(fake.llamadas).toEqual([['pausar', { restanteMs: 95_000 }]]);
+
+    fake.llamadas.length = 0;
+    rt.estado.value = reanudarEstado(rt.estado.value!, T0 + 20_000);
+    await nextTick();
+    expect(fake.llamadas).toEqual([['reanudar', { finMs: T0 + 115_000 }]]);
+
+    fake.llamadas.length = 0;
+    rt.cerrar();
+    await nextTick();
+    expect(fake.llamadas).toEqual([['cerrar']]);
+    rt.setSonidoComoAlarma(true);
+  });
+
+  it('un cambio nativo (+15 s en la notificación) se refleja sin devolver eco', async () => {
+    rt.iniciar(60);
+    await nextTick();
+    fake.llamadas.length = 0;
+    const e = rt.estado.value!;
+    fake.emitirCambio({ activo: true, totalMs: 75_000, finMs: e.finMs! + 15_000, pausadoMs: null });
+    await nextTick();
+    expect(rt.estado.value).toMatchObject({ totalMs: 75_000, finMs: T0 + 75_000 });
+    expect(fake.llamadas).toEqual([]);
+  });
+
+  it('al volver a primer plano lee estado(): ajuste, pausa y cierre desde la notificación', async () => {
+    rt.iniciar(60);
+    await nextTick();
+    fake.llamadas.length = 0;
+
+    fake.ponerEstado({ activo: true, totalMs: 60_000, finMs: null, pausadoMs: 33_000 });
+    fake.volverAPrimerPlano();
+    await vi.waitFor(() => expect(rt.estado.value?.pausadoMs).toBe(33_000));
+    expect(fake.llamadas).toEqual([]);
+
+    fake.ponerEstado({ ...ESTADO_NATIVO_VACIO });
+    fake.volverAPrimerPlano();
+    await vi.waitFor(() => expect(rt.estado.value).toBeNull());
+    await nextTick();
+    expect(fake.llamadas).toEqual([]); // ya está cerrado en nativo: no se le devuelve el cierre
+  });
+
+  it('si nativo ya avisó del fin, el autocierre de la UI no le envía cerrar (el aviso de fin sigue sonando)', async () => {
+    rt.iniciar(15);
+    await nextTick();
+    vi.setSystemTime(T0 + 16_000);
+    fake.ponerEstado({ ...ESTADO_NATIVO_VACIO });
+    fake.volverAPrimerPlano();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(rt.estado.value).not.toBeNull();
+    fake.llamadas.length = 0;
+    rt.ocultarTrasFin();
+    await nextTick();
+    expect(fake.llamadas.some((l) => l[0] === 'cerrar')).toBe(false);
+  });
+
+  it('si JS termina antes que nativo, el autocierre no cancela la alarma (nada de cerrar)', async () => {
+    rt.iniciar(15);
+    await nextTick();
+    fake.llamadas.length = 0;
+    vi.setSystemTime(T0 + 15_100);
+    rt.ocultarTrasFin();
+    await nextTick();
+    expect(rt.estado.value).toBeNull();
+    expect(fake.llamadas.some((l) => l[0] === 'cerrar')).toBe(false);
+  });
+
+  it('el cierre del usuario tras el fin nativo sí retira el aviso de fin, sin cerrar ni cancelar la alarma', async () => {
+    rt.iniciar(15);
+    await nextTick();
+    vi.setSystemTime(T0 + 16_000);
+    fake.ponerEstado({ ...ESTADO_NATIVO_VACIO });
+    fake.volverAPrimerPlano();
+    await new Promise((r) => setTimeout(r, 0));
+    fake.llamadas.length = 0;
+    rt.cerrar();
+    await nextTick();
+    expect(fake.llamadas).toEqual([['quitarAvisoFin']]);
+  });
+
+  it('con notificaciones denegadas la web conserva su propio aviso; al concederlas lo cede al nativo', async () => {
+    expect(avisoNativoActivo()).toBe(true);
+    fake.ponerPermisos({ notificacionesActivas: false, finCanalActivo: true });
+    rt.iniciar(60);
+    await nextTick();
+    await vi.waitFor(() => expect(rt.notificacionesOk.value).toBe(false));
+    expect(avisoNativoActivo()).toBe(false);
+
+    await rt.solicitarPermisosNativos();
+    expect(fake.llamadas.some((l) => l[0] === 'solicitarPermisos')).toBe(true);
+    expect(rt.notificacionesOk.value).toBe(true);
+    expect(avisoNativoActivo()).toBe(true);
+  });
+
+  it('con el canal de fin silenciado también se mantiene el aviso web, y al volver a primer plano se refresca', async () => {
+    fake.ponerPermisos({ notificacionesActivas: true, finCanalActivo: false });
+    fake.volverAPrimerPlano();
+    await vi.waitFor(() => expect(avisoNativoActivo()).toBe(false));
+    fake.ponerPermisos({ notificacionesActivas: true, finCanalActivo: true });
+    fake.volverAPrimerPlano();
+    await vi.waitFor(() => expect(avisoNativoActivo()).toBe(true));
+  });
+
+  it('si el plugin falla al iniciar, la web vuelve a avisar por su cuenta', async () => {
+    const roto = crearFake();
+    roto.aviso.iniciar = async () => { throw new Error('boom'); };
+    await activarAvisoNativo(roto.aviso);
+    rt.iniciar(60);
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(avisoNativoActivo()).toBe(false);
+  });
+
+  it('si el plugin falla al iniciar, el temporizador web no se cierra por «no hay nada nativo»', async () => {
+    const roto = crearFake();
+    roto.aviso.iniciar = async () => { throw new Error('boom'); };
+    await activarAvisoNativo(roto.aviso);
+    rt.iniciar(60);
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 0));
+    roto.volverAPrimerPlano();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(rt.estado.value).not.toBeNull();
+  });
+});

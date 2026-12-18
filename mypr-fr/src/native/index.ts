@@ -77,7 +77,7 @@ async function configurarBotonAtras(router: Router): Promise<void> {
 async function configurarBarras(): Promise<void> {
   try {
     const { StatusBar, Style } = await import('@capacitor/status-bar')
-    await StatusBar.setStyle({ style: Style.Light }) // fondo claro, iconos oscuros
+    await StatusBar.setStyle({ style: Style.Dark }) // fondo oscuro, iconos claros
   } catch { /* plugin no disponible */ }
 }
 

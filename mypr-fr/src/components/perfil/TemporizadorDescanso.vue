@@ -3,10 +3,12 @@ import { ref, computed, onMounted } from 'vue';
 import { useRestTimer, DURACIONES_PRESET, DURACION_MIN_SEG, DURACION_MAX_SEG } from '../../composables/useRestTimer';
 import { mmss } from '../../utils/segmentos';
 import SegDisplay from '../SegDisplay.vue';
+import { avisoDescanso } from '../../native/descanso';
 import SwitchRow from './SwitchRow.vue';
 
 // Ajustes por usuario, guardados en el servidor a través de useRestTimer
 const rest = useRestTimer();
+const esNativo = avisoDescanso.nativo;
 const esPersonalizada = ref(!DURACIONES_PRESET.includes(rest.duracionSeg.value));
 const duracionPersonalizada = ref(rest.duracionSeg.value);
 const valorSelector = computed(() => (esPersonalizada.value ? 'custom' : String(rest.duracionSeg.value)));
@@ -62,9 +64,18 @@ onMounted(() => {
           :max="DURACION_MAX_SEG" :value="rest.duracionSeg.value" @change="onCambiarPersonalizada" />
       </div>
 
+      <SwitchRow v-if="esNativo" id="rest-alarma" label="Aviso de fin como alarma"
+        hint="Suena aunque el móvil esté en silencio" :model-value="rest.sonidoComoAlarma.value"
+        @update:model-value="rest.setSonidoComoAlarma($event)" />
+
       <SwitchRow id="rest-auto" label="Iniciar al completar una serie" :model-value="rest.autoIniciar.value"
         @update:model-value="rest.setAutoIniciar($event)" />
     </template>
+
+    <div v-if="esNativo && rest.habilitado.value && !rest.notificacionesOk.value" class="tmp-aviso" role="status">
+      <p class="tmp-aviso-texto">Avisos del descanso desactivados: el aviso de fin solo sonará con la app abierta.</p>
+      <button type="button" class="btn btn-secondary" @click="rest.solicitarPermisosNativos()">Activar avisos</button>
+    </div>
 
     <p v-if="rest.errorGuardado.value" class="tmp-error" role="alert">{{ rest.errorGuardado.value }}</p>
   </section>
@@ -93,5 +104,7 @@ onMounted(() => {
 .tmp-preset[aria-checked='true'] { background: var(--led-amber); color: var(--on-amber); }
 .tmp-preset:focus-visible { outline-offset: -2px; position: relative; }
 .tmp-custom { margin-bottom: 0.5rem; }
+.tmp-aviso { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin: 0.75rem 0 0; }
+.tmp-aviso-texto { margin: 0; font-size: 0.875rem; color: var(--n7); }
 .tmp-error { margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--led-red); }
 </style>

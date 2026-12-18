@@ -8,7 +8,7 @@ import { apiFetch } from '../services/api';
 import * as datos from '../services/datos';
 import { leerVista, guardarVista, resolverIndiceTarjeta, abiertoPersistido } from '../utils/vistaEntreno';
 import {
-  agruparPorEjercicio, siguientePendiente, resumenSesion, inicioSesion, formatoSesion, elegirEntrenoActual, MAX_SESION_SEG,
+  agruparPorEjercicio, siguientePendiente, siguienteTrasSerie, textoSerieSiguiente, resumenSesion, inicioSesion, formatoSesion, elegirEntrenoActual, MAX_SESION_SEG,
 } from '../utils/entreno';
 import Chatbot from '../components/Chatbot.vue';
 import BottomSheet from '../components/BottomSheet.vue';
@@ -233,7 +233,13 @@ const toggleCompletadoCard = async (serieId: number) => {
     // Temporizador de descanso (solo al marcar, no al desmarcar): serie > ejercicio > global
     const serieHecha = series.value.find(s => s.SerieId === serieId);
     const ejercicioHecho = serieHecha ? ejercicios.value.find(e => e.ExerciciId === serieHecha.ExerciciId) : undefined;
-    restTimer.iniciarAuto(serieHecha, ejercicioHecho);
+    // Para la notificación: ejercicio y serie siguiente (si queda alguna); si no, el ejercicio recién hecho
+    const sig = siguienteTrasSerie(series.value, serieId, isCompletada);
+    const exSig = sig ? ejercicios.value.find(e => e.ExerciciId === sig.ExerciciId) : ejercicioHecho;
+    restTimer.iniciarAuto(serieHecha, ejercicioHecho, {
+      ejercicio: exSig?.Nom,
+      siguiente: sig ? textoSerieSiguiente(sig, series.value, medidaDeSerie(sig)) : undefined,
+    });
     avanzarTrasHecha(serieId);
   }
   try {
