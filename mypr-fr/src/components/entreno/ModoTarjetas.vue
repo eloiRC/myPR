@@ -7,6 +7,7 @@ import SegDisplay from '../SegDisplay.vue';
 import { textoDescanso } from '../../composables/useRestTimer';
 import { kgDisplay } from '../../utils/segmentos';
 import { hojasAbiertas } from '../../utils/sheetStack';
+import { haptico } from '../../native/haptico';
 import { medidaDe, cantidadDisplay, etiquetaCorta, textoCantidad, textoSerie, cargaSerie, type Medida } from '../../utils/medidas';
 
 interface Props {
@@ -42,7 +43,8 @@ const anchoEm = computed(() => {
 });
 
 const direccion = ref<'next' | 'prev'>('next');
-watch(() => props.indice, (n, o) => { direccion.value = n >= o ? 'next' : 'prev'; });
+// Un tick muy ligero cada vez que cambia la tarjeta activa (deslizar, flechas o avance tras marcar hecha); haptico.tick() ya limita la frecuencia
+watch(() => props.indice, (n, o) => { direccion.value = n >= o ? 'next' : 'prev'; haptico.tick(); });
 
 const ir = (i: number) => {
   if (i < 0 || i >= total.value || i === props.indice) return;
@@ -63,7 +65,6 @@ const onCardTap = () => {
   if (tapCount >= 3 && serie.value) {
     emit('toggle', serie.value.SerieId);
     tapCount = 0;
-    if (navigator.vibrate) navigator.vibrate(50);
   }
 };
 
@@ -101,6 +102,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
     <div class="area" @touchstart.passive="onTouchStart" @touchmove.passive="onTouchMove" @touchend="onTouchEnd">
       <Transition :name="direccion === 'next' ? 'slide-next' : 'slide-prev'" mode="out-in">
         <div :key="serie.SerieId" class="tarjeta" :class="{ 'tarjeta--hecha': hecha(serie.SerieId) }" @click="onCardTap">
+          <div class="cuerpo">
           <button type="button" class="ejercicio" @click.stop="emit('irEjercicio', serie.ExerciciId)">{{ nombreDe(serie) }}</button>
           <ul v-if="gruposDe(serie).length" class="chips" aria-label="Músculos">
             <li v-for="g in gruposDe(serie)" :key="g" class="chip-m">{{ g }}</li>
@@ -128,6 +130,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
             <template v-if="medida.usaPes">{{ cargaTotal }} kg en total</template>
             <span v-if="serie.DescansoSeg != null" class="descanso" title="Descanso propio de esta serie"><Timer :size="15" :stroke-width="2" />{{ textoDescanso(serie.DescansoSeg) }}</span>
           </p>
+          </div>
 
           <div class="acciones">
             <button type="button" class="btn hecha" :class="hecha(serie.SerieId) ? 'btn-secondary' : 'btn-primary'" @click.stop="emit('toggle', serie.SerieId)">
@@ -144,14 +147,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
 </template>
 
 <style scoped>
-.modo-tarjetas { padding: 0.75rem 0.75rem 0; max-width: 40rem; margin: 0 auto; }
-.area { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.modo-tarjetas { display: flex; flex-direction: column; padding: 0.5rem 0.75rem 0.5rem; max-width: 40rem; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.area { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .tarjeta {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-height: max(24rem, calc(100dvh - 22rem));
-  padding: 1.25rem 1rem 1.1rem;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: clamp(0.5rem, 2dvh, 1.25rem) 1rem clamp(0.5rem, 1.6dvh, 1.1rem);
   text-align: center;
   background: var(--n1);
   border: 1px solid var(--n3);
@@ -160,6 +164,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
   cursor: pointer;
 }
 .tarjeta--hecha { border-color: var(--n5); }
+/* Solo este interior hace scroll si no cabe (muchos músculos, nombre largo, texto grande del sistema); HECHA y editar quedan siempre debajo */
+.cuerpo { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; overflow-y: auto; overscroll-behavior: contain; }
 .pr-tag--posible { border-style: dashed; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .pend-tag {
@@ -202,7 +208,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
   border: none;
   color: var(--n8);
   font-family: var(--font-display);
-  font-size: clamp(1.7rem, 7.5vw, 2.4rem);
+  font-size: clamp(1.35rem, min(7vw, 4.4dvh), 2.4rem);
   font-weight: 700;
   letter-spacing: 0.03em;
   line-height: 1.05;
@@ -210,7 +216,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; list-style: none; margin: 0.35rem 0 0; padding: 0; }
 .chip-m {
   padding: 0 0.5rem;
   border: 1px solid var(--n4);
@@ -224,27 +230,28 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
   line-height: 1.6;
 }
 .cifras {
-  container-type: inline-size;
-  flex: 1;
+  container-type: size;
+  flex: 1 0 7rem;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: clamp(0.5rem, 3vw, 1.25rem);
   width: 100%;
-  margin: 0.9rem 0 0.5rem;
-  padding: 0.75rem 0.25rem;
+  margin: clamp(0.4rem, 1.4dvh, 0.9rem) 0 clamp(0.3rem, 1dvh, 0.5rem);
+  padding: 0.5rem 0.25rem;
   background: var(--n0);
   border: 1px solid var(--n3);
   border-radius: var(--radius-md);
 }
 .cifra { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; min-width: 0; }
-.seg-enorme { font-size: min(9rem, calc((100cqw - 4.5rem) / var(--ancho-em, 3))); }
+/* La cifra manda por ancho y por alto: 1 em = su altura; al alto del cuadro se le restan unidad y huecos (~2,2 rem) */
+.seg-enorme { font-size: max(2.5rem, min(10rem, calc((100cqw - 4.5rem) / var(--ancho-em, 3)), calc(100cqh - 2.2rem))); }
 .unidad { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--n7); }
 .por { font-family: var(--font-display); font-size: clamp(1.6rem, 7vw, 2.4rem); font-weight: 600; color: var(--n6); margin-bottom: 1.4rem; }
-.carga { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.4rem 0.9rem; margin: 0 0 0.75rem; color: var(--n7); font-variant-numeric: tabular-nums; }
+.carga { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.2rem 0.9rem; margin: 0 0 0.4rem; flex: 0 0 auto; color: var(--n7); font-variant-numeric: tabular-nums; }
 .descanso { display: inline-flex; align-items: center; gap: 0.3rem; }
-.acciones { display: grid; grid-template-columns: 1fr var(--touch-min); gap: 0.6rem; width: 100%; max-width: 24rem; }
-.acciones .btn { min-height: 3.75rem; }
+.acciones { flex: 0 0 auto; display: grid; grid-template-columns: 1fr var(--touch-min); gap: 0.6rem; width: 100%; max-width: 24rem; margin-top: 0.4rem; }
+.acciones .btn { min-height: clamp(3rem, 8dvh, 3.75rem); }
 .hecha { font-size: 1.3rem; }
 .editar { padding: 0; }
 

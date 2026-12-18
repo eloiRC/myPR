@@ -1,4 +1,5 @@
 import { ref, readonly } from 'vue';
+import { haptico } from '../native/haptico';
 
 export const DESHACER_MS = 6000;
 
@@ -20,6 +21,7 @@ async function ejecutar(p: Pendiente) {
     await p.confirmar();
   } catch (err) {
     console.error('No se pudo completar el borrado', err);
+    haptico.error();
     p.revertir();
   }
 }
@@ -46,6 +48,7 @@ export function eliminarConDeshacer(opts: {
 }) {
   confirmarPendiente();
   opts.aplicar();
+  haptico.borrar();
   const p: Pendiente = {
     mensaje: opts.mensaje,
     revertir: opts.revertir,
@@ -69,6 +72,7 @@ export function ofrecerDeshacerCola(opts: {
   alDeshacer: () => void;
 }) {
   confirmarPendiente();
+  haptico.borrar();
   const p: Pendiente = {
     mensaje: opts.mensaje,
     revertir: opts.alDeshacer,
@@ -88,9 +92,12 @@ export function deshacerPendiente() {
   clearTimeout(p.timer);
   if (p.cola) {
     const c = p.cola;
-    void c.deshacer().then(ok => { if (ok) p.revertir(); else c.yaNoSePuede(); }).catch(() => c.yaNoSePuede());
+    void c.deshacer()
+      .then(ok => { if (ok) { haptico.deshacer(); p.revertir(); } else c.yaNoSePuede(); })
+      .catch(() => c.yaNoSePuede());
     return;
   }
+  haptico.deshacer();
   p.revertir();
 }
 

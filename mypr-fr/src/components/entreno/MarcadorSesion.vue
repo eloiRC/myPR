@@ -21,6 +21,8 @@ interface Props {
   indice: number;
   /** Muestra el botón del entrenador IA (solo cuentas con acceso) */
   coach?: boolean;
+  /** Versión baja para la pantalla de tarjetas sin scroll: lecturas más bajas y sin quedarse pegada arriba */
+  compacto?: boolean;
 }
 const props = defineProps<Props>();
 const emit = defineEmits<{
@@ -98,7 +100,7 @@ const posEtiqueta = computed(() => {
 </script>
 
 <template>
-  <header class="marcador">
+  <header class="marcador" :class="{ 'marcador--compacto': compacto }">
     <div class="marcador-barra">
       <button type="button" class="icono" aria-label="Volver a entrenos" @click="emit('volver')"><ChevronLeft :size="24" :stroke-width="2" /></button>
       <h1 class="nombre">
@@ -173,6 +175,19 @@ const posEtiqueta = computed(() => {
   box-shadow: var(--bevel);
   padding: 0.25rem 0.5rem 0.25rem;
 }
+.marcador--compacto {
+  position: static;
+  padding-block: 0.125rem;
+  /* Los lee también el descanso (RestTimer), que va en el slot */
+  --rt-valor-h: 1.35rem;
+  --rt-seg: 1.35rem;
+  --rt-pad: 0.3rem 0.5rem 0.3rem 0.75rem;
+}
+.marcador--compacto .lecturas { padding-top: 0; }
+.marcador--compacto .lectura { padding: 0.3rem 0.6rem 0.35rem 0.75rem; gap: 0.15rem; }
+.marcador--compacto .valor { height: var(--rt-valor-h); }
+.marcador--compacto .seg-valor { font-size: min(var(--rt-seg), 22px); }
+.marcador--compacto .de { font-size: 1.1rem; }
 .marcador-barra { display: flex; align-items: center; gap: 0.15rem; }
 .icono {
   flex: 0 0 var(--touch-min);

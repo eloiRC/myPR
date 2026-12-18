@@ -8,6 +8,9 @@ import { apiFetch } from '../services/api';
 import { renderChatMarkdown } from '../utils/chatMarkdown';
 import { trimHistory, quickRepliesMessageId, sanitizeQuickReplies, anuncioRespuesta, ANUNCIO_ESCRIBIENDO } from '../utils/chatHelpers';
 import { loadPending, savePending, clearPending, createPollGuard, chatErrorMessage } from '../services/chatPending';
+import { haptico } from '../native/haptico';
+import { esNativo } from '../native';
+import { notificaciones, decidirAvisoCoach, textoAviso } from '../native/notificaciones';
 
 // Props
 interface Props {
@@ -140,6 +143,10 @@ const keyboardInset = (open: boolean) => {
 
 // Consulta frecuente para que el texto aparezca casi en tiempo real (lecturas D1 baratas)
 const POLL_INTERVAL_MS = 600;
+// Con la app oculta (solo APK) se sigue sondeando más despacio para poder avisar con una notificación local
+const POLL_OCULTA_MS = 3000;
+// Tope del sondeo oculto: pasado, se espera a volver a la app como en la web (si el servidor se cuelga, no se sondea para siempre)
+const TOPE_OCULTA_MS = 3 * 60_000;
 const MAX_POLL_FAILURES = 5;
 
 type ChatStatus = {
@@ -190,15 +197,19 @@ const pollJob = async (jobId: string, botMessageId: number): Promise<void> => {
   const token = pollGuard.start();
   if (token === null) return; // ya hay otro bucle sondeando
   let pollFailures = 0;
+  let ocultoDesde: number | null = null;
   try {
     while (mounted.value && pollGuard.isCurrent(token)) {
-      if (document.hidden) {
+      // Web: se pausa con la pestaña oculta. APK: se sigue a ritmo lento (mientras el sistema deje correr el WebView)
+      if (!document.hidden) ocultoDesde = null;
+      else if (ocultoDesde === null) ocultoDesde = Date.now();
+      if (document.hidden && (!esNativo || Date.now() - (ocultoDesde ?? Date.now()) > TOPE_OCULTA_MS)) {
         await waitUntilVisible();
         continue;
       }
-      await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
+      await new Promise(resolve => setTimeout(resolve, document.hidden ? POLL_OCULTA_MS : POLL_INTERVAL_MS));
       if (!mounted.value || !pollGuard.isCurrent(token)) break;
-      if (document.hidden) continue;
+      if (document.hidden && !esNativo) continue;
 
       let status: ChatStatus;
       try {
@@ -234,6 +245,7 @@ const pollJob = async (jobId: string, botMessageId: number): Promise<void> => {
         clearPending(scope.value);
         // Siempre se refresca: es barato y evita páginas desfasadas
         emit('refresh');
+        avisarRespuesta(status.fullText);
         break;
       }
       if (status.status === 'error') {
@@ -250,6 +262,20 @@ const pollJob = async (jobId: string, botMessageId: number): Promise<void> => {
   }
 };
 
+// Respuesta lista: con la app a la vista, un toque háptico suave; oculta (APK), notificación local que abre este chat
+const avisarRespuesta = (texto: string) => {
+  const accion = decidirAvisoCoach({ oculta: document.hidden, nativo: esNativo });
+  if (accion === 'haptico') haptico.coach();
+  else if (accion === 'notificacion') {
+    void notificaciones.mostrarCoach({
+      titulo: esEntrevista.value ? 'Entrevista del entrenador' : 'Tu entrenador ha respondido',
+      // La entrevista habla de salud: nunca se manda su texto a la bandeja
+      texto: esEntrevista.value ? 'Respuesta lista' : textoAviso(texto),
+      entrenoId: esEntrevista.value ? undefined : props.entrenoId,
+    });
+  }
+};
+
 // Envuelve el polling: estado de carga y mensaje de error en la burbuja del bot
 const followJob = async (jobId: string, botMessageId: number) => {
   isLoading.value = true;
@@ -262,6 +288,7 @@ const followJob = async (jobId: string, botMessageId: number) => {
     const botMsg = ensureBotMessage(botMessageId);
     botMsg.text = error.message || 'Lo siento, hubo un error al procesar tu mensaje. Por favor, intenta de nuevo.';
     botMsg.isError = true;
+    haptico.error();
   } finally {
     // Si otro bucle sigue activo (no debería) no se baja el estado de carga
     if (!pollGuard.busy) isLoading.value = false;
@@ -279,6 +306,7 @@ const resumePending = () => {
 
 const handleVisibility = () => {
   if (document.hidden) return;
+  if (esNativo) void notificaciones.quitarCoach(); // ya se ve la respuesta: fuera el aviso de la bandeja
   wakePoller();
   resumePending();
 };
@@ -322,6 +350,8 @@ const sendText = async (raw: string) => {
 
     // 1) Lanzar trabajo. El requestId hace el envío idempotente: si la petición se repite,
     // el backend devuelve el mismo job en vez de duplicar las series.
+    // APK: primera vez que se pregunta al entrenador se pide el permiso de notificaciones (solo si aún se puede preguntar)
+    if (esNativo) void notificaciones.solicitarPermiso();
     const requestId = crypto.randomUUID();
     const launch = await apiFetch<{ jobId: string }>('/api/coach', esEntrevista.value
       ? { message: userMessage, mode: 'entrevista', history, requestId }

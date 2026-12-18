@@ -4,6 +4,7 @@ import type { Router } from 'vue-router'
 import { watch } from 'vue'
 import { hojasAbiertas } from '../utils/sheetStack'
 import { useAuthStore } from '../stores/auth'
+import { rutaDesdeUrl } from './notificaciones'
 
 export const esNativo: boolean = Capacitor.isNativePlatform()
 
@@ -74,6 +75,23 @@ async function configurarBotonAtras(router: Router): Promise<void> {
   })
 }
 
+let lanzamientoConsumido = false
+
+/** Toque en un aviso local (p. ej. respuesta del entrenador): abre la ruta que lleva la URL `mypr://app/...`. */
+async function configurarEnlaces(router: Router): Promise<void> {
+  const { App } = await import('@capacitor/app')
+  const abrir = (url: string | null | undefined) => {
+    const ruta = rutaDesdeUrl(url)
+    if (ruta) void router.push(ruta).catch(() => {})
+  }
+  await App.addListener('appUrlOpen', (e) => abrir(e.url))
+  // Arranque en frío desde la notificación: el evento llega antes de que haya oyente
+  // Se consume una sola vez por proceso (el lado nativo ya quita el enlace al volver desde Recientes)
+  if (lanzamientoConsumido) return
+  lanzamientoConsumido = true
+  try { abrir((await App.getLaunchUrl())?.url) } catch { /* sin URL de arranque */ }
+}
+
 async function configurarBarras(): Promise<void> {
   try {
     const { StatusBar, Style } = await import('@capacitor/status-bar')
@@ -92,7 +110,7 @@ async function ocultarSplash(): Promise<void> {
 export async function iniciarNativo(router: Router): Promise<void> {
   if (!esNativo) return
   persistirSesionNativa()
-  await Promise.allSettled([configurarBotonAtras(router), configurarBarras()])
+  await Promise.allSettled([configurarBotonAtras(router), configurarBarras(), configurarEnlaces(router)])
   // El splash se oculta siempre: si el router tarda o falla, no puede quedarse tapando la app
   try {
     await Promise.race([router.isReady(), new Promise((r) => setTimeout(r, 3000))])

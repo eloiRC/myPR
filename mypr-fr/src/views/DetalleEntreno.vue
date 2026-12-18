@@ -30,6 +30,7 @@ import DatosEntreno from '../components/entreno/DatosEntreno.vue';
 import NuevoEjercicioSheet from '../components/entreno/NuevoEjercicioSheet.vue';
 import { eliminarConDeshacer, ofrecerDeshacerCola } from '../composables/useDeshacer';
 import { useRestTimer } from '../composables/useRestTimer';
+import { haptico } from '../native/haptico';
 import { useCoachAcceso } from '../composables/useCoachAcceso';
 
 const authStore = useAuthStore();
@@ -127,6 +128,8 @@ const nuevaSerieError = ref('');
 
 // Modo de vista y tarjetas
 const modoVisualizacion = ref<'lista' | 'tarjetas'>('tarjetas');
+// Tarjetas: la pantalla cabe entera en el alto visible, sin scroll de la página (solo el interior de la tarjeta si hiciera falta)
+const ajustado = computed(() => !isLoading.value && !error.value && !!entreno.value && modoVisualizacion.value === 'tarjetas' && series.value.length > 0);
 const serieActualIdx = ref(0);
 // Posición recordada: SerieId de la última tarjeta vista (solo se actualiza en modo tarjetas)
 const serieIdVista = ref<number | null>(null);
@@ -192,11 +195,13 @@ const serieActual = computed(() => seriesCardOrder.value[serieActualIdx.value] |
 const PR_TOAST_MS = 4000;
 const celebrarPr = (exerciciId: number, kg: number, reps: number, posible = false) => {
   pr.value = { open: true, ejercicio: nombreEjercicioId(exerciciId), kg, reps, medida: medidaEjercicioId(exerciciId), posible };
-  if (navigator.vibrate) navigator.vibrate([80, 60, 160]);
+  // Solo el récord confirmado vibra; el aviso provisional («¿PR?») no promete nada todavía
+  if (!posible) haptico.record();
   if (prTimer) clearTimeout(prTimer);
   prTimer = setTimeout(() => { pr.value.open = false; }, PR_TOAST_MS);
 };
 const alertWindow = (msg: string) => {
+  haptico.error();
   avisoError.value = msg;
   if (avisoErrorTimer) clearTimeout(avisoErrorTimer);
   avisoErrorTimer = setTimeout(() => { avisoError.value = ''; }, 5000);
@@ -239,6 +244,7 @@ const toggleCompletadoCard = async (serieId: number) => {
     if (serie) serie.Completada = state ? 1 : 0;
   };
   setLocal(newState);
+  if (newState) haptico.hecha(); else haptico.tick();
   if (newState) {
     // Temporizador de descanso (solo al marcar, no al desmarcar): serie > ejercicio > global
     const serieHecha = series.value.find(s => s.SerieId === serieId);
@@ -843,7 +849,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
 </script>
 
 <template>
-  <div class="detalle-entreno">
+  <div class="detalle-entreno" :class="{ 'detalle-entreno--ajustado': ajustado }">
     <!-- Avisos (la región viva del récord está dentro de PrToast) -->
     <PrToast :open="pr.open" :ejercicio="pr.ejercicio" :kg="pr.kg" :reps="pr.reps" :medida="pr.medida" :posible="pr.posible" />
     <!-- Contenedores persistentes: los lectores solo anuncian de forma fiable cambios dentro de una región ya presente -->
@@ -866,6 +872,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
         :cortes="cortesMarcador"
         :etiquetas="etiquetasMarcador"
         :indice="indiceCursor"
+        :compacto="ajustado"
         @ir="irASerie"
         @volver="volver"
         @renombrar="guardarNombre"
@@ -882,6 +889,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
           <button type="button" class="segmento-btn" :class="{ activo: modoVisualizacion === 'lista' }" :aria-pressed="modoVisualizacion === 'lista'" @click="modoVisualizacion = 'lista'">Lista</button>
           <button type="button" class="segmento-btn" :class="{ activo: modoVisualizacion === 'tarjetas' }" :aria-pressed="modoVisualizacion === 'tarjetas'" @click="cambiarModoTarjetas">Tarjetas</button>
         </div>
+        <button v-if="ajustado" type="button" class="btn btn-secondary anadir-icono" aria-label="Añadir serie" @click="abrirFormularioSerie"><Plus :size="22" :stroke-width="2.5" aria-hidden="true" /></button>
         <button v-if="hechasCount > 0" type="button" class="btn btn-secondary terminar" aria-label="Terminar entreno" @click="showTerminar = true"><Flag :size="18" :stroke-width="2.25" aria-hidden="true" />Terminar</button>
       </div>
 
@@ -930,7 +938,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
       />
       <div v-else-if="modoVisualizacion === 'tarjetas'" class="estado"><p>Este entreno aún no tiene series.</p></div>
 
-      <div class="anadir">
+      <div v-if="!ajustado" class="anadir">
         <button type="button" class="btn btn-secondary anadir-btn" @click="abrirFormularioSerie"><Plus :size="20" :stroke-width="2.5" aria-hidden="true" />Añadir serie</button>
       </div>
     </template>

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { apiFetch } from '../services/api';
 import { eliminarConDeshacer, ofrecerDeshacerCola } from '../composables/useDeshacer';
+import { haptico } from '../native/haptico';
 import { useOffline, colaRequerida } from '../composables/useOffline';
 import { listaEntrenos } from '../offline/leer';
 import { nuevaAltaEntreno } from '../offline/outbox';
@@ -104,6 +105,7 @@ const offline = useOffline();
 const aviso = ref('');
 let avisoTimer: ReturnType<typeof setTimeout> | null = null;
 const avisar = (msg: string) => {
+  haptico.error();
   aviso.value = msg;
   if (avisoTimer) clearTimeout(avisoTimer);
   avisoTimer = setTimeout(() => { aviso.value = ''; }, 5000);

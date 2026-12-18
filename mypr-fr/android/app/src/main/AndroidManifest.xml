@@ -26,6 +26,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Toque en un aviso local (mypr://app/...). Sin BROWSABLE: ni la web ni otras apps por enlace; solo intents explícitos -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="mypr" android:host="app" />
+            </intent-filter>
+
         </activity>
 
         <!-- Fin del descanso (alarma) y botones de la notificación; no exportado -->

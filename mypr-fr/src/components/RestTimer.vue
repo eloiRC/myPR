@@ -6,6 +6,7 @@ import {
   useRestTimer, restanteMs, progresoEstado, estaPausado, pausarEstado,
   reanudarEstado, ajustarEstado, formatearMmSs, PASO_AJUSTE_SEG, avisoNativoActivo,
 } from '../composables/useRestTimer';
+import { haptico } from '../native/haptico';
 
 const { habilitado, estado, ciclo, iniciar, cerrar, ocultarTrasFin } = useRestTimer();
 
@@ -58,7 +59,7 @@ const finalizar = () => {
   // En el APK avisa la notificación nativa (sonido y vibración) si está viva y con permiso; si no
   // (web, notificaciones denegadas o plugin caído) suena el pitido y la vibración de la web
   if (!avisoNativoActivo()) {
-    try { navigator.vibrate?.([200, 100, 200]); } catch { /* sin vibración */ }
+    haptico.finDescanso();
     pitar();
   }
   // Autocierre de la UI: no es un cierre del descanso, no debe cancelar la alarma ni el aviso nativo
@@ -197,7 +198,7 @@ const alternarPausa = () => {
   align-items: flex-start;
   gap: 0.2rem;
   min-width: 0;
-  padding: 0.45rem 0.5rem 0.4rem 0.75rem;
+  padding: var(--rt-pad, 0.45rem 0.5rem 0.4rem 0.75rem);
   background: none;
   border: none;
   color: inherit;
@@ -215,9 +216,9 @@ const alternarPausa = () => {
   white-space: nowrap;
 }
 .lectura.done .rotulo { color: var(--led-amber); }
-.valor { display: flex; align-items: center; height: 1.9rem; }
+.valor { display: flex; align-items: center; height: var(--rt-valor-h, 1.9rem); }
 /* Las cifras son dibujos: no crecen con el texto del sistema (si no, el reloj no cabe a 150 %+) */
-.seg-valor { font-size: min(1.9rem, 30px); }
+.seg-valor { font-size: min(var(--rt-seg, 1.9rem), 30px); }
 
 /* +15 sobre −15, uno encima del otro */
 .ajustes { display: flex; flex-direction: column; border-left: 1px solid var(--n3); }

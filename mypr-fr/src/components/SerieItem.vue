@@ -5,6 +5,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { Check, Pencil, Timer } from 'lucide-vue-next';
 import { textoDescanso } from '../composables/useRestTimer';
+import { haptico } from '../native/haptico';
 import { kgTexto } from '../utils/entreno';
 import { MEDIDA_DEFECTO, cantidadDisplay, etiquetaCorta, textoSerie, type Medida } from '../utils/medidas';
 import {
@@ -49,7 +50,7 @@ onMounted(() => {
 let finArrastre: number | null = null;
 const onClick = () => {
   if (debeIgnorarClick(finArrastre, Date.now())) return;
-  if (navigator.vibrate) navigator.vibrate(50);
+  // La háptica de «hecha» la da quien sabe si la serie queda hecha o desmarcada (la pantalla del entreno)
   emit('toggle', props.serie.SerieId);
 };
 
@@ -107,7 +108,7 @@ const levantar = () => {
   fase = siguienteFase(fase, { dx: ultimoX - inicioX, dy: ultimoY - inicioY, transcurridoMs: Date.now() - inicioT });
   if (fase !== 'arrastrando') return;
   levantada.value = true;
-  if (navigator.vibrate) navigator.vibrate(30);
+  haptico.tick();
   emit('dragStart', props.serie.SerieId);
   actualizarArrastre();
   raf = requestAnimationFrame(bucleAutoScroll);

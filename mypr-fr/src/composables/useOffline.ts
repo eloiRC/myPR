@@ -8,6 +8,7 @@ import { disparadoresPorDefecto, disparadorCapacitor, type Disparador } from '..
 import type { EstadoCola, MapaIds } from '../offline/tipos';
 import { indicadorDe } from '../offline/glue';
 import { esNativo } from '../native';
+import { haptico } from '../native/haptico';
 import { apiFetch } from '../services/api';
 import { refrescarLectura } from '../offline/glue';
 
@@ -27,6 +28,10 @@ let arrancando: Promise<ColaOffline | null> | null = null;
 let quitarSub: (() => void) | null = null;
 let quitarIds: (() => void) | null = null;
 let pendientesAntes = 0;
+/** Para vibrar solo cuando aparece un conflicto o un descarte nuevo, no en cada cambio de estado */
+let erroresAntes = 0;
+/** Hasta que `iniciar()` termina, el estado cambia por cargar lo ya guardado (conflictos y descartes viejos): no es un error nuevo */
+let erroresListo = false;
 const oyentesVacia = new Set<() => void>();
 const oyentesIds = new Set<(m: MapaIds) => void>();
 
@@ -66,11 +71,16 @@ export interface DepsOffline {
 function conectar(c: ColaOffline) {
   estado.value = c.getEstado();
   pendientesAntes = c.getEstado().pendingCount;
+  erroresAntes = c.getEstado().conflicts.length + c.getEstado().descartadas;
+  erroresListo = false;
   quitarSub = c.subscribe(e => {
     estado.value = e;
     version.value++;
     const quedaba = pendientesAntes > 0;
     pendientesAntes = e.pendingCount;
+    const errores = e.conflicts.length + e.descartadas;
+    if (erroresListo && errores > erroresAntes) haptico.error(); // varios a la vez = un solo aviso (haptico.error limita la frecuencia)
+    erroresAntes = errores;
     // La cola se acaba de vaciar: las vistas releen del servidor (banderas PR, orden real…)
     if (quedaba && e.pendingCount === 0 && e.status !== 'sending') for (const cb of [...oyentesVacia]) { try { cb(); } catch (err) { console.warn(err); } }
   });
@@ -125,7 +135,13 @@ export async function asegurarOffline(userId: string | number | null | undefined
         void refrescarLectura(c, async () => ({ tipo: 'ejercicios' as const, datos: await apiFetch<any[]>('/api/getExercicis', {}) })).catch(() => {});
         void refrescarLectura(c, async () => { const g = await apiFetch<any[]>('/api/getGrupsMusculars', {}); return { tipo: 'grupos' as const, datos: Array.isArray(g) ? g : [] }; }).catch(() => {});
       }
-      c.iniciar().catch(e => console.warn('[offline] iniciar', e));
+      c.iniciar().catch(e => console.warn('[offline] iniciar', e)).finally(() => {
+        // Línea base tras cargar lo guardado: desde aquí, solo lo que aparezca de más hace vibrar
+        if (cola.value !== c) return;
+        const s = c.getEstado();
+        erroresAntes = s.conflicts.length + s.descartadas;
+        erroresListo = true;
+      });
       return c;
     } catch (e) {
       console.warn('[offline] no se pudo iniciar', e);
@@ -149,6 +165,8 @@ export function destruirOffline(): void {
   usuarioActual = null;
   arrancando = null;
   pendientesAntes = 0;
+  erroresAntes = 0;
+  erroresListo = false;
   version.value++;
 }
 

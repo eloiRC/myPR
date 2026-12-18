@@ -8,6 +8,23 @@
     padding-bottom: 1.5rem;
 }
 
+/* ---- Modo tarjetas: la pantalla cabe en el alto visible (sin scroll de la página) ----
+   Alto = ventana - zona segura de arriba - barra inferior - zona segura de abajo (la píldora offline, 2,5 rem, se reserva aparte). */
+.detalle-entreno--ajustado {
+    --alto-util: calc(100vh - env(safe-area-inset-top) - var(--bottom-nav-h) - env(safe-area-inset-bottom));
+    --alto-util: calc(100dvh - env(safe-area-inset-top) - var(--bottom-nav-h) - env(safe-area-inset-bottom));
+    height: var(--alto-util);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 0;
+}
+.con-indicador .detalle-entreno--ajustado { height: calc(var(--alto-util) - 2.5rem); }
+.detalle-entreno--ajustado > .herramientas { flex: 0 0 auto; margin-top: 0.4rem; }
+.detalle-entreno--ajustado > .modo-tarjetas { flex: 1 1 0; min-height: 0; }
+.detalle-entreno .anadir-icono { flex: 0 0 var(--touch-min); min-width: var(--touch-min); min-height: var(--touch-min); padding: 0; margin-left: auto; }
+.detalle-entreno .anadir-icono + .terminar { margin-left: 0; }
+
 /* ---- Avisos ---- */
 .detalle-entreno .aviso {
     position: fixed;
