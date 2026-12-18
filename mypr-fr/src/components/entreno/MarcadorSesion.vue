@@ -166,7 +166,7 @@ const posEtiqueta = computed(() => {
 <style scoped>
 .marcador {
   position: sticky;
-  top: 0;
+  top: env(safe-area-inset-top);
   z-index: 60;
   background: var(--n1);
   border-bottom: 1px solid var(--n3);

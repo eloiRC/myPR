@@ -116,6 +116,21 @@ body {
   color: var(--text-primary);
 }
 
+/* Zonas seguras (APK de borde a borde; en navegador env() vale 0 y no cambia nada) */
+.app-shell { padding-top: env(safe-area-inset-top); }
+/* Tapa la franja de la barra de estado para que el contenido no se vea debajo al hacer scroll */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  background: var(--bg-primary);
+  z-index: 9000;
+  pointer-events: none;
+}
+
 /* Layout */
 .page {
   width: 100%;

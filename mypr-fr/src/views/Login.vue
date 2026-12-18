@@ -15,7 +15,7 @@ const invalidos = ref<string[]>([]);
 const isLoading = ref(false);
 
 if (authStore.isAuthenticated) {
-  router.push('/entrenos');
+  router.replace('/entrenos');
 }
 
 const handleLogin = async () => {
@@ -33,7 +33,7 @@ const handleLogin = async () => {
       email: email.value,
       password: password.value
     });
-    router.push('/entrenos');
+    router.replace('/entrenos');
   } catch (error: any) {
     errorMessage.value = error.message || 'Error al iniciar sesión. Inténtalo de nuevo.';
     invalidos.value = ['email', 'password'];

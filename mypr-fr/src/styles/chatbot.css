@@ -5,8 +5,8 @@
 
 /* Con el teclado móvil abierto la hoja se encoge (--chat-kb lo fija Chatbot.vue mientras está abierta) */
 .sheet-backdrop .sheet.sheet--full {
-  height: calc(100dvh - 2.5rem - var(--chat-kb, 0px));
-  max-height: calc(100dvh - 2.5rem - var(--chat-kb, 0px));
+  height: calc(100dvh - max(2.5rem, env(safe-area-inset-top) + 0.75rem) - var(--chat-kb, 0px));
+  max-height: calc(100dvh - max(2.5rem, env(safe-area-inset-top) + 0.75rem) - var(--chat-kb, 0px));
 }
 .sheet-backdrop:has(.chat-messages) { padding-bottom: var(--chat-kb, 0px); }
 .sheet-backdrop:has(.chat-messages) .sheet-body { padding: 0.75rem 1rem 0.5rem; }

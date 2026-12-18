@@ -1,0 +1,82 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+def firma = { String nombre -> (project.findProperty(nombre) ?: System.getenv(nombre)) as String }
+
+android {
+    namespace = "com.eloirebollo.mypr"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.eloirebollo.mypr"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode rootProject.ext.appVersionCode
+        versionName rootProject.ext.appVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Firma con la clave propia (mypr.jks, FUERA del repositorio). Ruta y contraseña en ~/.gradle/gradle.properties
+    // (MYPR_KEYSTORE_FILE, MYPR_KEYSTORE_PASSWORD, MYPR_KEY_ALIAS, MYPR_KEY_PASSWORD) o en variables de entorno del mismo nombre.
+    // Misma clave en debug y release: el APK nuevo se instala encima del anterior sin perder los datos locales.
+    signingConfigs {
+        mypr {
+            if (firma('MYPR_KEYSTORE_FILE')) {
+                storeFile file(firma('MYPR_KEYSTORE_FILE'))
+                storePassword firma('MYPR_KEYSTORE_PASSWORD')
+                keyAlias firma('MYPR_KEY_ALIAS') ?: 'mypr'
+                keyPassword firma('MYPR_KEY_PASSWORD') ?: firma('MYPR_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            // Debuggable a propósito: permite chrome://inspect en el WebView
+            minifyEnabled false
+            signingConfig signingConfigs.mypr
+        }
+        release {
+            // Sin R8: la parte nativa es mínima y el JS ya va minificado por Vite
+            minifyEnabled false
+            signingConfig signingConfigs.mypr
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+// Sin la clave propia no se compila un APK: una firma distinta impediría instalarlo encima del anterior
+gradle.taskGraph.whenReady { graph ->
+    def compila = graph.allTasks.any { it.project == project && (it.name.startsWith('assemble') || it.name.startsWith('bundle') || it.name.startsWith('install') || it.name.startsWith('package')) }
+    if (compila && !firma('MYPR_KEYSTORE_FILE')) {
+        throw new GradleException('Falta MYPR_KEYSTORE_FILE (y MYPR_KEYSTORE_PASSWORD) en ~/.gradle/gradle.properties o en el entorno. Ver docs/APK-build.md')
+    }
+}
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

@@ -14,6 +14,11 @@ import App from './App.vue'
 import router from './router'
 import { setUnauthorizedHandler, setTokenRenovadoHandler } from './services/api'
 import { useAuthStore } from './stores/auth'
+import { esNativo, restaurarSesionNativa, iniciarNativo } from './native'
+
+async function arrancar() {
+// En el APK, la sesión se restaura desde Preferences antes de que el router evalúe el guard
+if (esNativo) await restaurarSesionNativa()
 
 const app = createApp(App)
 const pinia = createPinia()
@@ -33,3 +38,8 @@ setUnauthorizedHandler(() => {
 setTokenRenovadoHandler((nuevo) => useAuthStore().setSession(nuevo))
 
 app.mount('#app')
+
+if (esNativo) iniciarNativo(router).catch((e) => console.error('Arranque nativo:', e))
+}
+
+void arrancar()

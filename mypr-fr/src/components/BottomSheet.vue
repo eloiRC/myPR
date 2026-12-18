@@ -100,7 +100,7 @@ onBeforeUnmount(liberar);
 .sheet {
   width: 100%;
   max-width: 40rem;
-  max-height: calc(100dvh - 2.5rem);
+  max-height: calc(100dvh - max(2.5rem, env(safe-area-inset-top) + 0.75rem));
   display: flex;
   flex-direction: column;
   background: var(--n1);
@@ -110,7 +110,7 @@ onBeforeUnmount(liberar);
   padding-bottom: env(safe-area-inset-bottom);
   outline: none;
 }
-.sheet--full { height: calc(100dvh - 2.5rem); }
+.sheet--full { height: calc(100dvh - max(2.5rem, env(safe-area-inset-top) + 0.75rem)); }
 .sheet-head {
   position: relative;
   display: flex;

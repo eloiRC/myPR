@@ -471,7 +471,7 @@ onMounted(() => {
 
 .barra {
   position: sticky;
-  top: 0;
+  top: env(safe-area-inset-top);
   z-index: 20;
   margin: 0 calc(-1 * var(--space-page-x)) 1rem;
   padding: 0.5rem var(--space-page-x) 0.6rem;
