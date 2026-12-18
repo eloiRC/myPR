@@ -169,6 +169,6 @@ class TextosWidgetTest {
         assertTrue(OrigenAccion.permitir(OrigenAccion.WIDGET, bloqueado = true, permitirBloqueado = true))
         assertTrue(OrigenAccion.permitir(OrigenAccion.WIDGET, bloqueado = false, permitirBloqueado = false))
         assertTrue(OrigenAccion.permitir(null, bloqueado = true, permitirBloqueado = false)) // notificación y alarma: no las toca
-        assertFalse(DescansoReceiver.PERMITIR_HECHA_BLOQUEADO) // por defecto exige desbloqueo
+        assertTrue(DescansoReceiver.PERMITIR_HECHA_BLOQUEADO) // decisión del usuario: el widget marca también con el móvil bloqueado
     }
 }

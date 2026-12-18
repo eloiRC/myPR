@@ -59,7 +59,7 @@ class DescansoReceiver : BroadcastReceiver() {
          * (como el «Hecha» de la notificación, que usa setAuthenticationRequired); true = se ejecutan aunque esté bloqueado.
          * La notificación no depende de esto. Cambiar la constante y recompilar.
          */
-        const val PERMITIR_HECHA_BLOQUEADO = false
+        const val PERMITIR_HECHA_BLOQUEADO = true
         const val ACCION_WIDGET_CADUCA = "com.eloirebollo.mypr.widget.CADUCA"
         const val ACCION_HECHA = "com.eloirebollo.mypr.descanso.HECHA"
         const val ACCION_FIN = "com.eloirebollo.mypr.descanso.FIN"
