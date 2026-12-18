@@ -164,4 +164,60 @@ const textoLectura = computed(() => {
 .cal-tit { margin: 0; font-family: var(--font-display); font-size: 0.9rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--n6); }
 .cal-cuenta { font-family: var(--font-display); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--n7); font-variant-numeric: tabular-nums; }
 
+/* Interruptor de vista: carriles ranurados como el del período */
 .paso:focus-visible, .ver-tabla:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; }
+
+.rejilla { display: flex; flex-direction: column; gap: 3px; }
+.fila, .meses { display: grid; grid-template-columns: 1.1rem repeat(12, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.celda { display: block; min-width: 0; }
+.letra { font-family: var(--font-display); font-size: 0.8rem; font-weight: 700; color: var(--n6); text-align: left; line-height: 1; }
+.mes { font-size: 0.7rem; color: var(--n6); text-transform: lowercase; white-space: nowrap; overflow: visible; }
+.meses { margin-top: 0.1rem; }
+
+/* Celda: cuadrada; en «Solo color» se rellena con la rampa; en «Detallada» es un pozo con barras */
+.cel { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 1px solid var(--n3); border-radius: 3px; background: var(--cal-0); cursor: pointer; box-sizing: border-box; }
+button.cel { touch-action: manipulation; }
+.cel[data-nivel='1'] { --c: var(--cal-1); } .cel[data-nivel='2'] { --c: var(--cal-2); }
+.cel[data-nivel='3'] { --c: var(--cal-3); } .cel[data-nivel='4'] { --c: var(--cal-4); }
+.modo-color .cel:not([data-nivel='0']), .leyenda.modo-color .cel:not([data-nivel='0']) { background: var(--c); border-color: var(--c); }
+.cel-futuro { background: transparent; border: 1px dashed var(--n4); cursor: default; }
+.cel.hoy { box-shadow: inset 0 0 0 2px var(--led-amber); }
+.modo-color .cel.hoy[data-nivel='2'], .modo-color .cel.hoy[data-nivel='3'], .modo-color .cel.hoy[data-nivel='4'] { box-shadow: inset 0 0 0 2px var(--on-amber); }
+.cel.sel { outline: 2px solid var(--judge-white); outline-offset: 1px; z-index: 1; }
+.cel:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; z-index: 1; }
+
+.lectura { display: flex; align-items: center; gap: 0.25rem; margin-top: 0.7rem; padding-top: 0.6rem; border-top: 1px solid var(--n3); }
+.paso { width: var(--touch-min); height: var(--touch-min); flex-shrink: 0; display: grid; place-items: center; background: var(--n2); border: 1px solid var(--n3); border-radius: var(--radius-md); color: var(--n7); cursor: pointer; }
+.paso:hover:not(:disabled) { color: var(--n8); background: var(--n3); }
+.paso:disabled { opacity: 0.3; cursor: not-allowed; }
+.lectura-cuerpo { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 0.4rem; flex-wrap: wrap; }
+.lectura-seg { font-size: 1.9rem; }
+.lectura-ud { font-family: var(--font-display); font-size: 0.85rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--n6); align-self: flex-end; line-height: 1; padding-bottom: 0.15rem; }
+.lectura-txt { flex-basis: 100%; text-align: center; font-size: 0.8rem; color: var(--n7); }
+
+.tabla-wrap { max-height: 15rem; overflow: auto; border: 1px solid var(--n3); border-radius: var(--radius-md); }
+.tabla-wrap:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; }
+.tabla { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.tabla th, .tabla td { padding: 0.45rem 0.6rem; text-align: right; border-bottom: 1px solid var(--n3); }
+.tabla th:first-child, .tabla td:first-child { text-align: left; }
+.tabla thead th { position: sticky; top: 0; background: var(--n2); color: var(--n6); font-family: var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.8rem; }
+.tabla tbody th { font-weight: 600; color: var(--n8); }
+.tabla td { color: var(--n7); }
+
+.pie { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.6rem; }
+.leyenda { display: flex; align-items: center; gap: 3px; }
+.leyenda-t { font-size: 0.7rem; color: var(--n6); margin: 0 0.2rem; white-space: nowrap; }
+.cel.mini { width: 14px; height: 14px; aspect-ratio: auto; cursor: default; flex-shrink: 0; }
+.ver-tabla { min-height: var(--touch-min); padding: 0 0.9rem; background: var(--n2); border: 1px solid var(--border-control); border-radius: var(--radius-md); color: var(--n7); font-family: var(--font-display); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+.ver-tabla:hover { color: var(--n8); background: var(--n3); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .celda { animation: aparece 0.3s ease-out both; animation-delay: calc(var(--col) * 25ms); }
+}
+@keyframes aparece { from { opacity: 0; } }
+@media (forced-colors: active) {
+  .cel { border-color: CanvasText; }
+  .cel.sel, .cel:focus-visible { outline-color: Highlight; }
+}
+</style>
