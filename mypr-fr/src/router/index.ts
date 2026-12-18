@@ -9,13 +9,18 @@ import User from '../views/User.vue';
 import NoEncontrado from '../views/NoEncontrado.vue';
 import { tituloDocumento } from '../utils/titulo';
 import { useAuthStore } from '../stores/auth'; // Importar el store
+import { asegurarOffline, SIN_ID } from '../composables/useOffline';
 
 // Función para verificar si el usuario está autenticado usando Pinia
-const requireAuth = (_to: any, _from: any, next: any) => {
+const requireAuth = async (_to: any, _from: any, next: any) => {
     const authStore = useAuthStore(); // Usar el store aquí dentro
     if (!authStore.isAuthenticated) {
         next('/login');
     } else {
+        // Capa offline: una cola por usuario (tras login o restaurar sesión); si estaba en pausa por un 401 se reanuda
+        // Con tope: si la cola tarda (IndexedDB bloqueada…) la navegación sigue; las vistas leen la cola cuando exista
+        const uid = authStore.userId ?? authStore.userInfo?.UserId ?? SIN_ID;
+        await Promise.race([asegurarOffline(uid).catch(() => null), new Promise(r => setTimeout(r, 6000))]);
         next();
     }
 };

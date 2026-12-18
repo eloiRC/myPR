@@ -1,6 +1,8 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { apiFetch } from '../services/api';
 import { desplazamientoLocalMin, type ResumenEntrenos } from '../utils/constancia';
+import { useOffline } from './useOffline';
+import { refrescarLectura, esFalloDeRed } from '../offline/glue';
 
 /** Mensaje de producto: nunca se muestra el texto del servidor (puede ser un error SQL u otro detalle interno). */
 export const MENSAJE_ERROR_RESUMEN = 'No se pudo cargar el resumen. Revisa la conexión e inténtalo de nuevo.';
@@ -15,17 +17,33 @@ export function useResumenEntrenos() {
   const cargando = ref(true);
   const error = ref('');
   let ultima = 0; // número de la última petición: las respuestas de peticiones anteriores se descartan
+  const offline = useOffline();
 
   const cargar = async () => {
     const id = ++ultima;
+    // Instantánea primero: el último resumen guardado se enseña ya (también sin red) y se refresca después
+    if (resumen.value === null) {
+      try {
+        const guardado = (await offline.cola.value?.db.leerSnapshot())?.resumen as ResumenEntrenos | null | undefined;
+        if (guardado && id === ultima && resumen.value === null) resumen.value = guardado;
+      } catch { /* sin instantánea: se pide al servidor */ }
+    }
     cargando.value = resumen.value === null; // al refrescar no se vuelve al esqueleto
     error.value = '';
     try {
-      const r = await apiFetch<ResumenEntrenos>('/api/getResumenEntrenos', { tzOffsetMin: desplazamientoLocalMin() });
+      const pedir = async () => apiFetch<ResumenEntrenos>('/api/getResumenEntrenos', { tzOffsetMin: desplazamientoLocalMin() });
+      let r: ResumenEntrenos;
+      const c = offline.cola.value;
+      if (c) {
+        let fresco: ResumenEntrenos | null = null;
+        await refrescarLectura(c, async () => { fresco = await pedir(); return { tipo: 'resumen' as const, datos: fresco }; });
+        r = fresco as unknown as ResumenEntrenos;
+      } else r = await pedir();
       if (id === ultima) resumen.value = r;
     } catch (e) {
       console.error('Error al cargar el resumen:', e);
-      if (id === ultima) error.value = MENSAJE_ERROR_RESUMEN;
+      // Sin red y con un resumen guardado no se avisa: la píldora «Sin conexión» ya lo dice
+      if (id === ultima && !(esFalloDeRed(e) && resumen.value)) error.value = MENSAJE_ERROR_RESUMEN;
     } finally {
       if (id === ultima) cargando.value = false;
     }

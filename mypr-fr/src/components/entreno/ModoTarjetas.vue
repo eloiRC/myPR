@@ -123,6 +123,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
           <p class="carga">
             <span v-if="hecha(serie.SerieId)" class="hecha-tag"><Check :size="14" :stroke-width="3.25" aria-hidden="true" />HECHA</span>
             <span v-if="serie.PR" class="pr-tag">PR</span>
+            <span v-else-if="serie.PosibleRecord" class="pr-tag pr-tag--posible">¿PR?<span class="sr-only"> posible récord</span></span>
+            <span v-if="serie.Pendiente" class="pend-tag">Pendiente</span>
             <template v-if="medida.usaPes">{{ cargaTotal }} kg en total</template>
             <span v-if="serie.DescansoSeg != null" class="descanso" title="Descanso propio de esta serie"><Timer :size="15" :stroke-width="2" />{{ textoDescanso(serie.DescansoSeg) }}</span>
           </p>
@@ -158,6 +160,18 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
   cursor: pointer;
 }
 .tarjeta--hecha { border-color: var(--n5); }
+.pr-tag--posible { border-style: dashed; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.pend-tag {
+  padding: 0 0.4rem;
+  border: 1px dashed var(--n6);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--n7);
+}
 .pr-tag {
   padding: 0 0.4rem;
   border: 1px solid var(--judge-white);
@@ -227,7 +241,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
 .seg-enorme { font-size: min(9rem, calc((100cqw - 4.5rem) / var(--ancho-em, 3))); }
 .unidad { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--n7); }
 .por { font-family: var(--font-display); font-size: clamp(1.6rem, 7vw, 2.4rem); font-weight: 600; color: var(--n6); margin-bottom: 1.4rem; }
-.carga { display: flex; align-items: center; justify-content: center; gap: 0.9rem; margin: 0 0 0.75rem; color: var(--n7); font-variant-numeric: tabular-nums; }
+.carga { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.4rem 0.9rem; margin: 0 0 0.75rem; color: var(--n7); font-variant-numeric: tabular-nums; }
 .descanso { display: inline-flex; align-items: center; gap: 0.3rem; }
 .acciones { display: grid; grid-template-columns: 1fr var(--touch-min); gap: 0.6rem; width: 100%; max-width: 24rem; }
 .acciones .btn { min-height: 3.75rem; }

@@ -54,6 +54,8 @@ export interface Snapshot {
   series: SerieRow[];
   ajustes: unknown | null;
   resumen: unknown | null;
+  /** Entrenos (id → marca de tiempo en s) cuyo detalle completo (series) se descargó o se creó aquí: sin esto, «0 series» no es fiable */
+  detalle?: Record<string, number>;
   /** Marca de tiempo (ms) de la última escritura de cada parte */
   actualizado: Partial<Record<KindSnapshot, number>>;
 }

@@ -198,6 +198,7 @@ export function aplicarRespuestaServidor(snapshot: Snapshot, resp: RespuestaServ
       const id = resp.entreno.EntrenoId;
       s.entrenos = [...snapshot.entrenos.filter(e => e.EntrenoId !== id), { ...resp.entreno }];
       s.series = [...snapshot.series.filter(x => x.EntrenoId !== id), ...resp.series.map(x => ({ ...x }))];
+      s.detalle = { ...(snapshot.detalle ?? {}), [String(id)]: ahoraSeg };
       return { snapshot: s, sucias: ['entrenos'] };
     }
   }
@@ -212,7 +213,8 @@ export function podarSnapshot(snapshot: Snapshot, ahoraSeg: number, dias: number
   const limite = ahoraSeg - dias * 86400;
   const entrenos = snapshot.entrenos.filter(e => e.Data >= limite);
   const ids = new Set(entrenos.map(e => e.EntrenoId));
-  return { ...snapshot, entrenos, series: snapshot.series.filter(x => ids.has(x.EntrenoId)) };
+  const detalle = Object.fromEntries(Object.entries(snapshot.detalle ?? {}).filter(([k]) => ids.has(Number(k))));
+  return { ...snapshot, entrenos, series: snapshot.series.filter(x => ids.has(x.EntrenoId)), detalle };
 }
 
 // ---------- Operación confirmada por el servidor → instantánea ----------
@@ -252,6 +254,8 @@ export function aplicarOpConfirmada(snapshot: Snapshot, mapa: MapaIds, op: Opera
       const id = r.entrenoId;
       if (!idServidorValido(id)) return false;
       mapa.entrenos[String(op.localId)] = id;
+      // Recién creado: sus series son las de la cola, así que «0 series» ya es fiable
+      snapshot.detalle = { ...(snapshot.detalle ?? {}), [String(id)]: Math.floor(Date.now() / 1000) };
       if (!snapshot.entrenos.some(e => e.EntrenoId === id)) {
         snapshot.entrenos.push({ EntrenoId: id, UserId: userId, Data: r.dataInici ? aSegundos(Number(r.dataInici)) : op.data, CargaTotal: 0, Nom: op.nomLocal ?? 'Entreno', Descripcio: null, Puntuacio: null });
       }

@@ -5,16 +5,21 @@ import { Plus, Flag } from 'lucide-vue-next';
 import { useAuthStore } from '../stores/auth';
 import { guardarNuevoEjercicio } from '../utils/ejercicioUtils';
 import { apiFetch } from '../services/api';
-import * as datos from '../services/datos';
+import { useOffline, colaRequerida } from '../composables/useOffline';
+import { nuevaAltaSerie } from '../offline/outbox';
+import { RETARDO_DESHACER_MS } from '../offline/sync';
+import { detalleEntreno } from '../offline/leer';
+import { refrescarLectura, normalizarEdicionEntreno, coachDisponible, esFalloDeRed, TEXTO_NECESITA_CONEXION } from '../offline/glue';
+import type { MapaIds, Operacion } from '../offline/tipos';
 import { leerVista, guardarVista, resolverIndiceTarjeta, abiertoPersistido } from '../utils/vistaEntreno';
 import {
-  agruparPorEjercicio, siguientePendiente, siguienteTrasSerie, textoSerieSiguiente, resumenSesion, inicioSesion, formatoSesion, elegirEntrenoActual, MAX_SESION_SEG,
+  agruparPorEjercicio, siguientePendiente, siguienteTrasSerie, textoSerieSiguiente, resumenSesion, inicioSesion, formatoSesion, MAX_SESION_SEG,
 } from '../utils/entreno';
 import Chatbot from '../components/Chatbot.vue';
 import BottomSheet from '../components/BottomSheet.vue';
 import SerieForm from '../components/SerieForm.vue';
 import { ejerciciosSeleccionables } from '../utils/archivado';
-import { medidaDe, cargaDe, type Medida, type Unitat } from '../utils/medidas';
+import { medidaDe, type Medida, type Unitat } from '../utils/medidas';
 import SerieItem from '../components/SerieItem.vue';
 import RestTimer from '../components/RestTimer.vue';
 import MarcadorSesion from '../components/entreno/MarcadorSesion.vue';
@@ -23,7 +28,7 @@ import PrToast from '../components/entreno/PrToast.vue';
 import ResumenSesion from '../components/entreno/ResumenSesion.vue';
 import DatosEntreno from '../components/entreno/DatosEntreno.vue';
 import NuevoEjercicioSheet from '../components/entreno/NuevoEjercicioSheet.vue';
-import { eliminarConDeshacer } from '../composables/useDeshacer';
+import { eliminarConDeshacer, ofrecerDeshacerCola } from '../composables/useDeshacer';
 import { useRestTimer } from '../composables/useRestTimer';
 import { useCoachAcceso } from '../composables/useCoachAcceso';
 
@@ -52,6 +57,9 @@ interface Serie {
   /** Descanso propio de la serie (s); null = el del ejercicio */
   DescansoSeg?: number | null;
   Data: number;
+  /** Solo cliente: operación sin confirmar */
+  Pendiente?: boolean;
+  PosibleRecord?: boolean;
 }
 
 interface Ejercicio {
@@ -104,7 +112,7 @@ const editGuardando = ref(false);
 const editError = ref('');
 
 // Avisos
-const pr = ref<{ open: boolean; ejercicio: string; kg: number; reps: number; medida: Medida }>({ open: false, ejercicio: '', kg: 0, reps: 0, medida: medidaDe(null) });
+const pr = ref<{ open: boolean; ejercicio: string; kg: number; reps: number; medida: Medida; posible: boolean }>({ open: false, ejercicio: '', kg: 0, reps: 0, medida: medidaDe(null), posible: false });
 let prTimer: ReturnType<typeof setTimeout> | null = null;
 const avisoOk = ref('');
 const avisoError = ref('');
@@ -132,6 +140,8 @@ let relojTimer: ReturnType<typeof setInterval> | null = null;
 
 const restTimer = useRestTimer();
 const { coachHabilitado } = useCoachAcceso();
+const offline = useOffline();
+// Coach: solo con el entreno ya en el servidor y la cola vacía (si no, trabajaría con datos que aún no existen allí)
 
 // ---------- Datos derivados ----------
 const isCompletada = (serieId: number) => completadasMap.value[serieId] ?? false;
@@ -180,8 +190,8 @@ const serieActual = computed(() => seriesCardOrder.value[serieActualIdx.value] |
 
 // ---------- Avisos ----------
 const PR_TOAST_MS = 4000;
-const celebrarPr = (exerciciId: number, kg: number, reps: number) => {
-  pr.value = { open: true, ejercicio: nombreEjercicioId(exerciciId), kg, reps, medida: medidaEjercicioId(exerciciId) };
+const celebrarPr = (exerciciId: number, kg: number, reps: number, posible = false) => {
+  pr.value = { open: true, ejercicio: nombreEjercicioId(exerciciId), kg, reps, medida: medidaEjercicioId(exerciciId), posible };
   if (navigator.vibrate) navigator.vibrate([80, 60, 160]);
   if (prTimer) clearTimeout(prTimer);
   prTimer = setTimeout(() => { pr.value.open = false; }, PR_TOAST_MS);
@@ -243,7 +253,9 @@ const toggleCompletadoCard = async (serieId: number) => {
     avanzarTrasHecha(serieId);
   }
   try {
-    await datos.marcarSerieCompletada(serieId, newState);
+    // `previa`: el valor que ve el usuario ahora (instantánea + cola), para que marcar y desmarcar sin enviar se anule
+    await colaRequerida().encolar({ kind: 'marcarSerieCompletada', serieId, entrenoId: entrenoId.value, completada: newState, previa: currentState });
+    await cargarDesdeVista();
   } catch {
     setLocal(currentState);
     alertWindow('Error al guardar el estado de la serie');
@@ -297,28 +309,101 @@ watch(() => series.value.length, (n) => {
 });
 
 // ---------- Cargas de datos ----------
+// Una sola fuente de verdad: la vista local (instantánea del servidor + cola de cambios). Se pinta al instante desde ahí
+// y se refresca en segundo plano desde el servidor cuando hay red; las lecturas frescas pasan siempre por aplicarLectura.
 const capitalize = (s: string) => s.replace(/(^\w{1})|(\s+\w{1})/g, letter => letter.toUpperCase());
 
 let cargaSeq = 0;
+let vistaSeq = 0;
+let posibleTimer: ReturnType<typeof setTimeout> | null = null;
+const POSIBLE_RETARDO_MS = 600;
+
+type Carga = 'completo' | 'parcial' | 'ninguno';
+let ultimaCarga: Carga = 'ninguno';
+/**
+ * Lee instantánea + cola y pinta. `completo` = el entreno y sus series son fiables; `parcial` = solo se conoce su fila de la lista
+ * (nunca se abrió con red): no se pinta, porque «0 series» sería falso; `ninguno` = no está en la vista.
+ */
+const cargarDesdeVista = async (): Promise<Carga> => {
+  const c = offline.cola.value;
+  if (!c) return 'ninguno';
+  const mi = ++vistaSeq;
+  const id = entrenoId.value;
+  const [{ vista, mapa }, snap] = await Promise.all([c.vista(), c.db.leerSnapshot()]);
+  if (mi !== vistaSeq || id !== entrenoId.value) return ultimaCarga; // llegó una lectura más nueva
+  // Se fusiona con lo que ya se tiene (un ejercicio recién creado puede no estar aún en la instantánea)
+  const delSnap = snap.ejercicios as unknown as Ejercicio[];
+  const sueltos = ejercicios.value.filter(e => !delSnap.some(x => x.ExerciciId === e.ExerciciId));
+  ejercicios.value = [...delSnap, ...sueltos];
+  if (snap.grupos.length) gruposMusculares.value = snap.grupos as unknown as GrupoMuscular[];
+  const det = detalleEntreno(vista, id, mapa);
+  if (!det) return (ultimaCarga = 'ninguno');
+  const eid = det.entreno.EntrenoId;
+  const fiable = eid < 0 || det.series.length > 0 || !!snap.detalle?.[String(eid)];
+  if (!fiable) return (ultimaCarga = 'parcial');
+  entreno.value = { ...det.entreno, CargaTotal: parseFloat((det.entreno.CargaTotal / 1000).toFixed(2)) } as Entreno;
+  series.value = det.series as unknown as Serie[];
+  cargarCompletadas();
+  restaurarVista();
+  elegirEjercicioPorDefecto();
+  return (ultimaCarga = 'completo');
+};
+
+const elegirEjercicioPorDefecto = () => {
+  // Por defecto en «Nueva serie», solo ejercicios activos (los archivados siguen en la lista para los nombres)
+  const activos = ejerciciosSeleccionables(ejercicios.value);
+  if (activos.some(e => e.ExerciciId === nuevaSerie.value.ejercicioId)) return;
+  // Con el formulario abierto no se cambia el ejercicio elegido por debajo del usuario
+  if (showForm.value && ejercicios.value.some(e => e.ExerciciId === nuevaSerie.value.ejercicioId)) return;
+  const lastSaved = localStorage.getItem('lastSelectedExerciseId');
+  if (lastSaved && activos.some(e => e.ExerciciId === Number(lastSaved))) {
+    nuevaSerie.value.ejercicioId = Number(lastSaved);
+  } else if (activos.length > 0) {
+    nuevaSerie.value.ejercicioId = activos[0].ExerciciId;
+  }
+};
+
+/** Pide al servidor lo que pasa por la instantánea (entreno, ejercicios, grupos). Con red caída lanza; el llamador decide si lo muestra. */
+const refrescarDelServidor = async () => {
+  const c = colaRequerida();
+  const id = entrenoId.value;
+  const tareas: Promise<unknown>[] = [
+    refrescarLectura(c, async () => ({ tipo: 'ejercicios' as const, datos: await apiFetch<any[]>('/api/getExercicis', {}) })),
+    refrescarLectura(c, async () => {
+      const g = await apiFetch<any[]>('/api/getGrupsMusculars', {});
+      return { tipo: 'grupos' as const, datos: Array.isArray(g) ? g : [] };
+    }),
+  ];
+  if (id > 0) {
+    tareas.push(refrescarLectura(c, async () => {
+      const d = await apiFetch<{ entreno: any[]; series: any[] }>('/api/getEntreno', { entrenoId: id });
+      if (!d.entreno?.[0]) throw Object.assign(new Error('Este entreno ya no existe.'), { noExiste: true });
+      return { tipo: 'entreno' as const, entreno: d.entreno[0], series: d.series };
+    }));
+  }
+  // Si alguna lectura se rechaza por haber cambiado la cola mientras tanto, se repite al quedar vacía (alVaciarse)
+  await Promise.all(tareas);
+};
+
 const loadEntreno = async () => {
   if (!authStore.isAuthenticated) return router.push('/login');
   const seq = ++cargaSeq;
-  const id = entrenoId.value;
+  const hayCache = (await cargarDesdeVista()) === 'completo';
+  if (seq !== cargaSeq) return;
+  error.value = '';
+  isLoading.value = !hayCache; // con datos guardados no hay esqueleto: se pinta ya
   try {
-    isLoading.value = true;
-    error.value = '';
-    const data = await apiFetch<{ entreno: any[]; series: any[] }>('/api/getEntreno', { entrenoId: id });
-    if (seq !== cargaSeq) return; // llegó tarde: ya se navegó a otro entreno
-    entreno.value = data.entreno[0];
-    if (entreno.value) entreno.value.CargaTotal = parseFloat((entreno.value.CargaTotal / 1000).toFixed(2));
-    series.value = data.series;
-    cargarCompletadas();
-    restaurarVista();
-
-    await loadEjercicios();
-    if (gruposMusculares.value.length === 0) await loadGruposMusculares();
+    await refrescarDelServidor();
+    if (seq !== cargaSeq) return;
+    const ok = (await cargarDesdeVista()) === 'completo';
+    if (!ok && seq === cargaSeq) error.value = 'No se encontró el entreno.';
   } catch (err: any) {
-    if (seq === cargaSeq) error.value = err.message;
+    // Con datos guardados el fallo se calla (la píldora «Sin conexión» ya avisa); sin ellos se explica
+    if (seq === cargaSeq && err?.noExiste) {
+      error.value = 'Este entreno ya no existe (se borró desde otro dispositivo).';
+    } else if (seq === cargaSeq && !hayCache) {
+      error.value = esFalloDeRed(err) ? `${TEXTO_NECESITA_CONEXION}: este entreno todavía no está guardado en el dispositivo.` : (err?.message || 'No se pudo cargar el entreno.');
+    }
   } finally {
     if (seq === cargaSeq) isLoading.value = false;
   }
@@ -326,17 +411,15 @@ const loadEntreno = async () => {
 
 const loadEjercicios = async () => {
   try {
-    ejercicios.value = await apiFetch<any[]>('/api/getExercicis', {});
-
-    // Por defecto en «Nueva serie», solo ejercicios activos (los archivados siguen en la lista para los nombres)
-    const activos = ejerciciosSeleccionables(ejercicios.value);
-    const lastSaved = localStorage.getItem('lastSelectedExerciseId');
-    if (lastSaved && activos.some(e => e.ExerciciId === Number(lastSaved))) {
-      nuevaSerie.value.ejercicioId = Number(lastSaved);
-    } else if (activos.length > 0) {
-      nuevaSerie.value.ejercicioId = activos[0].ExerciciId;
-    }
+    let frescos: any[] | null = null;
+    await refrescarLectura(colaRequerida(), async () => {
+      frescos = await apiFetch<any[]>('/api/getExercicis', {});
+      return { tipo: 'ejercicios' as const, datos: frescos };
+    });
+    // Es la verdad del servidor aunque la lectura no se guardara: se usa tal cual
+    if (frescos) ejercicios.value = frescos;
   } catch (e) { console.error(e); }
+  elegirEjercicioPorDefecto();
 };
 
 const loadGruposMusculares = async () => {
@@ -346,22 +429,25 @@ const loadGruposMusculares = async () => {
   } catch (e) { console.error(e); }
 };
 
-// /entreno/actual: el entreno de hoy (el último, si es de hoy) o uno nuevo
+// /entreno/actual: el entreno de hoy (uno solo, local si no hay red) y se navega a él
 const resolverActual = async () => {
   const seq = ++cargaSeq;
   try {
     isLoading.value = true;
     error.value = '';
-    const ahora = Math.floor(Date.now() / 1000);
-    const lista = await apiFetch<any[]>('/api/getEntrenos', { dataInici: ahora - 30 * 24 * 3600, dataFi: ahora + 3600 });
-    let id = elegirEntrenoActual(Array.isArray(lista) ? lista : [], ahora);
-    if (id === null) {
-      const nuevo = await datos.crearEntreno();
-      id = nuevo.entrenoId;
-    }
+    const c = colaRequerida();
+    // Con red se intenta traer la lista reciente para adoptar un entreno de hoy ya existente en otro dispositivo
+    try {
+      const ahora = Math.floor(Date.now() / 1000);
+      await refrescarLectura(c, async () => {
+        const lista = await apiFetch<any[]>('/api/getEntrenos', { dataInici: ahora - 60 * 24 * 3600, dataFi: ahora + 3600 });
+        return { tipo: 'entrenos' as const, datos: Array.isArray(lista) ? lista : [], desde: ahora - 60 * 24 * 3600, hasta: ahora + 3600 };
+      });
+    } catch { /* sin red: se usa lo guardado */ }
+    const hoy = await c.asegurarEntrenoDeHoy();
     if (seq !== cargaSeq) return;
     // Conserva la query (chat=1): el watcher de la ruta cargará el entreno
-    await router.replace({ name: 'detalleEntreno', params: { id: String(id) }, query: { ...route.query } });
+    await router.replace({ name: 'detalleEntreno', params: { id: String(hoy.entrenoId) }, query: { ...route.query } });
   } catch (err: any) {
     if (seq === cargaSeq) { error.value = err?.message || 'No se pudo abrir el entreno de hoy'; isLoading.value = false; }
   }
@@ -389,10 +475,15 @@ const cargarRuta = async () => {
   resetearEstado();
   if (p === 'actual') return resolverActual();
   const id = Number(p);
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!Number.isInteger(id) || id === 0) {
     error.value = 'Entreno no válido';
     isLoading.value = false;
     return;
+  }
+  if (id < 0) {
+    // Un id local que ya se resolvió (enlace viejo, historial): se pasa al real
+    const real = (await offline.cola.value?.db.leerMapa())?.entrenos[String(id)];
+    if (real !== undefined) { await router.replace({ name: 'detalleEntreno', params: { id: String(real) }, query: { ...route.query } }); return; }
   }
   entrenoId.value = id;
   // El reloj de sesión sobrevive a recargar: se recuerda cuándo se abrió el entreno
@@ -401,10 +492,63 @@ const cargarRuta = async () => {
   await loadEntreno();
 };
 
+// Al resolverse un entreno local (id negativo → real) la ruta se reemplaza sin recargar la pantalla
+let saltarRuta = '';
 watch(() => route.params.id, (nuevo, viejo) => {
   if (route.name !== 'detalleEntreno' || !nuevo || nuevo === viejo) return;
+  if (String(nuevo) === saltarRuta) { saltarRuta = ''; return; }
   cargarRuta();
 });
+
+// Abrir el coach por URL (?chat=1, p. ej. al recargar) pasa por la misma comprobación que el botón
+watch(() => [route.query.chat, entrenoId.value] as const, async ([c]) => {
+  if (c !== '1' || route.name !== 'detalleEntreno' || entrenoId.value === 0) return;
+  const r = await coachDisponible(offline.cola.value, entrenoId.value);
+  if (r.ok) return;
+  alertWindow(r.motivo ?? 'Sincroniza primero');
+  const { chat: _quitar, ...resto } = route.query;
+  router.replace({ query: resto });
+}, { immediate: true });
+
+// ---------- Capa offline: reacciones a la cola ----------
+// Cada cambio de la cola (envío, confirmación, otra pestaña) relee el modelo: la pantalla nunca se queda con datos propios sueltos
+watch(offline.version, () => { void cargarDesdeVista().catch(() => {}); });
+
+const alResolverIds = async (mapa: MapaIds) => {
+  const actual = entrenoId.value;
+  const real = actual < 0 ? mapa.entrenos[String(actual)] : undefined;
+  if (real !== undefined && route.name === 'detalleEntreno') {
+    const guardada = leerVista(actual);
+    entrenoId.value = real;
+    saltarRuta = String(real);
+    if (guardada) guardarVista(real, guardada);
+    await router.replace({ name: 'detalleEntreno', params: { id: String(real) }, query: { ...route.query } });
+  }
+  await cargarDesdeVista();
+};
+
+// Cola vacía: se relee el entreno del servidor (banderas de récord, orden real, kg forzado a 0 sin peso)
+const relecturaTrasVaciar = async () => {
+  try {
+    await refrescarDelServidor();
+    await cargarDesdeVista();
+  } catch { /* sin red: se queda lo que hay */ }
+};
+// Confirmación real del servidor: de ahí sale el aviso de récord (`newPr`), nunca de deducirlo de la vista
+const alConfirmar = (op: Operacion, resp: any) => {
+  if (op.kind !== 'crearSerie' && op.kind !== 'editarSerie') return;
+  if (op.entrenoId !== entrenoId.value && entrenoId.value > 0) return;
+  if (resp?.newPr === true) {
+    if (posibleTimer) { clearTimeout(posibleTimer); posibleTimer = null; }
+    celebrarPr(op.exerciciId, op.kg, op.reps);
+  } else if (op.kind === 'crearSerie') {
+    if (posibleTimer) { clearTimeout(posibleTimer); posibleTimer = null; }
+    if (pr.value.posible) pr.value.open = false; // no era récord: se retira el aviso provisional
+  }
+};
+let quitarConfirmar: (() => void) | null = null;
+let quitarIds: (() => void) | null = null;
+let quitarVacia: (() => void) | null = null;
 
 watch(() => nuevaSerie.value.ejercicioId, (newId) => {
   if (newId) {
@@ -433,28 +577,25 @@ const abrirFormularioSerie = () => {
 // El formulario avisa cuando el usuario elige otro ejercicio
 const onEjercicioNuevaSerie = (id: number) => { nuevaSerie.value.ejercicioId = id; };
 
-/** Crea una serie en el servidor y la añade localmente. Devuelve true si se guardó. */
+/** Encola el alta de la serie (se ve al instante) y la envía en cuanto hay red. Devuelve true si quedó guardada. */
 const crearSerie = async (valores: ValoresSerie): Promise<boolean> => {
   nuevaSerieError.value = '';
   try {
     isSaving.value = true;
-    const data = await datos.crearSerie({
-      entrenoId: entrenoId.value, exerciciId: valores.ejercicioId, kg: valores.kg, reps: valores.reps, descansoSeg: valores.descansoSeg
+    const medida = medidaEjercicioId(valores.ejercicioId);
+    const alta = nuevaAltaSerie({
+      entrenoId: entrenoId.value, exerciciId: valores.ejercicioId, kg: medida.usaPes ? valores.kg : 0, reps: valores.reps, descansoSeg: valores.descansoSeg,
     });
-
-    if (data.newPr) celebrarPr(valores.ejercicioId, valores.kg, valores.reps);
-
-    // Actualización local optimista
-    if (entreno.value) {
-      entreno.value.CargaTotal = parseFloat((data.cargaTotal / 1000).toFixed(2));
-      const nuevaSerieLocal: Serie = {
-        SerieId: data.serieId, UserId: entreno.value.UserId, EntrenoId: entreno.value.EntrenoId,
-        ExerciciId: valores.ejercicioId, Kg: valores.kg, Reps: valores.reps,
-        Carga: cargaDe(valores.kg, valores.reps, medidaEjercicioId(valores.ejercicioId)), PR: data.newPr, DescansoSeg: valores.descansoSeg, Data: Math.floor(Date.now() / 1000)
-      };
-      series.value.push(nuevaSerieLocal);
-      completadasMap.value = { ...completadasMap.value, [nuevaSerieLocal.SerieId]: false };
-    }
+    await colaRequerida().encolar(alta);
+    await cargarDesdeVista();
+    // Récord: el definitivo llega con la confirmación del servidor (alConfirmar, con su `newPr`). Mientras tanto, y solo si la
+    // serie sigue sin confirmar tras un momento (sin red o red lenta), se enseña «Posible récord»: con red no parpadea.
+    if (posibleTimer) clearTimeout(posibleTimer);
+    posibleTimer = setTimeout(() => {
+      posibleTimer = null;
+      const s = series.value.find(x => x.SerieId === alta.localId);
+      if (s?.PosibleRecord && !pr.value.open) celebrarPr(valores.ejercicioId, alta.kg, alta.reps, true);
+    }, POSIBLE_RETARDO_MS);
     return true;
   } catch (e: any) {
     nuevaSerieError.value = e?.message || 'No se pudo guardar la serie. Inténtalo de nuevo.';
@@ -487,48 +628,21 @@ const cerrarFormulario = () => {
   showForm.value = false;
 };
 
-const onSerieUpdated = (payload: any) => {
-  // Actualización local sin recargar toda la página
-  const { data, serieId, exerciciId, kg, reps, descansoSeg } = payload;
-
-  // Actualizar totales del entreno (servidor devuelve en kg)
-  if (entreno.value && data?.cargaTotal !== undefined) {
-    entreno.value.CargaTotal = parseFloat((data.cargaTotal / 1000).toFixed(2));
-  }
-
-  const idx = series.value.findIndex(s => s.SerieId === serieId);
-  if (idx !== -1) {
-    series.value[idx].ExerciciId = exerciciId;
-    series.value[idx].Kg = kg;
-    series.value[idx].Reps = reps;
-    series.value[idx].Carga = cargaDe(kg, reps, medidaEjercicioId(exerciciId));
-    if (descansoSeg !== undefined) series.value[idx].DescansoSeg = descansoSeg;
-
-    // Actualizar PR de la serie específica si el servidor devuelve nueva información
-    if (data && typeof data.newPr !== 'undefined') {
-      series.value[idx].PR = !!data.newPr;
-    }
-  }
-
-  // Alerta PR si corresponde
-  if (data?.newPr) celebrarPr(exerciciId, kg, reps);
-};
-
 const guardarEdicion = async (valores: ValoresSerie) => {
   const serie = editSerie.value;
   if (!serie || !entreno.value) return;
   editGuardando.value = true;
   editError.value = '';
   try {
-    const data = await datos.editarSerie({
-      serieId: serie.SerieId,
-      entrenoId: entreno.value.EntrenoId,
-      exerciciId: valores.ejercicioId,
-      kg: valores.kg,
-      reps: valores.reps,
-      descansoSeg: valores.descansoSeg
+    const medida = medidaEjercicioId(valores.ejercicioId);
+    // `descansoSeg` se manda siempre (número o null): omitirlo no lo tocaría y el servidor lo trataría distinto
+    await colaRequerida().encolar({
+      kind: 'editarSerie', serieId: serie.SerieId, entrenoId: entrenoId.value,
+      exerciciId: valores.ejercicioId, kg: medida.usaPes ? valores.kg : 0, reps: valores.reps, descansoSeg: valores.descansoSeg ?? null,
     });
-    onSerieUpdated({ data, serieId: serie.SerieId, entrenoId: entreno.value.EntrenoId, exerciciId: valores.ejercicioId, kg: valores.kg, reps: valores.reps, descansoSeg: valores.descansoSeg });
+    await cargarDesdeVista();
+    const s = series.value.find(x => x.SerieId === serie.SerieId);
+    if (s?.PosibleRecord) celebrarPr(valores.ejercicioId, valores.kg, valores.reps, true);
     editOpen.value = false;
   } catch (e: any) {
     editError.value = e?.message || 'No se pudieron guardar los cambios. Inténtalo de nuevo.';
@@ -537,33 +651,37 @@ const guardarEdicion = async (valores: ValoresSerie) => {
   }
 };
 
-// Borra una serie con opción de deshacer: sale ya de la pantalla y el borrado real se confirma tras unos segundos
-const eliminarSerie = (serie: Serie) => {
+// Borra una serie con opción de deshacer: sale ya de la pantalla y el borrado va a la cola con un retardo (noAntesDe) durante el que se puede deshacer
+const eliminarSerie = async (serie: Serie) => {
   const serieId = serie.SerieId;
-  const idx = series.value.findIndex(s => s.SerieId === serieId);
-  if (idx === -1) return;
-  const ajustarTotal = (deltaKg: number) => {
-    if (!entreno.value) return;
-    entreno.value.CargaTotal = parseFloat(Math.max(0, entreno.value.CargaTotal + deltaKg / 1000).toFixed(2));
-  };
-  eliminarConDeshacer({
-    mensaje: 'Serie eliminada',
-    aplicar: () => {
-      series.value.splice(idx, 1);
-      ajustarTotal(-(serie.Carga || 0));
-    },
-    revertir: () => {
-      if (series.value.some(s => s.SerieId === serieId)) return;
-      series.value.splice(Math.min(idx, series.value.length), 0, serie);
-      ajustarTotal((serie.Carga || 0));
-    },
-    confirmar: async () => {
-      const data = await datos.borrarSerie(serieId);
-      if (entreno.value && data?.cargaTotal !== undefined) {
-        entreno.value.CargaTotal = parseFloat((data.cargaTotal / 1000).toFixed(2));
+  const cola = colaRequerida();
+  const nuevo = { kind: 'borrarSerie' as const, serieId, entrenoId: entrenoId.value };
+  try {
+    if (cola.modo === 'offline') {
+      const op = await cola.encolar({ ...nuevo, noAntesDe: Date.now() + RETARDO_DESHACER_MS });
+      await cargarDesdeVista();
+      if (op) {
+        ofrecerDeshacerCola({
+          mensaje: 'Serie eliminada',
+          deshacer: () => cola.deshacer(op.id),
+          yaNoSePuede: () => alertWindow('Ya no se puede deshacer'),
+          alDeshacer: () => { void cargarDesdeVista(); },
+        });
       }
-    },
-  });
+    } else {
+      // Sin IndexedDB no hay cola persistente: se confirma tras el plazo, como antes
+      const idx = series.value.findIndex(s => s.SerieId === serieId);
+      if (idx === -1) return;
+      eliminarConDeshacer({
+        mensaje: 'Serie eliminada',
+        aplicar: () => { series.value.splice(idx, 1); },
+        revertir: () => { if (!series.value.some(s => s.SerieId === serieId)) series.value.splice(Math.min(idx, series.value.length), 0, serie); },
+        confirmar: async () => { await cola.encolar(nuevo); await cargarDesdeVista(); },
+      });
+    }
+  } catch (e: any) {
+    alertWindow(e?.message || 'No se pudo eliminar la serie');
+  }
 };
 
 const eliminarDesdeEdicion = () => {
@@ -575,18 +693,8 @@ const eliminarDesdeEdicion = () => {
 // ---------- Datos y nombre del entreno ----------
 const guardarDatos = async (valores: { descripcio: string; puntuacio: number }) => {
   if (!entreno.value) return;
-  const data = await datos.editarEntreno({
-    entrenoId: entreno.value.EntrenoId,
-    descripcio: valores.descripcio,
-    puntuacio: valores.puntuacio
-  });
-  // Actualización local sin recargar (CargaTotal ya está formateada en t)
-  const updated = data?.entreno;
-  if (entreno.value) {
-    entreno.value.Nom = updated?.Nom ?? entreno.value.Nom;
-    entreno.value.Descripcio = updated?.Descripcio ?? valores.descripcio ?? '';
-    entreno.value.Puntuacio = updated?.Puntuacio ?? valores.puntuacio ?? null;
-  }
+  await colaRequerida().encolar({ kind: 'editarEntreno', entrenoId: entrenoId.value, ...normalizarEdicionEntreno({ descripcio: valores.descripcio, puntuacio: valores.puntuacio }) });
+  await cargarDesdeVista();
 };
 
 const guardarNombre = async (nombre: string) => {
@@ -594,13 +702,11 @@ const guardarNombre = async (nombre: string) => {
   const nuevoNom = nombre.trim() || 'Sin nombre';
   if (nuevoNom === entreno.value.Nom) return;
   try {
-    await datos.editarEntreno({
-      entrenoId: entreno.value.EntrenoId,
-      nom: nuevoNom,
-      descripcio: entreno.value.Descripcio || '',
-      puntuacio: entreno.value.Puntuacio || 3
+    await colaRequerida().encolar({
+      kind: 'editarEntreno', entrenoId: entrenoId.value,
+      ...normalizarEdicionEntreno({ nom: nuevoNom, descripcio: entreno.value.Descripcio || '', puntuacio: entreno.value.Puntuacio }),
     });
-    entreno.value.Nom = nuevoNom;
+    await cargarDesdeVista();
   } catch {
     alertWindow('Error al guardar el nombre');
   }
@@ -674,7 +780,12 @@ const irASerie = (i: number) => {
 watch([modoVisualizacion, () => series.value.length], () => nextTick(actualizarIndiceScroll));
 
 // ---------- Cabecera ----------
-const abrirCoach = () => { router.replace({ query: { ...route.query, chat: '1' } }); };
+const abrirCoach = async () => {
+  // El entrenador lee del servidor: solo con el entreno ya allí y nada pendiente de enviar
+  const r = await coachDisponible(offline.cola.value, entrenoId.value);
+  if (!r.ok) { alertWindow(r.motivo ?? 'Sincroniza primero'); return; }
+  router.replace({ query: { ...route.query, chat: '1' } });
+};
 const volver = () => router.push('/entrenos');
 
 const terminar = () => {
@@ -683,11 +794,18 @@ const terminar = () => {
 };
 
 onMounted(() => {
+  quitarConfirmar = offline.cola.value?.alConfirmar(alConfirmar) ?? null;
+  quitarIds = offline.alResolverIds(m => { void alResolverIds(m); });
+  quitarVacia = offline.alVaciarse(() => { void relecturaTrasVaciar(); });
   cargarRuta();
   relojTimer = setInterval(() => { ahoraSeg.value = Math.floor(Date.now() / 1000); }, 1000);
   window.addEventListener('scroll', alHacerScroll, { passive: true });
 });
 onUnmounted(() => {
+  quitarIds?.();
+  quitarConfirmar?.();
+  if (posibleTimer) clearTimeout(posibleTimer);
+  quitarVacia?.();
   if (relojTimer) clearInterval(relojTimer);
   window.removeEventListener('scroll', alHacerScroll);
   if (rafScroll) cancelAnimationFrame(rafScroll);
@@ -712,7 +830,9 @@ const onDrop = async (targetId: number) => {
   series.value.splice(toIdx, 0, moved);
 
   try {
-    await datos.reordenarSerie(entrenoId.value, moved.SerieId, toIdx);
+    // Orden completo (idempotente): la cola fusiona varios reordenados seguidos en uno
+    await colaRequerida().encolar({ kind: 'fijarOrdenSeries', entrenoId: entrenoId.value, serieIds: series.value.map(s => s.SerieId) });
+    await cargarDesdeVista();
   } catch (e) {
     series.value = prevOrder;
     alertWindow('No se pudo reordenar. Inténtalo de nuevo.');
@@ -725,7 +845,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
 <template>
   <div class="detalle-entreno">
     <!-- Avisos (la región viva del récord está dentro de PrToast) -->
-    <PrToast :open="pr.open" :ejercicio="pr.ejercicio" :kg="pr.kg" :reps="pr.reps" :medida="pr.medida" />
+    <PrToast :open="pr.open" :ejercicio="pr.ejercicio" :kg="pr.kg" :reps="pr.reps" :medida="pr.medida" :posible="pr.posible" />
     <!-- Contenedores persistentes: los lectores solo anuncian de forma fiable cambios dentro de una región ya presente -->
     <div role="status" aria-live="polite"><div v-if="avisoOk" class="aviso aviso--ok">{{ avisoOk }}</div></div>
     <div role="alert"><div v-if="avisoError" class="aviso aviso--alerta">{{ avisoError }}</div></div>
@@ -884,7 +1004,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
 
   <!-- El coach se abre con ?chat=1 (botón de la cabecera del entreno); se refresca si la IA cambia datos -->
   <Chatbot
-    v-if="entreno && coachHabilitado"
+    v-if="entreno && coachHabilitado && entrenoId > 0"
     :entreno-id="entrenoId"
     :entreno-data="entreno"
     :series="series"

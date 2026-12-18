@@ -1,4 +1,5 @@
 import { crearEjercicio } from '../services/datos';
+import { esFalloDeRed, TEXTO_NECESITA_CONEXION } from '../offline/glue';
 import type { Unitat } from './medidas';
 
 // Función para formatear el texto (primera letra mayúscula, resto minúsculas)
@@ -51,6 +52,6 @@ export const guardarNuevoEjercicio = async (
         onSuccess(ejercicioGuardado.exerciciId);
     } catch (error) {
         console.error('Error al guardar el ejercicio:', error);
-        onError('Error al guardar el ejercicio. Inténtalo de nuevo.');
+        onError(esFalloDeRed(error) ? `${TEXTO_NECESITA_CONEXION} para crear ejercicios.` : 'Error al guardar el ejercicio. Inténtalo de nuevo.');
     }
 }; 

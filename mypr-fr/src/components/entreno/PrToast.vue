@@ -7,7 +7,7 @@ import { MEDIDA_DEFECTO, cantidadDisplay, sufijoUnitat, textoRecord, type Medida
 
 // kg y reps son los de la serie; reps es la cantidad (reps, segundos o metros según la medida del ejercicio).
 // Con peso el récord es «82,5 kg × 12»; sin peso, solo la cantidad («75 s», «500 m»).
-const props = withDefaults(defineProps<{ open: boolean; ejercicio: string; kg: number; reps: number; medida?: Medida }>(), { medida: () => MEDIDA_DEFECTO });
+const props = withDefaults(defineProps<{ open: boolean; ejercicio: string; kg: number; reps: number; medida?: Medida; /** Aún sin confirmar por el servidor (offline o en envío) */ posible?: boolean }>(), { medida: () => MEDIDA_DEFECTO, posible: false });
 // m:ss a partir de 60 s: su rótulo es «min»
 const sufijoToast = (m: Medida) => (m.unitat === 's' && props.reps >= 60 ? 'min' : sufijoUnitat(m.unitat));
 </script>
@@ -15,13 +15,13 @@ const sufijoToast = (m: Medida) => (m.unitat === 's' && props.reps >= 60 ? 'min'
 <template>
   <!-- Región viva siempre presente para que el lector de pantalla anuncie el récord -->
   <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
-    <template v-if="open">Nuevo récord personal. {{ ejercicio }}, {{ textoRecord(kg, reps, medida) }}.</template>
+    <template v-if="open">{{ posible ? 'Posible récord personal, pendiente de confirmar' : 'Nuevo récord personal' }}. {{ ejercicio }}, {{ textoRecord(kg, reps, medida) }}.</template>
   </div>
   <Transition name="pr">
     <div v-if="open" class="pr-toast" aria-hidden="true">
       <JudgeLights :lit="3" secuencia size="sm" label="Tres luces blancas" />
       <div class="pr-texto">
-        <span class="pr-rotulo">Nuevo récord</span>
+        <span class="pr-rotulo">{{ posible ? 'Posible récord' : 'Nuevo récord' }}</span>
         <span class="pr-ejercicio">{{ ejercicio }}</span>
       </div>
       <span class="pr-cifras">

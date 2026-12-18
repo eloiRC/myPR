@@ -212,6 +212,8 @@ export interface ColaOffline {
   asegurarEntrenoDeHoy(opciones?: { nomLocal?: string }): Promise<EntrenoDeHoy>;
   /** Suscripción a la resolución de ids locales → reales (para router.replace) */
   alResolverIds(cb: (mapa: MapaIds) => void): () => void;
+  /** Suscripción a cada operación aceptada por el servidor (con su respuesta): p. ej. para celebrar un `newPr` real */
+  alConfirmar(cb: (op: Operacion, resp: any) => void): () => void;
   destruir(): void;
 }
 
@@ -246,6 +248,7 @@ export async function crearCola(opciones: OpcionesCola): Promise<ColaOffline> {
   const uidNum = Number(userId) || 0;
 
   const oyentesIds = new Set<(m: MapaIds) => void>();
+  const oyentesConfirmada = new Set<(op: Operacion, resp: any) => void>();
   let pausada = false;
   let enVuelo = false;
   let corriendo: Promise<void> | null = null;
@@ -396,6 +399,7 @@ export async function crearCola(opciones: OpcionesCola): Promise<ColaOffline> {
     });
     if (nuevaEpoca === null) return false;
     epoca = Math.max(epoca, nuevaEpoca);
+    if (!esDescarte) for (const cb of [...oyentesConfirmada]) { try { cb(op, resp); } catch { /* ignorar */ } }
     if (!esDescarte && (op.kind === 'crearEntreno' || op.kind === 'crearSerie')) {
       const { mapa } = await vista();
       for (const cb of oyentesIds) { try { cb(mapa); } catch { /* ignorar */ } }
@@ -623,13 +627,20 @@ export async function crearCola(opciones: OpcionesCola): Promise<ColaOffline> {
           // Sin cola persistente: el alta se manda ya y se devuelve el id real si ha salido
           await sync(true);
           const real = (await db.leerMapa()).entrenos[String(r.entrenoId)];
-          return { ...r, entrenoId: real ?? r.entrenoId };
+          if (real === undefined) {
+            // Sin red no hay entreno: se quita el alta (si no, la siguiente serie se descartaría en silencio) y se avisa
+            await db.transaccion(ctx => { for (const o of ctx.ops) if (o.seq !== undefined) ctx.borrarOps.push(o.seq); }, { snapshot: false });
+            await refrescar();
+            throw new Error('Necesita conexión para crear el entreno.');
+          }
+          return { ...r, entrenoId: real };
         }
         if (autoSync) lanzar(false);
       }
       return r;
     },
     alResolverIds(cb) { oyentesIds.add(cb); return () => { oyentesIds.delete(cb); }; },
+    alConfirmar(cb) { oyentesConfirmada.add(cb); return () => { oyentesConfirmada.delete(cb); }; },
     destruir() {
       destruida = true;
       if (temporizador) clearTimeout(temporizador);
@@ -638,6 +649,7 @@ export async function crearCola(opciones: OpcionesCola): Promise<ColaOffline> {
       canal?.cerrar();
       oyentes.clear();
       oyentesIds.clear();
+      oyentesConfirmada.clear();
     },
   };
   return cola;

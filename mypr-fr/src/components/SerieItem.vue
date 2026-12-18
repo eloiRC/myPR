@@ -172,7 +172,7 @@ onBeforeUnmount(() => {
 const estilo = computed(() => (levantada.value ? { transform: `translateY(${desplazamientoY.value}px)` } : undefined));
 const descanso = computed(() => (props.serie.DescansoSeg != null ? textoDescanso(props.serie.DescansoSeg) : ''));
 const resumenAria = computed(() =>
-  `Serie ${props.n}: ${textoSerie(props.serie.Kg, props.serie.Reps, props.medida)}. ${props.completada ? 'Hecha' : 'Pendiente'}${props.serie.PR ? ', récord personal' : ''}`);
+  `Serie ${props.n}: ${textoSerie(props.serie.Kg, props.serie.Reps, props.medida)}. ${props.completada ? 'Hecha' : 'Pendiente'}${props.serie.PR ? ', récord personal' : props.serie.PosibleRecord ? ', posible récord' : ''}${props.serie.Pendiente ? ', pendiente de enviar' : ''}`);
 </script>
 
 <template>
@@ -196,8 +196,10 @@ const resumenAria = computed(() =>
           <span class="reps">{{ cantidadDisplay(serie.Reps, medida.unitat) }}</span>
           <span class="uds">{{ medida.usaPes ? `kg · ${etiquetaCorta(medida.unitat)}` : etiquetaCorta(medida.unitat) }}</span>
         </span>
-        <span v-if="descanso || serie.PR" class="fila-meta" aria-hidden="true">
+        <span v-if="descanso || serie.PR || serie.PosibleRecord || serie.Pendiente" class="fila-meta" aria-hidden="true">
           <span v-if="serie.PR" class="fila-pr">PR</span>
+          <span v-else-if="serie.PosibleRecord" class="fila-pr fila-pr--posible">¿PR?</span>
+          <span v-if="serie.Pendiente" class="fila-pend">Pendiente</span>
           <span v-if="descanso" class="fila-descanso" title="Descanso propio de esta serie"><Timer :size="13" :stroke-width="2" />{{ descanso }}</span>
         </span>
       </span>
@@ -281,6 +283,18 @@ const resumenAria = computed(() =>
 }
 .fila-meta { display: flex; align-items: center; gap: 0.6rem; font-size: 0.8rem; color: var(--n7); }
 .fila-descanso { display: inline-flex; align-items: center; gap: 0.25rem; font-variant-numeric: tabular-nums; }
+.fila-pr--posible { border-style: dashed; }
+.fila-pend {
+  padding: 0 0.35rem;
+  border: 1px dashed var(--n6);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--n7);
+  line-height: 1.35;
+}
 .fila-pr {
   padding: 0 0.35rem;
   border: 1px solid var(--judge-white);

@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { apiFetch } from '../services/api';
-import * as datos from '../services/datos';
-import { eliminarConDeshacer } from '../composables/useDeshacer';
+import { eliminarConDeshacer, ofrecerDeshacerCola } from '../composables/useDeshacer';
+import { useOffline, colaRequerida } from '../composables/useOffline';
+import { listaEntrenos } from '../offline/leer';
+import { nuevaAltaEntreno } from '../offline/outbox';
+import { refrescarLectura, esFalloDeRed, TEXTO_NECESITA_CONEXION } from '../offline/glue';
+import { RETARDO_DESHACER_MS } from '../offline/sync';
+import { DIAS_SNAPSHOT } from '../offline/leer';
 import { useResumenEntrenos } from '../composables/useResumenEntrenos';
 
 import { ChevronLeft, ChevronRight, Plus, ExternalLink, Trash2 } from 'lucide-vue-next';
@@ -28,6 +33,8 @@ interface Entreno {
   Data: number; // Timestamp en segundos
   CargaTotal: number;
   Nom: string;
+  /** Solo cliente: creado o modificado sin confirmar por el servidor */
+  Pendiente?: boolean;
 }
 
 const router = useRouter();
@@ -62,7 +69,10 @@ const formatDate = (timestamp: number): string => {
 
 // Función para actualizar el rango de fechas según el preset seleccionado
 const actualizarRangoFechas = (preset: '7d' | '30d' | '90d', desplazamiento: number = 0) => {
-  const now = Math.floor(Date.now() / 1000);
+  const ahora = Math.floor(Date.now() / 1000);
+  // Período actual: hasta el final del día, para que un entreno creado después (aquí o en otra pestaña) entre en la lista
+  const finDia = new Date(); finDia.setHours(23, 59, 59, 0);
+  const now = desplazamiento === 0 ? Math.max(ahora, Math.floor(finDia.getTime() / 1000)) : ahora;
   let dias = 30; // Por defecto 30 días
   
   switch (preset) {
@@ -89,50 +99,94 @@ const navegarTiempo = (direccion: 'anterior' | 'siguiente') => {
   actualizarRangoFechas(rangoSeleccionado.value, diasDesplazamiento.value + desplazamiento);
 };
 
+const offline = useOffline();
+// Avisos pasajeros (no sustituyen a la lista como hace `error`)
+const aviso = ref('');
+let avisoTimer: ReturnType<typeof setTimeout> | null = null;
+const avisar = (msg: string) => {
+  aviso.value = msg;
+  if (avisoTimer) clearTimeout(avisoTimer);
+  avisoTimer = setTimeout(() => { aviso.value = ''; }, 5000);
+};
+const aTonelada = (e: any): Entreno => ({ ...e, CargaTotal: parseFloat((Number(e.CargaTotal) / 1000).toFixed(2)) });
+let cargaSeq = 0;
+/** Entrenos del servidor fuera de la ventana guardada (más de 60 días): se enseñan pero no se guardan */
+let antiguos: any[] = [];
+
+/** Lista del rango pedido desde instantánea + cola (al instante y sin red) */
+const pintarDesdeVista = async (): Promise<boolean> => {
+  const c = offline.cola.value;
+  if (!c) return false;
+  const { vista } = await c.vista();
+  const desde = fechaInicio.value, hasta = fechaFin.value;
+  const limite = Math.floor(Date.now() / 1000) - DIAS_SNAPSHOT * 86400;
+  const locales = listaEntrenos(vista, { desde, hasta });
+  const extra = antiguos.filter(e => e.Data >= desde && e.Data <= hasta && e.Data < limite && !locales.some(l => l.EntrenoId === e.EntrenoId));
+  entrenos.value = [...locales, ...extra].map(aTonelada);
+  return locales.length > 0 || extra.length > 0;
+};
+
 const loadEntrenos = async () => {
   if (!authStore.isAuthenticated) {
     router.push('/login');
     return;
   }
-
+  const seq = ++cargaSeq;
+  const desde = fechaInicio.value, hasta = fechaFin.value;
+  error.value = '';
+  antiguos = [];
+  // 1) Al instante, desde lo guardado; el esqueleto solo si no hay nada que enseñar
+  const hayCache = await pintarDesdeVista().catch(() => false);
+  if (seq !== cargaSeq) return;
+  isLoading.value = !hayCache;
+  // 2) En segundo plano, del servidor (si no hay red y hay datos guardados, no se molesta al usuario)
   try {
-    isLoading.value = true;
-    error.value = '';
-
-    const data = await apiFetch<any[]>('/api/getEntrenos', {
-      dataInici: fechaInicio.value,
-      dataFi: fechaFin.value
+    const limite = Math.floor(Date.now() / 1000) - DIAS_SNAPSHOT * 86400;
+    let frescos: any[] = [];
+    const c = colaRequerida();
+    await refrescarLectura(c, async () => {
+      const data = await apiFetch<any[]>('/api/getEntrenos', { dataInici: desde, dataFi: hasta });
+      frescos = Array.isArray(data) ? data : [];
+      // Solo la parte dentro de la ventana de 60 días se guarda; lo anterior se enseña sin guardarse
+      const dentro = frescos.filter(e => e.Data >= limite);
+      return { tipo: 'entrenos' as const, datos: dentro, desde: Math.max(desde, limite), hasta };
     });
-    
-    if (Array.isArray(data)) {
-      entrenos.value = data;
-      for (let i = 0; i < entrenos.value.length; i++) {
-        entrenos.value[i].CargaTotal = parseFloat((entrenos.value[i].CargaTotal / 1000).toFixed(2));
-      }
-    } else {
-      entrenos.value = [];
-    }
+    if (seq !== cargaSeq) return;
+    antiguos = frescos.filter(e => e.Data < limite);
+    const hay = await pintarDesdeVista();
+    // Si la lectura se rechazó (había envíos en curso) y la vista sigue vacía, se enseña lo recibido tal cual
+    if (!hay && frescos.length) entrenos.value = frescos.map(aTonelada);
   } catch (err: any) {
-    error.value = err.message || 'Error al cargar los entrenos';
+    if (seq === cargaSeq && !hayCache) {
+      error.value = esFalloDeRed(err) ? `${TEXTO_NECESITA_CONEXION} para ver este período.` : (err.message || 'Error al cargar los entrenos');
+    }
     console.error('Error al cargar entrenos:', err);
   } finally {
-    isLoading.value = false;
+    if (seq === cargaSeq) isLoading.value = false;
   }
 };
+
+// Cada cambio de la cola repinta la lista (entrenos «Pendiente», ids resueltos, borrados confirmados)
+watch(offline.version, () => { void pintarDesdeVista().catch(() => {}); });
 
 // Ir al detalle de un entreno
 const verDetalleEntreno = (entrenoId: number) => {
   router.push(`/entreno/${entrenoId}`);
 };
 
-// Crear un nuevo entreno
+// «Nuevo entreno»: el entreno de hoy (uno solo; si no hay red se crea en el dispositivo y se envía al volver)
 const crearNuevoEntreno = async () => {
   try {
     isLoading.value = true;
-    const data = await datos.crearEntreno();
-    router.push(`/entreno/${data.entrenoId}`);
+    // Siempre un entreno nuevo (encolado: sin red también); «el de hoy» solo lo resuelve /entreno/actual
+    const cola = colaRequerida();
+    const alta = nuevaAltaEntreno({ nomLocal: 'Entreno' });
+    await cola.encolar(alta);
+    // En modo solo en línea el alta ya salió y tiene id real
+    const real = (await cola.db.leerMapa()).entrenos[String(alta.localId)];
+    router.push(`/entreno/${real ?? alta.localId}`);
   } catch (err: any) {
-    error.value = err.message || 'Error al crear nuevo entreno';
+    avisar(err.message || 'Error al crear nuevo entreno');
     console.error('Error al crear entreno:', err);
   } finally {
     isLoading.value = false;
@@ -140,29 +194,49 @@ const crearNuevoEntreno = async () => {
 };
 
 // Eliminar un entreno completo (con opción de deshacer unos segundos)
-const eliminarEntreno = (entrenoId: number) => {
+const eliminarEntreno = async (entrenoId: number) => {
   const idx = entrenos.value.findIndex(e => e.EntrenoId === entrenoId);
   const entreno = entrenos.value[idx];
   if (!entreno) return;
-  eliminarConDeshacer({
-    mensaje: 'Entreno eliminado',
-    aplicar: () => { entrenos.value = entrenos.value.filter(e => e.EntrenoId !== entrenoId); },
-    revertir: () => {
-      if (entrenos.value.some(e => e.EntrenoId === entrenoId)) return;
-      const copia = [...entrenos.value];
-      copia.splice(Math.min(idx, copia.length), 0, entreno);
-      entrenos.value = copia;
-    },
-    confirmar: async () => {
-      try {
-        await datos.borrarEntreno(entrenoId);
-        cargarResumen();
-      } catch (err: any) {
-        error.value = err.message || 'Error al eliminar entreno';
-        throw err;
+  const cola = colaRequerida();
+  const nuevo = { kind: 'borrarEntreno' as const, entrenoId };
+  try {
+    if (cola.modo === 'offline') {
+      const op = await cola.encolar({ ...nuevo, noAntesDe: Date.now() + RETARDO_DESHACER_MS });
+      await pintarDesdeVista();
+      if (op) {
+        ofrecerDeshacerCola({
+          mensaje: 'Entreno eliminado',
+          deshacer: () => cola.deshacer(op.id),
+          yaNoSePuede: () => avisar('Ya no se puede deshacer.'),
+          alDeshacer: () => { void pintarDesdeVista(); },
+        });
       }
-    },
-  });
+    } else {
+      eliminarConDeshacer({
+        mensaje: 'Entreno eliminado',
+        aplicar: () => { entrenos.value = entrenos.value.filter(e => e.EntrenoId !== entrenoId); },
+        revertir: () => {
+          if (entrenos.value.some(e => e.EntrenoId === entrenoId)) return;
+          const copia = [...entrenos.value];
+          copia.splice(Math.min(idx, copia.length), 0, entreno);
+          entrenos.value = copia;
+        },
+        confirmar: async () => {
+          try {
+            await cola.encolar(nuevo);
+            await pintarDesdeVista();
+            cargarResumen();
+          } catch (err: any) {
+            avisar(err.message || 'Error al eliminar entreno');
+            throw err;
+          }
+        },
+      });
+    }
+  } catch (err: any) {
+    avisar(err.message || 'Error al eliminar entreno');
+  }
 };
 
 // Menú de acciones de un entreno (hoja inferior)
@@ -179,10 +253,14 @@ const eliminarDesdeMenu = () => {
 };
 
 // Inicializar el rango de fechas al montar el componente
+let quitarVacia: (() => void) | null = null;
 onMounted(() => {
+  // Cola vacía: lo confirmado cambia la constancia (racha, calendario) y la lista; se vuelve a pedir al servidor
+  quitarVacia = offline.alVaciarse(() => { cargarResumen(); void loadEntrenos(); });
   cargarResumen();
   actualizarRangoFechas('30d');
 });
+onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); });
 </script>
 
 <template>
@@ -196,6 +274,8 @@ onMounted(() => {
       </div>
 
     </header>
+
+    <div role="status" aria-live="polite"><p v-if="aviso" class="aviso-pasajero">{{ aviso }}</p></div>
 
     <!-- Resumen de constancia -->
     <div v-if="cargandoResumen" class="cargando" role="status" aria-live="polite">
@@ -268,6 +348,7 @@ onMounted(() => {
           :nombre="entreno.Nom"
           :fecha="formatDate(entreno.Data)"
           :carga-t="entreno.CargaTotal"
+          :pendiente="entreno.Pendiente"
           @abrir="verDetalleEntreno(entreno.EntrenoId)"
           @menu="menuEntreno = entreno"
         />
@@ -291,6 +372,7 @@ onMounted(() => {
 <style scoped>
 .entrenos { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 1.5rem); }
 
+.aviso-pasajero { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; background: var(--n2); border: 1px solid var(--n5); border-radius: var(--radius-md); color: var(--n8); }
 .marcador { margin-bottom: 0.9rem; }
 .lista-cab {
   margin: 0.5rem 0 1rem;

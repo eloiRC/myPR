@@ -8,6 +8,7 @@ import { esNativo } from '../native';
 import TemporizadorDescanso from '../components/perfil/TemporizadorDescanso.vue';
 import MemoriaEntrenador from '../components/perfil/MemoriaEntrenador.vue';
 import { useCoachAcceso } from '../composables/useCoachAcceso';
+import { confirmarSalida, destruirOffline } from '../composables/useOffline';
 import Chatbot from '../components/Chatbot.vue';
 import ModeloEntrenador from '../components/perfil/ModeloEntrenador.vue';
 
@@ -25,7 +26,10 @@ const userInfo = ref(authStore.userInfo);
 const email = computed(() => userInfo.value?.email || 'No disponible');
 const inicial = computed(() => (userInfo.value?.email?.trim()[0] || '?').toUpperCase());
 
-const cerrarSesion = () => {
+const cerrarSesion = async () => {
+  // Con cambios sin enviar se avisa: se conservan en el dispositivo (no se borra la base) y salen al volver a entrar
+  if (!(await confirmarSalida())) return;
+  destruirOffline();
   authStore.logout();
   router.push('/login');
 };
@@ -39,6 +43,7 @@ const cerrarEnTodos = async () => {
   errorTodos.value = '';
   try {
     await authStore.cerrarSesionEnTodos();
+    destruirOffline();
     router.push('/login');
   } catch (err: any) {
     errorTodos.value = err?.kind === 'red' || err?.kind === 'timeout'

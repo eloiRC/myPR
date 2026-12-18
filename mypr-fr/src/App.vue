@@ -3,14 +3,19 @@ import { watch } from 'vue';
 import { useRoute } from 'vue-router';
 import BottomNav from './components/BottomNav.vue';
 import DeshacerToast from './components/DeshacerToast.vue';
+import IndicadorOffline from './components/IndicadorOffline.vue';
 import { useAuthStore } from './stores/auth';
 import { useRestTimer } from './composables/useRestTimer';
 import { useOnline } from './composables/useOnline';
+import { useOffline } from './composables/useOffline';
+import { useDeshacer } from './composables/useDeshacer';
 
 const route = useRoute();
 const auth = useAuthStore();
 const restTimer = useRestTimer();
 const { online } = useOnline();
+const { indicador } = useOffline();
+const { actual: deshacerActual } = useDeshacer();
 
 function hideNav() {
   return route.path === '/register' || route.path === '/login';
@@ -21,13 +26,16 @@ watch(() => auth.isAuthenticated, (ok) => { if (ok) restTimer.cargarDesdeServido
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'con-indicador': indicador.tipo !== 'oculto' }">
     <main class="app-main">
       <router-view />
     </main>
     <BottomNav v-if="!hideNav()" />
     <DeshacerToast />
-    <div class="sin-conexion-region" role="status"><div v-if="!online" class="sin-conexion">Sin conexión</div></div>
+    <div class="estado-region" :class="{ 'estado-region--sobre-toast': !!deshacerActual }">
+      <div class="sin-conexion-region" role="status"><div v-if="!online" class="sin-conexion">Sin conexión</div></div>
+      <IndicadorOffline />
+    </div>
   </div>
 </template>
 
@@ -46,11 +54,23 @@ watch(() => auth.isAuthenticated, (ok) => { if (ok) restTimer.cargarDesdeServido
   padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
 }
 
-.sin-conexion {
+.estado-region {
   position: fixed;
   bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 0.5rem);
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  /* Por debajo de la barra inferior (900) y de las hojas (2000): nunca tapa botones ni hojas */
+  z-index: 800;
+  pointer-events: none;
+}
+.estado-region--sobre-toast { bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 4rem); }
+.con-indicador .app-main { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 2.5rem); }
+
+.sin-conexion {
   padding: 0.2rem 0.75rem;
   background: var(--n3);
   border: 1px solid var(--n5);

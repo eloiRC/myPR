@@ -3,7 +3,7 @@ import { MoreVertical, ChevronRight } from 'lucide-vue-next';
 import SegDisplay from '../SegDisplay.vue';
 
 // Una fila de la lista de entrenos: abrir al tocar, acciones en el menú de tres puntos.
-defineProps<{ nombre: string; fecha: string; cargaT: number }>();
+defineProps<{ nombre: string; fecha: string; cargaT: number; /** Creado o modificado sin enviar al servidor */ pendiente?: boolean }>();
 const emit = defineEmits<{ (e: 'abrir'): void; (e: 'menu'): void }>();
 </script>
 
@@ -11,7 +11,7 @@ const emit = defineEmits<{ (e: 'abrir'): void; (e: 'menu'): void }>();
   <div class="fila">
     <button type="button" class="fila-main" @click="emit('abrir')">
       <span class="fila-texto">
-        <span class="fila-nombre">{{ nombre }}</span>
+        <span class="fila-nombre">{{ nombre }}<span v-if="pendiente" class="fila-pend">Pendiente</span></span>
         <span class="fila-fecha">{{ fecha }}</span>
       </span>
       <span class="fila-carga">
@@ -27,6 +27,19 @@ const emit = defineEmits<{ (e: 'abrir'): void; (e: 'menu'): void }>();
 </template>
 
 <style scoped>
+.fila-pend {
+  margin-left: 0.5rem;
+  padding: 0 0.35rem;
+  border: 1px dashed var(--n6);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--n7);
+  vertical-align: middle;
+}
 .fila {
   display: flex;
   align-items: stretch;

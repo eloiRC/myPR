@@ -9,7 +9,7 @@ export const VERSION_DB = 1;
 export const nombreDb = (userId: string | number) => `mypr-${userId}`;
 
 export const SNAPSHOT_VACIO = (): Snapshot => ({
-  ejercicios: [], grupos: [], entrenos: [], series: [], ajustes: null, resumen: null, actualizado: {},
+  ejercicios: [], grupos: [], entrenos: [], series: [], ajustes: null, resumen: null, detalle: {}, actualizado: {},
 });
 export const MAPA_VACIO = (): MapaIds => ({ entrenos: {}, series: {} });
 
@@ -57,7 +57,7 @@ function componerSnapshot(filas: { kind: KindSnapshot; datos: any; ts: number }[
   const s = SNAPSHOT_VACIO();
   for (const f of filas) {
     s.actualizado[f.kind] = f.ts;
-    if (f.kind === 'entrenos') { s.entrenos = f.datos?.entrenos ?? []; s.series = f.datos?.series ?? []; }
+    if (f.kind === 'entrenos') { s.entrenos = f.datos?.entrenos ?? []; s.series = f.datos?.series ?? []; s.detalle = f.datos?.detalle ?? {}; }
     else if (f.kind === 'ejercicios') s.ejercicios = f.datos ?? [];
     else if (f.kind === 'grupos') s.grupos = f.datos ?? [];
     else if (f.kind === 'ajustes') s.ajustes = f.datos ?? null;
@@ -68,7 +68,7 @@ function componerSnapshot(filas: { kind: KindSnapshot; datos: any; ts: number }[
 
 function datosDeParte(s: Snapshot, kind: KindSnapshot): unknown {
   switch (kind) {
-    case 'entrenos': return { entrenos: s.entrenos, series: s.series };
+    case 'entrenos': return { entrenos: s.entrenos, series: s.series, detalle: s.detalle ?? {} };
     case 'ejercicios': return s.ejercicios;
     case 'grupos': return s.grupos;
     case 'ajustes': return s.ajustes;
