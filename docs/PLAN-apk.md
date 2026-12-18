@@ -46,3 +46,18 @@ Estado a 2026-12-18. Versión 2 = plan inicial + revisión Opus (`docs/research/
 
 ## 3. Decisiones tomadas por defecto (reversibles)
 Capacitor 9 con Node 24 (fnm); aviso de fin como alarma con interruptor; Live Updates activadas; `com.eloirebollo.mypr`.
+
+## 4. Paleta y háptica (peticiones del 2026-12-18)
+
+### Contraste (próxima pasada de diseño, tras P3)
+- Problema medido: dígitos violeta #7A40B5 = 6,2:1 pero con trazo fino y segmentos fantasma casi iguales al fondo (1,3:1); etiquetas n6 = 5,3:1.
+- Propuesta C2 (misma identidad, más contraste): dígitos #3A1A66 (13,1:1), trazo de segmento de 10 a 14, fantasma más suave, etiquetas #4A3F59 (8,8:1), botón #5F2D94 (8,2:1), tarjeta blanca.
+- Propuesta D (tema oscuro «pizarra y lima»): fondo #0E1014, tarjeta #171A21, dígitos #C8F23A (14,7:1), texto secundario #AEB6C4 (9,3:1), rojo #FF7A6B (6,8:1).
+- Se cambia solo `style.css`, `SegDisplay.vue` (grosor) y tokens; el APK lo hereda. Decidir C2 o D (o ambas con interruptor de tema).
+
+### P6 · Háptica y avisos (después de P3; reutiliza el plugin nativo)
+- Capa `useHaptica()` con interfaz común: nativo = `VibrationEffect.Composition` de Android (primitivas CLICK, TICK, LOW_TICK, THUD, QUICK_RISE; el Pixel 7 las soporta, con comprobación `areAllPrimitivesSupported` y reserva a `createWaveform`); web = `navigator.vibrate` donde exista.
+- Eventos: serie hecha (CLICK nítido; récord = doble pulso ascendente); fin del descanso (patrón largo y fuerte, a la vez que la notificación de alarma); paso entre tarjetas y scroll con snap (TICK suave en cada cambio de tarjeta, sin repetirse mientras se arrastra); borrar/deshacer (THUD corto); error (dos pulsos secos).
+- Ajustes en Perfil: intensidad (apagado / suave / normal / fuerte) y respetar el modo del sistema.
+- Aviso de respuesta del entrenador IA: canal propio `coach_respuesta` (importancia media, vibración corta, sin sonido por defecto) con notificación local solo si la app está en segundo plano; en primer plano, solo háptica. Necesita enlazar el fin del `ChatJob` (hoy se sondea): mientras la app esté abierta basta el sondeo y una notificación local; si se quiere avisar con la app cerrada, hará falta push (FCM), fuera de alcance por ahora.
+- Pruebas: dispositivo real (el emulador no vibra) con una pantalla de calibración en Perfil que dispare cada patrón.
