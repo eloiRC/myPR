@@ -29,6 +29,8 @@ import ResumenSesion from '../components/entreno/ResumenSesion.vue';
 import ResumenCoachEntreno from '../components/entreno/ResumenCoachEntreno.vue';
 import DatosEntreno from '../components/entreno/DatosEntreno.vue';
 import NuevoEjercicioSheet from '../components/entreno/NuevoEjercicioSheet.vue';
+import RirRapido from '../components/entreno/RirRapido.vue';
+import { usePreguntarRir, RIR_VISIBLE_MS } from '../composables/useRir';
 import { eliminarConDeshacer, ofrecerDeshacerCola } from '../composables/useDeshacer';
 import { useRestTimer, empujarProxima } from '../composables/useRestTimer';
 import { registrarEjecutorVista } from '../composables/useHechaNativa';
@@ -87,7 +89,7 @@ interface GrupoMuscular {
   Nom: string;
 }
 
-type ValoresSerie = { ejercicioId: number; kg: number; reps: number; descansoSeg: number | null };
+type ValoresSerie = { ejercicioId: number; kg: number; reps: number; descansoSeg: number | null; rir?: number | null };
 
 const route = useRoute();
 const router = useRouter();
@@ -244,6 +246,48 @@ const avanzarTrasHecha = (serieId: number) => {
 };
 
 /** `sinDescansoSiUltima`: orden «Hecha» de la notificación; si era la última serie no se arranca descanso (la notificación dice «Entreno completado»). */
+// ---------- RIR opcional tras marcar ----------
+const { preguntarRir } = usePreguntarRir();
+/** Serie recién marcada a la que se ofrece el RIR (sustituye a la barra de herramientas unos segundos; sin tocar = sin dato) */
+const rirOferta = ref<number | null>(null);
+let rirTimer: ReturnType<typeof setTimeout> | null = null;
+const anuncioRir = ref('');
+const cerrarRir = () => {
+  if (rirTimer) { clearTimeout(rirTimer); rirTimer = null; }
+  rirOferta.value = null;
+  anuncioRir.value = '';
+};
+// Con el foco o el puntero encima no se cierra sola (WCAG 2.2.1)
+const pausarRir = () => { if (rirTimer) { clearTimeout(rirTimer); rirTimer = null; } };
+const reanudarRir = () => {
+  if (rirOferta.value === null) return;
+  if (rirTimer) clearTimeout(rirTimer);
+  rirTimer = setTimeout(cerrarRir, RIR_VISIBLE_MS);
+};
+const ofrecerRir = (serieId: number) => {
+  cerrarRir();
+  if (!preguntarRir.value) return;
+  rirOferta.value = serieId;
+  anuncioRir.value = `Opcional: RIR de la serie ${numeroDeSerie(serieId)}`;
+  rirTimer = setTimeout(cerrarRir, RIR_VISIBLE_MS);
+};
+const numeroDeSerie = (serieId: number) => {
+  const s = series.value.find(x => x.SerieId === serieId);
+  return s ? series.value.filter(x => x.ExerciciId === s.ExerciciId).findIndex(x => x.SerieId === serieId) + 1 : 0;
+};
+const elegirRir = async (rir: number) => {
+  const serieId = rirOferta.value;
+  cerrarRir();
+  if (serieId === null) return;
+  try {
+    // Misma operación de marcar con el RIR: la cola la funde con la marca pendiente si aún no salió
+    await colaRequerida().encolar({ kind: 'marcarSerieCompletada', serieId, entrenoId: entrenoId.value, completada: true, previa: true, rir });
+    await cargarDesdeVista();
+  } catch {
+    alertWindow('Error al guardar el RIR');
+  }
+};
+
 const toggleCompletadoCard = async (serieId: number, opciones: { sinDescansoSiUltima?: boolean } = {}) => {
   const currentState = completadasMap.value[serieId] ?? false;
   const newState = !currentState;
@@ -267,7 +311,10 @@ const toggleCompletadoCard = async (serieId: number, opciones: { sinDescansoSiUl
   }
   try {
     // `previa`: el valor que ve el usuario ahora (instantánea + cola), para que marcar y desmarcar sin enviar se anule
-    await colaRequerida().encolar({ kind: 'marcarSerieCompletada', serieId, entrenoId: entrenoId.value, completada: newState, previa: currentState });
+    // Al desmarcar se borra el RIR que tuviera; al marcar no se manda (queda sin dato hasta que el usuario lo elija)
+    const tieneRir = (series.value.find(s => s.SerieId === serieId) as any)?.Rir != null;
+    await colaRequerida().encolar({ kind: 'marcarSerieCompletada', serieId, entrenoId: entrenoId.value, completada: newState, previa: currentState, ...(!newState && tieneRir ? { rir: null } : {}) });
+    if (newState && !opciones.sinDescansoSiUltima) ofrecerRir(serieId); else if (rirOferta.value === serieId) cerrarRir();
     await cargarDesdeVista();
     return true;
   } catch {
@@ -655,6 +702,11 @@ const guardarEdicion = async (valores: ValoresSerie) => {
       kind: 'editarSerie', serieId: serie.SerieId, entrenoId: entrenoId.value,
       exerciciId: valores.ejercicioId, kg: medida.usaPes ? valores.kg : 0, reps: valores.reps, descansoSeg: valores.descansoSeg ?? null,
     });
+    // RIR cambiado en el editor: misma operación de marcar (conserva el estado hecha/pendiente) con el nuevo valor
+    if (valores.rir !== undefined && (valores.rir ?? null) !== ((serie as any).Rir ?? null)) {
+      const hecha = isCompletada(serie.SerieId);
+      await colaRequerida().encolar({ kind: 'marcarSerieCompletada', serieId: serie.SerieId, entrenoId: entrenoId.value, completada: hecha, previa: hecha, rir: valores.rir });
+    }
     await cargarDesdeVista();
     const s = series.value.find(x => x.SerieId === serie.SerieId);
     if (s?.PosibleRecord) celebrarPr(valores.ejercicioId, valores.kg, valores.reps, true);
@@ -820,7 +872,7 @@ watch([series, completadasMap, entrenoId], () => {
   empujarProxima(p, entrenoId.value, hoy, completado);
 }, { deep: true });
 // Otro entreno: la «última marcada» del anterior no vale
-watch(entrenoId, () => { ultimaMarcada = null; });
+watch(entrenoId, () => { ultimaMarcada = null; cerrarRir(); });
 
 onMounted(() => {
   // Las órdenes «Hecha» de la notificación pasan por la misma función que el botón de la tarjeta
@@ -849,6 +901,7 @@ onUnmounted(() => {
   quitarEjecutor?.();
   quitarIds?.();
   quitarConfirmar?.();
+  cerrarRir();
   if (posibleTimer) clearTimeout(posibleTimer);
   quitarVacia?.();
   if (relojTimer) clearInterval(relojTimer);
@@ -930,6 +983,12 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
         </div>
         <button v-if="ajustado" type="button" class="btn btn-secondary anadir-icono" aria-label="Añadir serie" @click="abrirFormularioSerie"><Plus :size="22" :stroke-width="2.5" aria-hidden="true" /></button>
         <button v-if="hechasCount > 0" type="button" class="btn btn-secondary terminar" aria-label="Terminar entreno" @click="showTerminar = true"><Flag :size="18" :stroke-width="2.25" aria-hidden="true" />Terminar</button>
+      </div>
+
+      <!-- RIR opcional: superpuesto, sin cambiar el layout (en tarjetas arriba de la tarjeta; en lista, abajo sobre la barra) -->
+      <p class="sr-only" role="status" aria-live="polite">{{ anuncioRir }}</p>
+      <div v-if="rirOferta !== null && series.length > 0" class="rir-ancla" :class="{ 'rir-ancla--lista': modoVisualizacion === 'lista' }">
+        <RirRapido :n="numeroDeSerie(rirOferta)" @elegir="elegirRir" @cerrar="cerrarRir" @pausa="pausarRir" @reanudar="reanudarRir" />
       </div>
 
       <!-- Entreno completado: acceso al resumen del entrenador IA -->
@@ -1016,6 +1075,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
       :kg="editSerie.Kg"
       :reps="editSerie.Reps"
       :descanso-seg="editSerie.DescansoSeg ?? null"
+      :rir="(editSerie as any).Rir ?? null"
       :ejercicios="ejercicios"
       :saving="editGuardando"
       :error="editError"

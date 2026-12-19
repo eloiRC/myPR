@@ -3,6 +3,7 @@
 import { ref, computed, watch } from 'vue';
 import { Plus, Minus, Timer, Trash2 } from 'lucide-vue-next';
 import BuscadorSelect from './BuscadorSelect.vue';
+import { RIR_OPCIONES } from '../composables/useRir';
 import { formatKgInput } from '../utils/pesoFormula';
 import { DURACIONES_PRESET, DURACION_MIN_SEG, DURACION_MAX_SEG, descansoAceptable, textoDescanso } from '../composables/useRestTimer';
 import { parseKgEscrito, resolverKgAlSalir, sumarKg, sumarReps, PASO_KG } from '../utils/kgInput';
@@ -23,6 +24,8 @@ interface Props {
   ultimaSerie?: { Kg: number; Reps: number } | null;
   /** Descanso propio de la serie (s); null/undefined = usa el del ejercicio */
   descansoSeg?: number | null;
+  /** RIR actual de la serie (solo al editar); null/undefined = sin dato */
+  rir?: number | null;
   saving?: boolean;
   /** Error del servidor (p. ej. fallo al guardar), se muestra dentro del formulario */
   error?: string;
@@ -33,7 +36,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), { ultimaSerie: null, descansoSeg: null, saving: false, error: '', borrable: false });
 
 const emit = defineEmits<{
-  (e: 'submit', valores: { ejercicioId: number; kg: number; reps: number; descansoSeg: number | null }): void;
+  (e: 'submit', valores: { ejercicioId: number; kg: number; reps: number; descansoSeg: number | null; rir: number | null }): void;
   (e: 'cancel'): void;
   (e: 'delete'): void;
   (e: 'openModalEjercicio'): void;
@@ -49,6 +52,11 @@ const errorLocal = ref('');
 // Descanso opcional (null = el del ejercicio). Se guarda como texto para admitir el campo vacío.
 const descansoLocal = ref<number | null>(props.descansoSeg ?? null);
 watch(() => props.descansoSeg, v => { descansoLocal.value = v ?? null; });
+// RIR opcional (solo al editar): tocar el valor elegido lo quita
+const rirLocal = ref<number | null>(props.rir ?? null);
+watch(() => props.rir, v => { rirLocal.value = v ?? null; });
+const elegirRir = (v: number) => { rirLocal.value = rirLocal.value === v ? null : v; };
+const rirActivo = (v: number) => (v === 4 ? (rirLocal.value ?? -1) >= 4 : rirLocal.value === v);
 
 // Si el padre cambia los valores iniciales (prefill, ejercicio recién creado...) los reflejamos
 watch(() => props.ejercicioId, v => { ejercicioIdLocal.value = v; });
@@ -148,7 +156,7 @@ const enviar = () => {
     return;
   }
   errorLocal.value = '';
-  emit('submit', { ejercicioId: ejercicioIdLocal.value, kg: kgEfectivo.value, reps: repsLocal.value, descansoSeg: d });
+  emit('submit', { ejercicioId: ejercicioIdLocal.value, kg: kgEfectivo.value, reps: repsLocal.value, descansoSeg: d, rir: props.mode === 'editar' ? rirLocal.value : null });
 };
 </script>
 
@@ -183,6 +191,12 @@ const enviar = () => {
       </div>
     </div>
     <div v-if="medida.usaPes && kgLocal > 0 && repsLocal > 0" class="total"><span class="rotulo">Total</span><span class="total-valor">{{ cargaCalculada }} kg</span></div>
+    <div v-if="mode === 'editar'" class="campo">
+      <span class="rotulo" :id="`${uid}-rir`">RIR (opcional)</span>
+      <div class="descanso-presets" role="group" :aria-labelledby="`${uid}-rir`">
+        <button v-for="o in RIR_OPCIONES" :key="o.valor" type="button" class="descanso-chip rir-chip" :class="{ active: rirActivo(o.valor) }" :aria-pressed="rirActivo(o.valor)" :aria-label="o.aria" @click="elegirRir(o.valor)">{{ o.etiqueta }}</button>
+      </div>
+    </div>
     <details class="mas-opciones">
       <summary>Más opciones<span v-if="resumenDescanso" class="mas-opciones-resumen"><Timer :size="13" :stroke-width="2" />{{ resumenDescanso }}</span></summary>
       <div class="campo descanso-group">
@@ -319,6 +333,7 @@ const enviar = () => {
   letter-spacing: 0.04em;
   cursor: pointer;
 }
+.rir-chip { flex: 1 1 0; min-width: var(--touch-min); padding: 0 0.5rem; }
 .descanso-chip.active { border-color: var(--led-amber); color: var(--led-amber); background: var(--led-amber-dim); }
 .descanso-custom { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .descanso-input {

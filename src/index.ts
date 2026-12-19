@@ -22,6 +22,8 @@ import { medirProveedor, registrarUso, leerUso } from './coachUsage'
 import { resumenEntreno as generarResumenEntreno, revisionSemanal as generarRevisionSemanal, lunesDe, ErrorResumen } from './coachResumen'
 import { listActiveMemories, listAllMemories, insertMemory, updateMemory as updateCoachMemory, deleteMemory as deleteCoachMemory } from './coachMemory'
 import { createOrGetJob, getJob, updateJobText, setJobPhase, finishJob, failJob, normalizeRequestId, shouldFlush, phaseForTool, effectiveJobView, decideJobRun, PHASE_THINKING, PHASE_WRITING, RETRY_ABORT_MESSAGE } from './chatJobs'
+import { incrementosDeMemoria } from './progresion'
+import { SERIE_VALIDA_SQL } from './coachResumen'
 import { analyzeTraining, formatSeriesHoy, type HistoryRow, type ExerciseRow, type SerieHoyRow } from './coachAnalysis'
 
 /** Lo mínimo que usan los helpers de BD: sirve tanto el contexto de Hono como `{ env }` desde la cola. */
@@ -127,8 +129,11 @@ async function medidaEjercicio(c: DbCtx, userId: number, exerciciId: number): Pr
   return row ? medidaDe(row as any) : null;
 }
 
+/** La columna Series.Rir aún no existe (Worker desplegado antes de la migración 0019): se degrada guardando sin RIR */
+const sinColumnaRir = (e: unknown) => /no such column:?\s*(Series\.)?Rir|no column named Rir|has no column named Rir/i.test(String((e as any)?.message ?? e)) 
+
 /** Opciones de la creación de una serie desde una cola offline (todas opcionales: sin ellas el comportamiento es el de siempre). */
-type OpcionesSerie = { clientId?: string; data?: unknown }
+type OpcionesSerie = { clientId?: string; data?: unknown; rir?: number | null }
 
 /** Serie ya existente con ese clientId del usuario (reintento de una creación), con la carga actual de su entreno. */
 async function serieExistente(c: DbCtx, userId: number, clientId: string) {
@@ -148,6 +153,8 @@ async function serieExistente(c: DbCtx, userId: number, clientId: string) {
  */
 async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exerciciId: number, kgEntrada: number, reps: number, descansoSeg: number | null = null, opciones: OpcionesSerie = {}) {
   const clientId = opciones.clientId ?? null
+  // Rir solo entra en el INSERT cuando llega un valor: sin él la sentencia es la de siempre (clientes antiguos y esquema sin 0019)
+  const rir = opciones.rir ?? null
   if (clientId) {
     const previa = await serieExistente(c, userId, clientId)
     if (previa) return previa
@@ -177,19 +184,30 @@ async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exercici
   const updatePrStmt = db.prepare(`UPDATE Exercici SET PR=? WHERE UserId=? AND ExerciciId=? AND ? > ${maxMarcaSql(col)} AND ${noRepetida} RETURNING ExerciciId`)
     .bind(marca, userId, exerciciId, marca, userId, exerciciId, userId, clientId, entrenoId, userId)
   const insertStmt = db.prepare(
-    `INSERT INTO Series (UserId,EntrenoId,ExerciciId,Kg,Reps,Carga,PR,Completada,Data,Orden,DescansoSeg,ClientId)
+    `INSERT INTO Series (UserId,EntrenoId,ExerciciId,Kg,Reps,Carga,PR,Completada,Data,Orden,DescansoSeg,ClientId${rir !== null ? ',Rir' : ''})
      SELECT ?, E.EntrenoId, ?, ?, ?, ?,
        CASE WHEN ? > 0 AND ? >= ${maxMarcaSql(col)} THEN 1 ELSE 0 END,
-       0, ?, (SELECT COALESCE(MAX(Orden), 0) + 1 FROM Series WHERE UserId=? AND EntrenoId=?), ?, ?
+       0, ?, (SELECT COALESCE(MAX(Orden), 0) + 1 FROM Series WHERE UserId=? AND EntrenoId=?), ?, ?${rir !== null ? ', ?' : ''}
      FROM Entreno E WHERE E.EntrenoId=? AND E.UserId=?
      ON CONFLICT(UserId, ClientId) WHERE ClientId IS NOT NULL DO NOTHING
      RETURNING SerieId`
-  ).bind(userId, exerciciId, kg, reps, carga, marca, marca, userId, exerciciId, data, userId, entrenoId, descansoSeg, clientId, entrenoId, userId)
+  ).bind(userId, exerciciId, kg, reps, carga, marca, marca, userId, exerciciId, data, userId, entrenoId, descansoSeg, clientId, ...(rir !== null ? [rir] : []), entrenoId, userId)
   const cargaStmt = db.prepare(
     'UPDATE Entreno SET CargaTotal=(SELECT COALESCE(SUM(Carga), 0) FROM Series WHERE UserId=? AND EntrenoId=?) WHERE UserId=? AND EntrenoId=? RETURNING CargaTotal'
   ).bind(userId, entrenoId, userId, entrenoId)
 
-  const [, prResult, insertResult, cargaResult] = await db.batch([resetPrStmt, updatePrStmt, insertStmt, cargaStmt])
+  let lote
+  try {
+    lote = await db.batch([resetPrStmt, updatePrStmt, insertStmt, cargaStmt])
+  } catch (e) {
+    // Sin la columna Rir (0019 sin aplicar) el lote entero falla y se revierte: se repite sin RIR
+    if (rir !== null && sinColumnaRir(e)) {
+      console.warn('Series.Rir no existe: aplica la migracion 0019. Se guarda la serie sin RIR')
+      return addSerieToDb(c, userId, entrenoId, exerciciId, kgEntrada, reps, descansoSeg, { ...opciones, rir: null })
+    }
+    throw e
+  }
+  const [, prResult, insertResult, cargaResult] = lote
 
   const serieId = Number((insertResult.results?.[0] as any)?.SerieId ?? 0)
   if (!serieId) {
@@ -330,7 +348,7 @@ app.post('/api/nouEntreno', async (c) => {
 //crea nova serie i comprova si es un nou PR iactualitza la carga total
 // Idempotente con clientId; el entreno se indica con entrenoId o con entrenoClientId (entreno creado offline)
 app.post('/api/novaSerie', zValidator('json', novaSerie), async (c, next) => {
-  const { entrenoId: entrenoIdEntrada, entrenoClientId, exerciciId, kg, reps, descansoSeg, clientId, data } = await c.req.json()
+  const { entrenoId: entrenoIdEntrada, entrenoClientId, exerciciId, kg, reps, descansoSeg, clientId, data, rir } = await c.req.json()
   const userId = await c.get('jwtPayload').UserId
 
   try {
@@ -345,7 +363,7 @@ app.post('/api/novaSerie', zValidator('json', novaSerie), async (c, next) => {
       }
       entrenoId = fila.EntrenoId
     }
-    const result = await addSerieToDb(c, userId, entrenoId, exerciciId, kg, reps, descansoSeg ?? null, { clientId, data });
+    const result = await addSerieToDb(c, userId, entrenoId, exerciciId, kg, reps, descansoSeg ?? null, { clientId, data, rir });
     return c.json({
       message: 'Serie Guardada',
       serieId: result.serieId,
@@ -361,7 +379,7 @@ app.post('/api/novaSerie', zValidator('json', novaSerie), async (c, next) => {
 
 //edit serie nou pes i reps
 app.post('/api/editSerie', zValidator('json', editSerie), async (c) => {
-  const { exerciciId, kg: kgEntrada, reps, serieId, entrenoId, descansoSeg } = await c.req.json()
+  const { exerciciId, kg: kgEntrada, reps, serieId, entrenoId, descansoSeg, rir } = await c.req.json()
   const userId = await c.get('jwtPayload').UserId
   let newPr = false
 
@@ -380,6 +398,11 @@ app.post('/api/editSerie', zValidator('json', editSerie), async (c) => {
     // descansoSeg: ausente = no tocar (clientes antiguos), null = borrar, número = fijar
     const tocaDescanso = descansoSeg !== undefined ? 1 : 0
     const updateSerie = await c.env.DB.prepare('UPDATE Series SET ExerciciId=?,Kg=?,Reps=?,Carga=?,DescansoSeg=CASE WHEN ?=1 THEN ? ELSE DescansoSeg END WHERE UserID=? AND SerieId=? AND EntrenoId=?  RETURNING *').bind(exerciciId, kg, reps, carga, tocaDescanso, descansoSeg ?? null, userId, serieId, entrenoId).run()
+    // rir: ausente = no tocar (clientes antiguos), null = borrar, 0-10 = fijar. Sentencia aparte para no exigir la columna si no llega
+    if (rir !== undefined && updateSerie.results?.length) {
+      try { await c.env.DB.prepare('UPDATE Series SET Rir=? WHERE UserId=? AND SerieId=?').bind(rir, userId, serieId).run() }
+      catch (e) { if (!sinColumnaRir(e)) throw e; console.warn('Series.Rir no existe: aplica la migracion 0019') }
+    }
     if (!updateSerie.results?.length) throw new HTTPException(404, { message: 'Serie no encontrada' })
 
     //actualitzem el pr
@@ -404,12 +427,23 @@ app.post('/api/editSerie', zValidator('json', editSerie), async (c) => {
 
 //toggle serie completada
 app.post('/api/toggleSerieCompletada', zValidator('json', toggleSerieCompletada), async (c) => {
-  const { serieId, completada } = await c.req.json();
+  const { serieId, completada, rir } = await c.req.json();
   const userId = await c.get('jwtPayload').UserId;
   try {
-    const result = await c.env.DB.prepare(
-      'UPDATE Series SET Completada=? WHERE SerieId=? AND UserId=? RETURNING Completada'
-    ).bind(completada ? 1 : 0, serieId, userId).run();
+    // rir: ausente = no tocar (cliente antiguo o marca nativa), null = borrar, 0-10 = fijar
+    const soloMarca = () => c.env.DB.prepare('UPDATE Series SET Completada=? WHERE SerieId=? AND UserId=? RETURNING Completada').bind(completada ? 1 : 0, serieId, userId).run()
+    let result
+    if (rir === undefined) result = await soloMarca()
+    else {
+      try {
+        result = await c.env.DB.prepare('UPDATE Series SET Completada=?, Rir=? WHERE SerieId=? AND UserId=? RETURNING Completada').bind(completada ? 1 : 0, rir, serieId, userId).run()
+      } catch (e) {
+        // Sin la columna Rir (0019 sin aplicar) la marca no se pierde: se guarda sin RIR
+        if (!sinColumnaRir(e)) throw e
+        console.warn('Series.Rir no existe: aplica la migracion 0019')
+        result = await soloMarca()
+      }
+    }
     if (!result.results || result.results.length === 0) {
       throw new HTTPException(404, { message: 'Serie no encontrada' });
     }
@@ -1177,7 +1211,7 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
     if (!entreno) throw new Error('Entreno no encontrado');
     tCtx = Date.now() - t0;
 
-    const analysis = analyzeTraining(coachData);
+    const analysis = analyzeTraining({ ...coachData, incrementos: incrementosDeMemoria(memories) });
 
     const volatile = buildVolatileContext({
       dateLabel,
@@ -1204,7 +1238,7 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
       validMuscleGroupIds: new Set(coachData.muscleGroups.map(g => g.GrupMuscularId)),
       state,
       deps: {
-        addSerie: (exerciciId, kg, reps, restSec) => addSerieToDb(c, userId, entrenoId, exerciciId, kg, reps, restSec ?? null),
+        addSerie: (exerciciId, kg, reps, restSec, rir) => addSerieToDb(c, userId, entrenoId, exerciciId, kg, reps, restSec ?? null, { rir }),
         checkPr: (exerciciId, kg) => checkPr(c, userId, exerciciId, kg),
         updateCargaTotal: (id) => updateCargaTotal(c, userId, id),
       },
@@ -1424,13 +1458,14 @@ function updateCargaTotal(c: DbCtx,userId: any, entrenoId: any) {
 
 // Datos crudos para el análisis del coach (ver coachAnalysis.ts)
 async function getCoachData(userId: number, currentEntrenoId: number, c: DbCtx) {
-  // Últimos 40 entrenos (excluyendo el actual, que va aparte); limitamos por entreno, no por filas
-  const historyStmt = c.env.DB.prepare(`
-    SELECT E.EntrenoId, E.Nom, E.Data, S.ExerciciId, Ex.Nom AS NomExercici, S.Kg, S.Reps, Ex.Unitat, Ex.UsaPes
+  // Últimos 40 entrenos (excluyendo el actual, que va aparte); limitamos por entreno, no por filas.
+  // Rir (migración 0019) es opcional: sin la columna se repite la consulta sin ella.
+  const historyStmt = (conRir: boolean) => c.env.DB.prepare(`
+    SELECT E.EntrenoId, E.Nom, E.Data, S.ExerciciId, Ex.Nom AS NomExercici, S.Kg, S.Reps, Ex.Unitat, Ex.UsaPes${conRir ? ', S.Rir' : ''}
     FROM Entreno E
     JOIN Series S ON E.EntrenoId = S.EntrenoId AND S.UserId = E.UserId
     LEFT JOIN Exercici Ex ON S.ExerciciId = Ex.ExerciciId
-    WHERE E.EntrenoId IN (
+    WHERE ${SERIE_VALIDA_SQL} AND E.EntrenoId IN (
       SELECT EntrenoId FROM Entreno WHERE UserId = ? AND EntrenoId != ? ORDER BY Data DESC LIMIT 40
     )
     ORDER BY E.Data DESC, S.Orden ASC, S.SerieId ASC
@@ -1440,7 +1475,14 @@ async function getCoachData(userId: number, currentEntrenoId: number, c: DbCtx) 
   ).bind(userId);
   const groupsStmt = c.env.DB.prepare('SELECT GrupMuscularId, Nom FROM GrupMuscular');
 
-  const [history, exercises, groups] = await c.env.DB.batch([historyStmt, exercisesStmt, groupsStmt]);
+  let batch;
+  try {
+    batch = await c.env.DB.batch([historyStmt(true), exercisesStmt, groupsStmt]);
+  } catch (e: any) {
+    if (!/no such column/i.test(String(e?.message ?? e))) throw e;
+    batch = await c.env.DB.batch([historyStmt(false), exercisesStmt, groupsStmt]);
+  }
+  const [history, exercises, groups] = batch;
 
   return {
     rows: (history.results || []) as HistoryRow[],

@@ -15,6 +15,10 @@ export const restSegOrNoneSchema = z.union([z.literal(0), restSegSchema]);
 /** Opcional en la petición; null = borrar el valor; ausente = no tocar (clientes antiguos) */
 const descansoOpt = restSegOrNoneSchema.nullable().optional();
 
+/** RIR (repeticiones en reserva) de una serie: 0-10. null = borrar; ausente = no tocar (clientes antiguos). */
+export const rirSchema = z.number().int().min(0).max(10);
+const rirOpt = rirSchema.nullable().optional();
+
 const passwordSchema = z.string()
   .min(8, 'Mínimo 8 caracteres')
   .regex(/[A-Za-z]/, 'Debe contener al menos una letra')
@@ -91,6 +95,7 @@ export const novaSerie = z.object({
   kg: z.number().min(0).max(1000),
   reps: z.number().int().positive().max(100000),
   descansoSeg: descansoOpt,
+  rir: rirOpt,
   clientId: clientIdSchema.optional(),
   data: dataClienteSchema.optional()
 }).refine(d => d.entrenoId !== undefined || d.entrenoClientId !== undefined, { message: 'Indica entrenoId o entrenoClientId' })
@@ -113,7 +118,8 @@ export const editSerie = z.object({
   exerciciId: z.number().min(1),
   kg: z.number().min(0).max(1000),
   reps: z.number().int().positive().max(100000),
-  descansoSeg: descansoOpt
+  descansoSeg: descansoOpt,
+  rir: rirOpt
 })
 
 export const deleteSerie = z.object({
@@ -163,7 +169,8 @@ export const updateRestTimer = z.object({
 
 export const toggleSerieCompletada = z.object({
   serieId: z.number().min(1),
-  completada: z.boolean()
+  completada: z.boolean(),
+  rir: rirOpt
 })
 
 export const chatStatus = z.object({

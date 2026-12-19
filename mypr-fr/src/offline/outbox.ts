@@ -178,7 +178,7 @@ function planificarBase(ops: Operacion[], nueva: Operacion, mapa: MapaIds, ahora
         plan.anadir = null;
         // Solo se anula si el primer toggle nunca salió; si pudo aplicarse, el valor final se manda igualmente
         if (prev.previa !== undefined && nueva.completada === prev.previa && nuncaEnviada(prev)) plan.borrar.push(prev.seq!);
-        else plan.poner.push({ ...prev, completada: nueva.completada });
+        else plan.poner.push({ ...prev, completada: nueva.completada, ...(nueva.rir !== undefined ? { rir: nueva.rir } : {}) });
         return plan;
       }
       const alta = ops.find(o => altaDeSerie(o, nueva.serieId, c));

@@ -8,6 +8,7 @@ import { textoDescanso } from '../../composables/useRestTimer';
 import { kgDisplay } from '../../utils/segmentos';
 import { hojasAbiertas } from '../../utils/sheetStack';
 import { haptico } from '../../native/haptico';
+import { textoRir } from '../../composables/useRir';
 import { medidaDe, cantidadDisplay, etiquetaCorta, textoCantidad, textoSerie, cargaSerie, type Medida } from '../../utils/medidas';
 
 interface Props {
@@ -126,6 +127,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
             <span v-if="hecha(serie.SerieId)" class="hecha-tag"><Check :size="14" :stroke-width="3.25" aria-hidden="true" />HECHA</span>
             <span v-if="serie.PR" class="pr-tag">PR</span>
             <span v-else-if="serie.PosibleRecord" class="pr-tag pr-tag--posible">¿PR?<span class="sr-only"> posible récord</span></span>
+            <span v-if="textoRir(serie.Rir)" class="rir-tag">{{ textoRir(serie.Rir) }}</span>
             <span v-if="serie.Pendiente" class="pend-tag">Pendiente</span>
             <template v-if="medida.usaPes">{{ cargaTotal }} kg en total</template>
             <span v-if="serie.DescansoSeg != null" class="descanso" title="Descanso propio de esta serie"><Timer :size="15" :stroke-width="2" />{{ textoDescanso(serie.DescansoSeg) }}</span>
@@ -177,6 +179,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--n7);
+}
+.rir-tag {
+  padding: 0 0.4rem;
+  border: 1px solid var(--n5);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--n8);
 }
 .pr-tag {
   padding: 0 0.4rem;

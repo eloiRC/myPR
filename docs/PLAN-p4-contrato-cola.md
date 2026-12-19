@@ -70,3 +70,9 @@ El backend no emite hoy 409 ni 422, pero la cola debe tratarlos como permanentes
 - Si el coach (o `reorderSerie` desde la web) añade una serie entre la lectura y la escritura de `setOrdenSeries`, puede quedar un `Orden` repetido; las lecturas ordenan por `(Orden, SerieId)`, así que el resultado es estable y el siguiente `setOrdenSeries` lo corrige.
 - `nouEntreno` calcula el nombre `Entreno #N` en el servidor: dos entrenos creados offline en dos dispositivos distintos pueden coincidir en nombre (solo es un texto).
 - No hay índice en `Series(EntrenoId)`; con ~2.500 filas el coste es despreciable.
+
+## 6. RIR por serie (migración 0019, aditivo)
+
+- `novaSerie`, `editSerie` y `toggleSerieCompletada` aceptan `rir` opcional (entero 0-10). Ausente = no tocar (clientes antiguos y marca nativa «Hecha»); `null` = borrar; en `novaSerie` solo se guarda si llega.
+- En la cola viaja en `marcarSerieCompletada.rir` (ausente en las operaciones antiguas). Al fundir dos marcas pendientes gana el último `rir` definido; marcar y desmarcar sin enviar anula la operación entera. Desmarcar una serie con RIR manda `rir: null`.
+- Un `rir` fuera de 0-10 es 400 (conflicto permanente). Aplicar `migrations/0019_series_rir.sql` antes de desplegar el Worker: sin `rir` en el cuerpo, el Worker nuevo no toca la columna.

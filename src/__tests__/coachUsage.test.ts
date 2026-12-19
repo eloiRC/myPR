@@ -26,7 +26,8 @@ describe('costeUsd', () => {
     const u = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_000_000, cacheWriteTokens: 0 };
     expect(costeUsd(findModel('claude-sonnet-5-5')!, u)).toBeCloseTo(0.1, 10);
     expect(costeUsd(findModel('claude-haiku-5-5')!, u)).toBeCloseTo(0.01, 10);
-    expect(costeUsd(findModel('grok-4.7')!, u)).toBeCloseTo(0.2, 10);
+    expect(costeUsd({ inputPrice: 2, outputPrice: 10 }, u)).toBeCloseTo(0.2, 10);
+    expect(costeUsd(findModel('deepseek-v4-pro')!, u)).toBeCloseTo(0.022, 10);
     expect(costeUsd(findModel('claude-sonnet-5-5')!, { ...u, cacheReadTokens: 0, cacheWriteTokens: 1_000_000 })).toBeCloseTo(2.5, 10);
   });
   it('con el catálogo real y sin uso es 0', () => {
@@ -56,10 +57,10 @@ describe('medirProveedor', () => {
 describe('registrarUso', () => {
   const uso = { inputTokens: 1000, outputTokens: 500, cacheReadTokens: 2000, cacheWriteTokens: 0 };
   it('inserta una fila con coste USD y EUR estimados', async () => {
-    await registrarUso(db, { userId: 1, requestId: 'r1', modelId: 'gpt-6.1-sol-low', provider: 'openrouter', usage: uso, calls: 3, mode: 'entrevista', nowSec: AHORA });
+    await registrarUso(db, { userId: 1, requestId: 'r1', modelId: 'claude-sonnet-5-5', provider: 'openrouter', usage: uso, calls: 3, mode: 'entrevista', nowSec: AHORA });
     const f = await db.prepare('SELECT * FROM CoachUsage').first();
-    const usd = costeUsd(findModel('gpt-6.1-sol-low')!, uso);
-    expect(f).toMatchObject({ UserId: 1, RequestId: 'r1', ModelId: 'gpt-6.1-sol-low', Calls: 3, Mode: 'entrevista', InputTokens: 1000, CacheReadTokens: 2000, CreatedAt: AHORA });
+    const usd = costeUsd(findModel('claude-sonnet-5-5')!, uso);
+    expect(f).toMatchObject({ UserId: 1, RequestId: 'r1', ModelId: 'claude-sonnet-5-5', Calls: 3, Mode: 'entrevista', InputTokens: 1000, CacheReadTokens: 2000, CreatedAt: AHORA });
     expect(f.CostUsd).toBeCloseTo(usd, 10);
     expect(f.CostEur).toBeCloseTo(usd * EUR_POR_USD, 10);
   });
@@ -80,11 +81,11 @@ describe('leerUso', () => {
   it('agrupa por mes y modelo, filtra por usuario y por ventana', async () => {
     const u = { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
     const reg = (userId: number, modelId: string, iso: string) => registrarUso(db, { userId, modelId, provider: 'p', usage: u, calls: 1, nowSec: ts(iso) });
-    await reg(1, 'grok-4.7', '2026-12-10T10:00:00Z');
-    await reg(1, 'grok-4.7', '2026-12-11T10:00:00Z');
+    await reg(1, 'claude-sonnet-5-5', '2026-12-10T10:00:00Z');
+    await reg(1, 'claude-sonnet-5-5', '2026-12-11T10:00:00Z');
     await reg(1, 'claude-haiku-5-5', '2026-11-30T23:00:00Z');
-    await reg(1, 'grok-4.7', '2025-01-01T00:00:00Z'); // fuera de ventana
-    await reg(2, 'grok-4.7', '2026-12-12T10:00:00Z'); // otro usuario
+    await reg(1, 'claude-sonnet-5-5', '2025-01-01T00:00:00Z'); // fuera de ventana
+    await reg(2, 'claude-sonnet-5-5', '2026-12-12T10:00:00Z'); // otro usuario
     const r = await leerUso(db, 1, 2, AHORA);
     expect(r.meses.map(m => m.mes)).toEqual(['2026-12', '2026-11']);
     expect(r.meses[0]).toMatchObject({ consultas: 2, tokens: 2_000_000 });
@@ -113,13 +114,13 @@ describe('GET /api/coach/usage', () => {
   it('devuelve solo las filas del usuario autenticado', async () => {
     const now = Math.floor(Date.now() / 1000);
     const u = { inputTokens: 1000, outputTokens: 1000, cacheReadTokens: 0, cacheWriteTokens: 0 };
-    await registrarUso(db, { userId: 1, modelId: 'grok-4.7', provider: 'openrouter', usage: u, calls: 2, nowSec: now });
-    await registrarUso(db, { userId: 2, modelId: 'grok-4.7', provider: 'openrouter', usage: { ...u, inputTokens: 5_000_000 }, calls: 1, nowSec: now });
+    await registrarUso(db, { userId: 1, modelId: 'claude-sonnet-5-5', provider: 'openrouter', usage: u, calls: 2, nowSec: now });
+    await registrarUso(db, { userId: 2, modelId: 'claude-sonnet-5-5', provider: 'openrouter', usage: { ...u, inputTokens: 5_000_000 }, calls: 1, nowSec: now });
     const a = await llamar(1);
     expect(a.status).toBe(200);
     expect(a.body.total.consultas).toBe(1);
     expect(a.body.total.tokens).toBe(2000);
-    expect(a.body.meses[0].modelos[0]).toMatchObject({ modelId: 'grok-4.7', llamadas: 2 });
+    expect(a.body.meses[0].modelos[0]).toMatchObject({ modelId: 'claude-sonnet-5-5', llamadas: 2 });
     expect(a.body.total.costeEur).toBeCloseTo(a.body.total.costeUsd * EUR_POR_USD, 10);
     const b = await llamar(2);
     expect(b.body.total.tokens).toBe(5_001_000);
@@ -130,7 +131,7 @@ describe('idempotencia por RequestId', () => {
   const uso = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 };
   const n = async () => (await db.prepare('SELECT COUNT(*) n FROM CoachUsage').first()).n;
   it('el mismo (UserId, RequestId) no se registra dos veces, pero otro usuario sí', async () => {
-    const r = { modelId: 'grok-4.7', provider: 'p', usage: uso, calls: 1, nowSec: AHORA };
+    const r = { modelId: 'claude-sonnet-5-5', provider: 'p', usage: uso, calls: 1, nowSec: AHORA };
     await registrarUso(db, { ...r, userId: 1, requestId: 'dup' });
     await registrarUso(db, { ...r, userId: 1, requestId: 'dup' });
     expect(await n()).toBe(1);
@@ -138,7 +139,7 @@ describe('idempotencia por RequestId', () => {
     expect(await n()).toBe(2);
   });
   it('RequestId NULL no se deduplica', async () => {
-    const r = { userId: 1, requestId: null, modelId: 'grok-4.7', provider: 'p', usage: uso, calls: 1, nowSec: AHORA };
+    const r = { userId: 1, requestId: null, modelId: 'claude-sonnet-5-5', provider: 'p', usage: uso, calls: 1, nowSec: AHORA };
     await registrarUso(db, r); await registrarUso(db, r);
     expect(await n()).toBe(2);
   });
@@ -163,9 +164,9 @@ describe('coste real de OpenRouter', () => {
     expect(addUsage(addUsage(EMPTY_USAGE, u0), u0).costeRealUsd).toBeUndefined();
   });
   it('registrarUso guarda el real con CostReal=1, o la estimación con 0', async () => {
-    await registrarUso(db, { userId: 1, requestId: 'a', modelId: 'grok-4.7', provider: 'openrouter', usage: { ...u0, costeRealUsd: 0.5 }, calls: 1, nowSec: AHORA });
-    await registrarUso(db, { userId: 1, requestId: 'b', modelId: 'grok-4.7', provider: 'openrouter', usage: u0, calls: 1, nowSec: AHORA });
-    await registrarUso(db, { userId: 1, requestId: 'c', modelId: 'grok-4.7', provider: 'openrouter', usage: { ...u0, costeRealUsd: 0.5, costeRealParcial: true }, calls: 2, nowSec: AHORA });
+    await registrarUso(db, { userId: 1, requestId: 'a', modelId: 'claude-sonnet-5-5', provider: 'openrouter', usage: { ...u0, costeRealUsd: 0.5 }, calls: 1, nowSec: AHORA });
+    await registrarUso(db, { userId: 1, requestId: 'b', modelId: 'claude-sonnet-5-5', provider: 'openrouter', usage: u0, calls: 1, nowSec: AHORA });
+    await registrarUso(db, { userId: 1, requestId: 'c', modelId: 'claude-sonnet-5-5', provider: 'openrouter', usage: { ...u0, costeRealUsd: 0.5, costeRealParcial: true }, calls: 2, nowSec: AHORA });
     const f = await db.prepare('SELECT RequestId, CostUsd, CostEur, CostReal FROM CoachUsage ORDER BY RequestId').all();
     const [a, b, c] = f.results;
     expect(a).toMatchObject({ CostUsd: 0.5, CostReal: 1 });
@@ -176,12 +177,12 @@ describe('coste real de OpenRouter', () => {
   });
   it('leerUso: costeReal solo si todas las filas del grupo son reales', async () => {
     const r = (id: string, modelId: string, real?: number) => registrarUso(db, { userId: 1, requestId: id, modelId, provider: 'p', usage: { ...u0, ...(real === undefined ? {} : { costeRealUsd: real }) }, calls: 1, nowSec: AHORA });
-    await r('1', 'grok-4.7', 0.1); await r('2', 'grok-4.7', 0.2);
-    await r('3', 'gpt-6-luna', 0.1); await r('4', 'gpt-6-luna');
+    await r('1', 'claude-sonnet-5-5', 0.1); await r('2', 'claude-sonnet-5-5', 0.2);
+    await r('3', 'deepseek-v4.1-flash', 0.1); await r('4', 'deepseek-v4.1-flash');
     await r('5', 'claude-haiku-5-5');
     const res = await leerUso(db, 1, 1, AHORA);
     const por = Object.fromEntries(res.meses[0].modelos.map(m => [m.modelId, m.costeReal]));
-    expect(por).toEqual({ 'grok-4.7': true, 'gpt-6-luna': false, 'claude-haiku-5-5': false });
+    expect(por).toEqual({ 'claude-sonnet-5-5': true, 'deepseek-v4.1-flash': false, 'claude-haiku-5-5': false });
     expect(res.meses[0].costeReal).toBe(false);
     expect(res.total.costeReal).toBe(false);
   });

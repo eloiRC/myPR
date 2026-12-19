@@ -124,7 +124,7 @@ export function aplicarCola(snapshot: Snapshot, ops: Operacion[], mapa: MapaIds,
       }
       case 'marcarSerieCompletada': {
         const s = buscarSerie(o.serieId);
-        if (s) { s.Completada = o.completada ? 1 : 0; s.Pendiente = true; }
+        if (s) { s.Completada = o.completada ? 1 : 0; if (o.rir !== undefined) s.Rir = o.rir; s.Pendiente = true; }
         break;
       }
       case 'fijarOrdenSeries': {
@@ -312,7 +312,7 @@ export function aplicarOpConfirmada(snapshot: Snapshot, mapa: MapaIds, op: Opera
     }
     case 'marcarSerieCompletada': {
       const s = buscarSerie(op.serieId);
-      if (s) s.Completada = op.completada ? 1 : 0;
+      if (s) { s.Completada = op.completada ? 1 : 0; if (op.rir !== undefined) s.Rir = op.rir; }
       return !!s;
     }
     case 'fijarOrdenSeries': {

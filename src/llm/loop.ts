@@ -1,6 +1,6 @@
 import { addUsage, EMPTY_USAGE, type LlmInput, type LlmMessage, type LlmProvider, type LlmStopReason, type LlmToolCall, type LlmUsage } from './types';
 
-export const MAX_TOOL_ITERATIONS = 5;
+export const MAX_TOOL_ITERATIONS = 8;
 
 export interface ToolExecResult {
   content: string;

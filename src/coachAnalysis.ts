@@ -3,7 +3,8 @@
 // le damos señales ya digeridas: frescura por grupo muscular, estancamientos,
 // candidatos de rotación y un enfoque de sesión que va cambiando.
 
-import { medidaDe, repsEquivalentes, type Medida } from './medidas';
+import { medidaDe, type Medida } from './medidas';
+import { bloqueProgresion, objetivoHoy, fmtSeries, type EntradaProgresion, type Incrementos } from './progresion';
 
 export interface HistoryRow {
   EntrenoId: number;
@@ -17,6 +18,8 @@ export interface HistoryRow {
   /** Medida del ejercicio (ausente = repeticiones con peso) */
   Unitat?: string | null;
   UsaPes?: number | null;
+  /** RIR registrado de la serie (0-10); ausente o null = sin dato */
+  Rir?: number | null;
 }
 
 export interface ExerciseRow {
@@ -37,8 +40,8 @@ export interface ExerciseRow {
   GrupMuscular5?: number | null;
 }
 
-interface SetInfo { kg: number; reps: number; medida: Medida }
-interface Session {
+interface SetInfo { kg: number; reps: number; medida: Medida; rir?: number | null }
+export interface Session {
   entrenoId: number;
   nom: string;
   data: number;
@@ -53,6 +56,26 @@ export const SESSION_FOCUSES = [
   { nom: 'HIPERTROFIA', reps: '8-12 reps', descanso: '60-120 s', rir: 'RIR 1-2', nota: 'Volumen moderado, variantes de ángulo y unilaterales.' },
   { nom: 'METABÓLICO / BOMBEO', reps: '12-20 reps', descanso: '45-75 s', rir: 'RIR 0-2', nota: 'Máquinas, poleas, superseries o drop sets en el último set.' },
 ] as const;
+
+/** Ventana para contar las sesiones que rotan el enfoque: no depende de cuántos entrenos se carguen del historial */
+export const FOCUS_WINDOW_DAYS = 28;
+
+/** ¿Es una sesión Hyrox / funcional? (nombre con «hyrox» o la mitad de sus ejercicios medidos en metros) */
+export function esSesionHyrox(s: Pick<Session, 'nom' | 'exercises'>): boolean {
+  if (/hyrox/i.test(s.nom)) return true;
+  const ex = Array.from(s.exercises.values());
+  return ex.length > 0 && ex.filter(sets => sets[0]?.medida.unitat === 'm').length / ex.length >= 0.5;
+}
+
+/**
+ * Enfoque orientativo del día. Rota con las sesiones de fuerza (no Hyrox) de los últimos 28 días, un dato fiable
+ * con cualquier tamaño de historial (antes se atascaba al cortar el historial en 40 entrenos).
+ * Solo manda el esquema de ejercicios SIN historial: los demás mantienen su rango (ver PROGRESIÓN POR EJERCICIO).
+ */
+export function pickFocus(sessions: Session[], now: number): typeof SESSION_FOCUSES[number] {
+  const n = sessions.filter(s => now - s.data <= FOCUS_WINDOW_DAYS * DAY && !esSesionHyrox(s)).length;
+  return SESSION_FOCUSES[n % SESSION_FOCUSES.length];
+}
 
 export const isArchived = (ex: Pick<ExerciseRow, 'Archivat'>): boolean => Number(ex.Archivat) === 1;
 
@@ -72,7 +95,7 @@ export function buildSessions(rows: HistoryRow[]): Session[] {
     if (r.ExerciciId && r.Reps) {
       const list = s.exercises.get(r.ExerciciId) || [];
       const medida = medidaDe(r);
-      list.push({ kg: medida.usaPes ? Number(r.Kg) || 0 : 0, reps: Number(r.Reps) || 0, medida });
+      list.push({ kg: medida.usaPes ? Number(r.Kg) || 0 : 0, reps: Number(r.Reps) || 0, medida, rir: r.Rir == null ? null : Number(r.Rir) });
       s.exercises.set(r.ExerciciId, list);
     }
   }
@@ -114,18 +137,6 @@ function fmtSets(sets: SetInfo[]): string {
   return out.join(', ');
 }
 
-// Puntuación de una serie para detectar progreso: e1RM de Epley con repeticiones equivalentes si usa peso
-// (segundos y metros se convierten en repeticiones) y, sin peso, la propia cantidad (más tiempo o distancia = mejor)
-const e1rm = (s: SetInfo) => (s.medida.usaPes ? s.kg * (1 + repsEquivalentes(s.reps, s.medida.unitat) / 30) : s.reps); // Epley
-
-function bestSet(sets: SetInfo[]): SetInfo {
-  return sets.reduce((best, s) => (e1rm(s) > e1rm(best) ? s : best), sets[0]);
-}
-
-function bestE1RM(sets: SetInfo[]): number {
-  return sets.length ? e1rm(bestSet(sets)) : 0;
-}
-
 export interface CoachAnalysis {
   focus: typeof SESSION_FOCUSES[number];
   text: string;
@@ -139,6 +150,8 @@ export function analyzeTraining(opts: {
   exercises: ExerciseRow[];
   muscleGroups: { GrupMuscularId: number; Nom: string }[];
   now?: number; // unix seconds
+  /** Incrementos de carga guardados por el usuario en la memoria del coach */
+  incrementos?: Incrementos;
 }): CoachAnalysis {
   const now = opts.now ?? Math.floor(Date.now() / 1000);
   const sessions = buildSessions(opts.rows);
@@ -180,19 +193,6 @@ export function analyzeTraining(opts: {
     .sort((a, b) => b.days - a.days)
     .map(x => `- ${gmName.get(x.g) ?? 'Grupo ' + x.g}: ${x.days === Infinity ? 'nunca/sin datos' : `hace ${x.days} días`} · ${x.sets} series efectivas últimos 7 días`);
 
-  // --- Estancamientos (e1RM sin mejorar en las 3 últimas sesiones del ejercicio) ---
-  const stagnant: string[] = [];
-  const progressing: string[] = [];
-  for (const [id, hist] of perExerciseHistory) {
-    if (hist.length < 3 || !isActiveId(id)) continue;
-    const [a, b, c, d] = hist.map(bestE1RM);
-    const ref = d ?? c;
-    if (a <= ref * 1.005 && b <= ref * 1.005) {
-      stagnant.push(`${exName(id)} (${d !== undefined ? 4 : 3} sesiones sin mejorar, mejor serie reciente ${fmtSets([bestSet(hist[0])])})`);
-    }
-    else if (a > c * 1.01) progressing.push(exName(id));
-  }
-
   // --- Candidatos de rotación: ejercicios del catálogo no usados en 21+ días ---
   const rotationByGroup = new Map<string, string[]>();
   for (const ex of active) {
@@ -207,9 +207,26 @@ export function analyzeTraining(opts: {
   }
   const rotationLines = Array.from(rotationByGroup.entries()).map(([g, l]) => `- ${g}: ${l.slice(0, 6).join('; ')}`);
 
-  // --- Enfoque de la sesión (periodización ondulante diaria) ---
-  const sessionsLast7 = sessions.filter(s => now - s.data <= 7 * DAY).length;
-  const focus = SESSION_FOCUSES[(sessions.length + sessionsLast7) % SESSION_FOCUSES.length];
+  // --- Enfoque de la sesión (orientativo; rota por sesiones de fuerza de los últimos 28 días) ---
+  const focus = pickFocus(sessions, now);
+
+  // --- Progresión por ejercicio (doble progresión calculada en código): últimas 12 semanas.
+  // Es la ÚNICA fuente de estancados y progresando (misma definición: semanas sin mejorar carga o reps con la misma carga) ---
+  const progresionEntradas: EntradaProgresion[] = [];
+  const stagnant: string[] = [];
+  const progressing: string[] = [];
+  for (const [id] of perExerciseHistory) {
+    if (!isActiveId(id)) continue;
+    const exposiciones = sessions.filter(s => s.exercises.has(id)).map(s => ({ fecha: s.data, sets: s.exercises.get(id)!.map(x => ({ kg: x.kg, reps: x.reps, rir: x.rir })) }));
+    const medida = sessions.find(s => s.exercises.has(id))!.exercises.get(id)![0].medida;
+    progresionEntradas.push({ ejercicioId: id, nombre: exName(id), medida, exposiciones });
+    if (exposiciones.length >= 3 && now - exposiciones[0].fecha <= 84 * DAY) {
+      const o = objetivoHoy(exposiciones, medida, exName(id), opts.incrementos);
+      if (o.estancadoSemanas !== null) stagnant.push(`${exName(id)} (${o.estancadoSemanas} semanas sin mejorar carga ni reps, última ${fmtSeries(exposiciones[0].sets.slice(0, 1), medida)})`);
+      else progressing.push(exName(id));
+    }
+  }
+  const progresionText = bloqueProgresion(progresionEntradas, now, { incrementos: opts.incrementos });
 
   // --- Catálogo: TODOS los ejercicios activos (para poder elegir cualquiera), en formato compacto.
   // El uso reciente ya está resumido en frescura, estancados, progresando y rotación.
@@ -228,8 +245,8 @@ export function analyzeTraining(opts: {
     return `- ${ex.ExerciciId}: ${ex.Nom} [${groups}]${extra ? ` · ${extra}` : ''}`;
   });
 
-  // --- Últimas sesiones: las 6 más recientes con sus series; de la 7.ª a la 12.ª solo los ejercicios ---
-  const DETAILED_SESSIONS = 6;
+  // --- Últimas sesiones: las 3 más recientes con sus series; de la 7.ª a la 12.ª solo los ejercicios ---
+  const DETAILED_SESSIONS = 3;
   const recent = sessions.slice(0, 12).map((s, i) => {
     const head = `- hace ${daysAgo(s.data, now)}d · ${s.nom || 'Sin nombre'} →`;
     if (i < DETAILED_SESSIONS) {
@@ -238,23 +255,24 @@ export function analyzeTraining(opts: {
     return `${head} ${Array.from(s.exercises.keys()).map(exName).join(', ')}`;
   });
 
-  // Ejercicios de las 2 últimas sesiones: no copiarlos como accesorios
+  // Ejercicios de las 2 últimas sesiones de fuerza (las Hyrox no cuentan: si no, un Hyrox entre dos torsos ocultaría el torso anterior)
   const recentlyUsed = new Set<number>();
-  sessions.slice(0, 2).forEach(s => s.exercises.forEach((_, id) => recentlyUsed.add(id)));
+  sessions.filter(s => !esSesionHyrox(s)).slice(0, 2).forEach(s => s.exercises.forEach((_, id) => recentlyUsed.add(id)));
 
   const section = (title: string, lines: string[], empty = 'Sin datos.') =>
     `### ${title}\n${lines.length ? lines.join('\n') : empty}`;
 
   const text = [
-    section('ENFOQUE SUGERIDO PARA HOY (rotación ondulante)', [
+    section('ENFOQUE ORIENTATIVO PARA HOY (solo para ejercicios sin rango propio; los demás mantienen el suyo)', [
       `${focus.nom}: ${focus.reps}, descanso ${focus.descanso}, ${focus.rir}. ${focus.nota}`,
     ]),
+    section('PROGRESIÓN POR EJERCICIO (calculada: doble progresión)', progresionText.split('\n')),
     section('FRESCURA POR GRUPO MUSCULAR (más descansado primero)', gmLines),
-    section('ÚLTIMAS SESIONES (las 6 primeras con series de trabajo; las anteriores solo ejercicios)', recent),
-    section('EJERCICIOS ESTANCADOS (candidatos a cambiar variante o esquema)', stagnant, 'Ninguno detectado.'),
+    section('ÚLTIMAS SESIONES (las 3 primeras con series de trabajo; las anteriores solo ejercicios; el último resultado de cada ejercicio está en PROGRESIÓN)', recent),
+    section('EJERCICIOS ESTANCADOS (3+ semanas sin mejorar; candidatos a variación o descarga de volumen)', stagnant, 'Ninguno detectado.'),
     section('EJERCICIOS PROGRESANDO (mantener)', progressing, 'Ninguno detectado.'),
     section('CANDIDATOS DE ROTACIÓN (no usados en 21+ días)', rotationLines, 'Ninguno: el usuario usa todo su catálogo.'),
-    section('USADOS EN LAS 2 ÚLTIMAS SESIONES (evita repetirlos como accesorios)', Array.from(recentlyUsed).map(id => `- ${exName(id)}`), 'Ninguno.'),
+    section('EJERCICIOS DE LAS 2 ÚLTIMAS SESIONES DE FUERZA (sin contar Hyrox; los básicos que progresan se mantienen, rota solo accesorios estancados)', Array.from(recentlyUsed).map(id => `- ${exName(id)}`), 'Ninguno.'),
     section('CATÁLOGO DE EJERCICIOS (formato "ID: nombre [grupos]"; usa SOLO estos IDs)', catalog),
   ].join('\n\n');
 

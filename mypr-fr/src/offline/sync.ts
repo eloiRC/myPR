@@ -28,7 +28,7 @@ export interface Transporte {
   crearSerie(b: { entrenoId: number; clientId: string; exerciciId: number; kg: number; reps: number; descansoSeg?: number | null; data: number }): Promise<{ serieId: number; newPr?: boolean; cargaTotal?: number }>;
   editarSerie(b: { serieId: number; entrenoId: number; exerciciId: number; kg: number; reps: number; descansoSeg?: number | null }): Promise<any>;
   borrarSerie(b: { serieId: number }): Promise<any>;
-  marcarSerieCompletada(b: { serieId: number; completada: boolean }): Promise<any>;
+  marcarSerieCompletada(b: { serieId: number; completada: boolean; rir?: number | null }): Promise<any>;
   fijarOrdenSeries(b: { entrenoId: number; serieIds: number[] }): Promise<any>;
 }
 
@@ -347,7 +347,7 @@ export async function crearCola(opciones: OpcionesCola): Promise<ColaOffline> {
       case 'crearSerie': return { saltar: false, resp: await transporte.crearSerie({ entrenoId: E(op.entrenoId), clientId: op.clientId, exerciciId: op.exerciciId, kg: op.kg, reps: op.reps, descansoSeg: op.descansoSeg, data: op.data }) };
       case 'editarSerie': return { saltar: false, resp: await transporte.editarSerie({ serieId: S(op.serieId), entrenoId: E(op.entrenoId), exerciciId: op.exerciciId, kg: op.kg, reps: op.reps, descansoSeg: op.descansoSeg }) };
       case 'borrarSerie': return { saltar: false, resp: await transporte.borrarSerie({ serieId: S(op.serieId) }) };
-      case 'marcarSerieCompletada': return { saltar: false, resp: await transporte.marcarSerieCompletada({ serieId: S(op.serieId), completada: op.completada }) };
+      case 'marcarSerieCompletada': return { saltar: false, resp: await transporte.marcarSerieCompletada({ serieId: S(op.serieId), completada: op.completada, ...(op.rir !== undefined ? { rir: op.rir } : {}) }) };
       case 'fijarOrdenSeries': {
         // Las series que no existen en el servidor (en conflicto o descartadas) se omiten
         const ids = op.serieIds.map(S).filter(id => id > 0);

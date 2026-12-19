@@ -103,7 +103,7 @@ describe('el entrenador entiende segundos y metros', () => {
       exercises: [{ ExerciciId: 2, Nom: 'Plancha', PR: 60, Unitat: 's', UsaPes: 0 }],
       muscleGroups: [], now: NOW,
     });
-    expect(a.text).toContain('Plancha (4 sesiones sin mejorar');
+    expect(a.text).toContain('Plancha (3 semanas sin mejorar');
   });
 });
 

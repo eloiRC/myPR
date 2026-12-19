@@ -9,7 +9,7 @@ import {
   type ToolCallAccumulator,
 } from '../llm/openaiConvert';
 import { resolveProviderConfig, resolveModelConfig, modelAvailable } from '../llm/config';
-import { MODEL_CATALOG } from '../llm/models';
+import { MODEL_CATALOG, findModel } from '../llm/models';
 import { openRouterProvider, acumularRazonamiento } from '../llm/openai';
 import { parseToolArgs, TOOL_USE_REMINDER } from '../llm/openaiConvert';
 import { runToolLoop, executeToolCalls, closingNote, MAX_TOOL_ITERATIONS } from '../llm/loop';
@@ -289,8 +289,8 @@ describe('modelo elegido por el usuario', () => {
     expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'k' }, null).model).toBe('claude-haiku-5-5');
     expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'k' }, 'no-existe').model).toBe('claude-haiku-5-5');
   });
-  it('catálogo reducido: Haiku, Luna, Sol low, Grok 4.7 y DeepSeek Flash', () => {
-    expect(MODEL_CATALOG.map(m => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5', 'gpt-6-luna', 'gpt-6.1-sol-low', 'grok-4.7', 'deepseek-v4.1-flash']);
+  it('catálogo reducido: Haiku, Sonnet, DeepSeek Flash y DeepSeek Pro', () => {
+    expect(MODEL_CATALOG.map(m => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5', 'deepseek-v4.1-flash', 'deepseek-v4-pro']);
   });
   it('Haiku va directo y adaptativo con tope medio aunque el global esté apagado', () => {
     expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'a', LLM_THINKING: 'off' }, 'claude-haiku-5-5')).toMatchObject({ provider: 'anthropic', thinking: 'adaptive', effort: 'medium', apiKey: 'a' });
@@ -299,21 +299,26 @@ describe('modelo elegido por el usuario', () => {
     expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'a' }, 'claude-sonnet-5-5')).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-5-5', thinking: 'adaptive', effort: 'medium' });
     expect(mapAnthropicUsage({ input_tokens: 1, output_tokens: 1 } as any).costeRealUsd).toBeUndefined();
   });
-  it('OpenRouter: Luna al máximo, Sol bajo y DeepSeek automático con su enrutado', () => {
+  it('OpenRouter: DeepSeek Flash (usuario 13) y Pro con su enrutado automático', () => {
     const env = { OPENROUTER_API_KEY: 'o' };
-    expect(resolveModelConfig(env, 'gpt-6-luna')).toMatchObject({ provider: 'openrouter', model: 'openai/gpt-6-luna', effort: 'high', routing: { order: ['OpenAI'] } });
-    expect(resolveModelConfig(env, 'gpt-6.1-sol-low')).toMatchObject({ model: 'openai/gpt-6.1-sol', effort: 'low' });
-    expect(resolveModelConfig(env, 'grok-4.7')).toMatchObject({ provider: 'openrouter', model: 'x-ai/grok-4.7', effort: 'auto' });
     const ds = resolveModelConfig(env, 'deepseek-v4.1-flash');
-    expect(ds).toMatchObject({ effort: 'auto', routing: { minThroughput: 60, maxLatency: 3 } });
+    expect(ds).toMatchObject({ provider: 'openrouter', model: 'deepseek/deepseek-v4.1-flash-1017', effort: 'auto', routing: { minThroughput: 60, maxLatency: 3 } });
     expect(ds.routing?.quantizations).not.toContain('fp4');
+    expect(resolveModelConfig(env, 'deepseek-v4-pro')).toMatchObject({ model: 'deepseek/deepseek-v4-pro-0813', effort: 'auto' });
+  });
+  it('un modelo guardado que ya no existe (Grok, GPT) cae al por defecto', () => {
+    for (const viejo of ['grok-4.7', 'gpt-6-luna', 'gpt-6.1-sol-low']) {
+      expect(findModel(viejo)).toBeUndefined();
+      expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'a' }, viejo).model).toBe('claude-haiku-5-5');
+      expect(modelAvailable({ ANTHROPIC_API_KEY: 'a', OPENROUTER_API_KEY: 'o' }, viejo)).toBe(false);
+    }
   });
   it('sin la clave del proveedor: error en español', () => {
-    expect(() => resolveModelConfig({ ANTHROPIC_API_KEY: 'a' }, 'gpt-6-luna')).toThrow(/OPENROUTER_API_KEY/);
+    expect(() => resolveModelConfig({ ANTHROPIC_API_KEY: 'a' }, 'deepseek-v4-pro')).toThrow(/OPENROUTER_API_KEY/);
   });
   it('disponibilidad según las claves presentes', () => {
     expect(modelAvailable({ ANTHROPIC_API_KEY: 'a' }, 'claude-haiku-5-5')).toBe(true);
-    expect(modelAvailable({ ANTHROPIC_API_KEY: 'a' }, 'gpt-6-luna')).toBe(false);
+    expect(modelAvailable({ ANTHROPIC_API_KEY: 'a' }, 'deepseek-v4-pro')).toBe(false);
     expect(modelAvailable({ OPENROUTER_API_KEY: 'o' }, 'deepseek-v4.1-flash')).toBe(true);
     expect(modelAvailable({ OPENROUTER_API_KEY: 'o' }, 'grok-4.3')).toBe(false);
   });

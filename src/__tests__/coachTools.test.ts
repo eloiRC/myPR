@@ -209,7 +209,7 @@ describe('suggest_replies', () => {
 describe('definiciones de herramientas', () => {
   it('todas son estrictas y sin additionalProperties abiertas', () => {
     expect(TOOL_DEFS.map(t => t.name)).toEqual([
-      'add_sets', 'edit_set', 'set_exercise_rest', 'delete_set', 'update_workout', 'create_exercise', 'save_memory', 'update_memory', 'delete_memory', 'suggest_replies',
+      'add_sets', 'edit_set', 'set_exercise_rest', 'delete_set', 'update_workout', 'create_exercise', 'save_memory', 'update_memory', 'delete_memory', 'get_exercise_history', 'search_exercises', 'suggest_replies',
     ]);
     for (const t of TOOL_DEFS) {
       expect((t.parameters as any).additionalProperties).toBe(false);

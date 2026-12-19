@@ -101,3 +101,24 @@ describe('descansos en el prompt', () => {
     expect(a.text).not.toMatch(/- 2: Remo .*descanso/);
   });
 });
+
+describe('progresión en el contexto y contradicciones del prompt', () => {
+  it('el volátil lleva el bloque PROGRESIÓN POR EJERCICIO calculado', () => {
+    const DAYS = 86400;
+    const rows = [1, 2].flatMap(n => [
+      { EntrenoId: n, Nom: 'T', Data: NOW - (n * 7) * DAYS, ExerciciId: 1, NomExercici: null, Kg: 80, Reps: 8 },
+      { EntrenoId: n, Nom: 'T', Data: NOW - (n * 7) * DAYS, ExerciciId: 1, NomExercici: null, Kg: 80, Reps: 8 },
+    ]);
+    const analysis = analyzeTraining({ rows, exercises: [{ ExerciciId: 1, Nom: 'Press Banca', PR: 0, GrupMuscular1: 4 }], muscleGroups: [{ GrupMuscularId: 4, Nom: 'Pecho' }], now: NOW });
+    const v = buildVolatileContext({ dateLabel: 'x', nowSec: NOW, entreno: { EntrenoId: 5, Nom: 'Entreno #3' }, seriesToday: '', memories: [], muscleGroups: [], analysisText: analysis.text });
+    expect(v).toContain('PROGRESIÓN POR EJERCICIO');
+    expect(v).toContain('HOY ');
+    expect(v).toContain('Press Banca (ej. 1)');
+  });
+  it('el prompt ya no manda variedad obligatoria ni "no repite"', () => {
+    expect(COACH_PERSONA).not.toContain('VARIEDAD OBLIGATORIA');
+    expect(COACH_PERSONA).not.toContain('NO repite');
+    expect(COACH_PERSONA).toContain('PROGRESIÓN Y CONTINUIDAD');
+    expect(COACH_PERSONA).toContain('get_exercise_history');
+  });
+});

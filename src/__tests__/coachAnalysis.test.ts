@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { analyzeTraining, buildSessions, formatSeriesHoy, type HistoryRow, type ExerciseRow } from '../coachAnalysis';
+import { analyzeTraining, buildSessions, pickFocus, esSesionHyrox, SESSION_FOCUSES, formatSeriesHoy, type HistoryRow, type ExerciseRow } from '../coachAnalysis';
 
 const DAY = 86400;
 const NOW = 1_800_000_000;
@@ -36,7 +36,7 @@ describe('buildSessions', () => {
 describe('analyzeTraining', () => {
   const rows = [
     // Press banca estancado: mismo top set 4 sesiones
-    row(1, 1, 1, 80, 8), row(2, 4, 1, 80, 8), row(3, 7, 1, 80, 8), row(4, 10, 1, 80, 8),
+    row(1, 1, 1, 80, 8), row(2, 8, 1, 80, 8), row(3, 15, 1, 80, 8), row(4, 22, 1, 80, 8),
     // Sentadilla hace 30 días
     row(5, 30, 2, 120, 5),
   ];
@@ -75,14 +75,14 @@ describe('analyzeTraining', () => {
     expect(catalogo).not.toMatch(/último hace|en 28d|nunca usado/);
   });
 
-  it('las sesiones a partir de la 7.ª solo listan ejercicios, sin series', () => {
+  it('las sesiones a partir de la 4.ª solo listan ejercicios, sin series', () => {
     const many = Array.from({ length: 9 }, (_, i) => row(100 + i, i + 1, 2, 100, 5));
     const text = analyzeTraining({ rows: many, exercises, muscleGroups, now: NOW }).text;
     const lines = text.split('### ÚLTIMAS SESIONES')[1].split('###')[0].trim().split('\n').slice(1);
     expect(lines).toHaveLength(9);
-    expect(lines[5]).toContain('100kg×5');
-    expect(lines[6]).not.toContain('kg×');
-    expect(lines[6]).toContain('Sentadilla');
+    expect(lines[2]).toContain('100kg×5');
+    expect(lines[3]).not.toContain('kg×');
+    expect(lines[3]).toContain('Sentadilla');
   });
 });
 
@@ -100,5 +100,50 @@ describe('formatSeriesHoy', () => {
   });
   it('sin series', () => {
     expect(formatSeriesHoy([])).toBe('Ninguna todavía.');
+  });
+});
+
+describe('enfoque del día (rotación)', () => {
+  // 50 entrenos antiguos (el historial real se corta en 40) + sesiones recientes: el contador antiguo se atascaba
+  const antiguos = Array.from({ length: 40 }, (_, i) => row(1000 + i, 60 + i, 1, 80, 8));
+  const recientes = (n: number) => Array.from({ length: n }, (_, i) => row(2000 + i, i + 1, 1, 80, 8));
+  const focusCon = (n: number) => analyzeTraining({ rows: [...recientes(n), ...antiguos], exercises, muscleGroups, now: NOW }).focus.nom;
+
+  it('rota con cada sesión de fuerza de los últimos 28 días aunque el historial esté lleno', () => {
+    const seq = [0, 1, 2, 3].map(focusCon);
+    expect(new Set(seq.slice(0, 3)).size).toBe(3);
+    expect(seq[3]).toBe(seq[0]);
+  });
+
+  it('no cuenta las sesiones Hyrox', () => {
+    const hyrox: HistoryRow = { ...row(3000, 2, 1, 80, 8), Nom: 'Hyrox estaciones' };
+    const sinHyrox = analyzeTraining({ rows: recientes(1), exercises, muscleGroups, now: NOW }).focus.nom;
+    const conHyrox = analyzeTraining({ rows: [...recientes(1), hyrox], exercises, muscleGroups, now: NOW }).focus.nom;
+    expect(conHyrox).toBe(sinHyrox);
+    const metros: HistoryRow = { ...row(3001, 2, 1, 100, 50), Unitat: 'm' };
+    const [sM] = buildSessions([metros]);
+    expect(esSesionHyrox(sM)).toBe(true);
+    expect(pickFocus([], NOW)).toBe(SESSION_FOCUSES[0]);
+  });
+
+  it('los ejercicios de las 2 últimas sesiones ignoran un Hyrox intercalado', () => {
+    const hyrox: HistoryRow = { ...row(3000, 1, 2, 120, 5), Nom: 'Hyrox' };
+    const torso = [row(10, 3, 1, 80, 8), row(11, 6, 3, 60, 10)];
+    const text = analyzeTraining({ rows: [hyrox, ...torso], exercises, muscleGroups, now: NOW }).text;
+    const usados = text.split('### EJERCICIOS DE LAS 2 ÚLTIMAS SESIONES')[1].split('###')[0];
+    expect(usados).toContain('Press Banca');
+    expect(usados).toContain('Press Inclinado');
+    expect(usados).not.toContain('Sentadilla');
+  });
+});
+
+describe('PROGRESIÓN POR EJERCICIO en el análisis', () => {
+  it('incluye el bloque con último resultado y objetivo de hoy', () => {
+    const rows = [row(1, 3, 1, 80, 8), row(1, 3, 1, 80, 8), row(2, 10, 1, 80, 7), row(2, 10, 1, 80, 7), row(3, 17, 1, 80, 6), row(3, 17, 1, 80, 6)];
+    const text = analyzeTraining({ rows, exercises, muscleGroups, now: NOW }).text;
+    const bloque = text.split('### PROGRESIÓN POR EJERCICIO')[1].split('###')[0];
+    expect(bloque).toContain('Press Banca (ej. 1)');
+    expect(bloque).toContain('HOY 2×82.5kg×6');
+    expect(bloque).toContain('RIR objetivo 2');
   });
 });

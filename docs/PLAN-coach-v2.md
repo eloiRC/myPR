@@ -419,3 +419,14 @@ Regla general: tests con `yarn vitest run` (raíz) y `yarn test` (mypr-fr); tipo
 6. **Incrementos mínimos**: mancuernas en suma (¿4 kg en total?), poleas y máquinas (¿1,25, 2,5 o 5 kg?), barra (¿hay discos de 1,25?).
 7. ¿Quieres que **«Empezar sesión»** rellene las series sin pasar por el coach (instantáneo, sin coste) o prefieres que el coach la proponga y la comente cada vez?
 8. ¿De acuerdo con **reducir el catálogo a 4 modelos** (quitar Grok 4.7, GPT-6.1 Sol y, quizá, GPT-6 Luna)?
+
+## 8. Decisiones del usuario (2026-12-19)
+
+1. Hyrox: opcional y adaptable. Fecha y categoría opcionales, el plan debe poder adaptarse (con o sin competición).
+2. RIR: selector opcional al marcar la serie para guardar el dato. El coach asume RIR 2 por defecto cuando no hay dato.
+3. Planificación: dentro del chat y con el mismo modelo que use el usuario (DeepSeek). No hay modelo de planificación aparte.
+4. Búsqueda web: de momento NO. Se prepara más adelante.
+5. Running: no se cuenta salvo que el usuario lo diga.
+6. Incrementos de carga: valores típicos por defecto; el usuario los ajusta o los dice al coach y se guardan en la memoria del coach.
+7. Los bloques son una BASE flexible. Cada entreno lo genera el coach adaptándose a cómo está el usuario y a lo que le apetece hacer; el coach va modificando el plan entreno a entreno. Plan nada estricto. NO hay «Empezar sesión» automático sin coach.
+8. Catálogo: quitar Grok 4.7 y los GPT (Sol y Luna). Quedan Haiku 5.5, DeepSeek V4.1 Flash, Sonnet 5.5 y DeepSeek V4 Pro (si está disponible en OpenRouter).

@@ -24,6 +24,8 @@ export interface SerieRow {
   PR: boolean;
   Completada?: number;
   DescansoSeg?: number | null;
+  /** RIR (repeticiones en reserva) opcional, 0-10; null o ausente = sin dato */
+  Rir?: number | null;
   Data: number;
   Orden?: number;
   /** Solo cliente: operación sin confirmar */
@@ -136,6 +138,8 @@ export interface OpMarcarSerie extends OpBase {
   completada: boolean;
   /** Valor antes del primer cambio pendiente: si el valor final coincide, la operación se anula */
   previa?: boolean;
+  /** RIR opcional (0-10). Ausente = no tocar (los clientes y colas antiguas no lo traen); null = borrar */
+  rir?: number | null;
 }
 export interface OpFijarOrden extends OpBase { kind: 'fijarOrdenSeries'; entrenoId: number; serieIds: number[] }
 

@@ -7,6 +7,7 @@ import { Check, Pencil, Timer } from 'lucide-vue-next';
 import { textoDescanso } from '../composables/useRestTimer';
 import { haptico } from '../native/haptico';
 import { kgTexto } from '../utils/entreno';
+import { textoRir } from '../composables/useRir';
 import { MEDIDA_DEFECTO, cantidadDisplay, etiquetaCorta, textoSerie, type Medida } from '../utils/medidas';
 import {
   PULSACION_LARGA_MS, siguienteFase, autoScrollDelta, debeIgnorarClick, type FaseToque,
@@ -171,9 +172,10 @@ onBeforeUnmount(() => {
 });
 
 const estilo = computed(() => (levantada.value ? { transform: `translateY(${desplazamientoY.value}px)` } : undefined));
+const rirTexto = computed(() => textoRir(props.serie.Rir));
 const descanso = computed(() => (props.serie.DescansoSeg != null ? textoDescanso(props.serie.DescansoSeg) : ''));
 const resumenAria = computed(() =>
-  `Serie ${props.n}: ${textoSerie(props.serie.Kg, props.serie.Reps, props.medida)}. ${props.completada ? 'Hecha' : 'Pendiente'}${props.serie.PR ? ', récord personal' : props.serie.PosibleRecord ? ', posible récord' : ''}${props.serie.Pendiente ? ', pendiente de enviar' : ''}`);
+  `Serie ${props.n}: ${textoSerie(props.serie.Kg, props.serie.Reps, props.medida)}. ${props.completada ? 'Hecha' : 'Pendiente'}${rirTexto.value ? `, ${rirTexto.value}` : ''}${props.serie.PR ? ', récord personal' : props.serie.PosibleRecord ? ', posible récord' : ''}${props.serie.Pendiente ? ', pendiente de enviar' : ''}`);
 </script>
 
 <template>
@@ -197,9 +199,10 @@ const resumenAria = computed(() =>
           <span class="reps">{{ cantidadDisplay(serie.Reps, medida.unitat) }}</span>
           <span class="uds">{{ medida.usaPes ? `kg · ${etiquetaCorta(medida.unitat)}` : etiquetaCorta(medida.unitat) }}</span>
         </span>
-        <span v-if="descanso || serie.PR || serie.PosibleRecord || serie.Pendiente" class="fila-meta" aria-hidden="true">
+        <span v-if="descanso || rirTexto || serie.PR || serie.PosibleRecord || serie.Pendiente" class="fila-meta" aria-hidden="true">
           <span v-if="serie.PR" class="fila-pr">PR</span>
           <span v-else-if="serie.PosibleRecord" class="fila-pr fila-pr--posible">¿PR?</span>
+          <span v-if="rirTexto" class="fila-rir">{{ rirTexto }}</span>
           <span v-if="serie.Pendiente" class="fila-pend">Pendiente</span>
           <span v-if="descanso" class="fila-descanso" title="Descanso propio de esta serie"><Timer :size="13" :stroke-width="2" />{{ descanso }}</span>
         </span>
@@ -285,6 +288,7 @@ const resumenAria = computed(() =>
 .fila-meta { display: flex; align-items: center; gap: 0.6rem; font-size: 0.8rem; color: var(--n7); }
 .fila-descanso { display: inline-flex; align-items: center; gap: 0.25rem; font-variant-numeric: tabular-nums; }
 .fila-pr--posible { border-style: dashed; }
+.fila-rir { font-family: var(--font-display); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--n8); }
 .fila-pend {
   padding: 0 0.35rem;
   border: 1px dashed var(--n6);

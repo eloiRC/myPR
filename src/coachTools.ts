@@ -2,9 +2,10 @@
 // userId y entrenoId vienen SIEMPRE del JWT y del entreno actual, nunca del modelo.
 import { z } from 'zod';
 import type { LlmToolDef } from './llm/types';
-import { restSegOrNoneSchema, REST_MIN_SEG, REST_MAX_SEG } from './schema';
+import { restSegOrNoneSchema, rirSchema, REST_MIN_SEG, REST_MAX_SEG } from './schema';
 import { cargaDe, medidaDe, validarSerie, etiquetaUnitat, type Medida } from './medidas';
-import { MEMORY_KINDS, MEMORY_STATUSES, MAX_MEMORY_TEXT, deleteMemory, insertMemory, updateMemory } from './coachMemory';
+import { MEMORY_KINDS, MEMORY_STATUSES, MAX_MEMORY_TEXT, deleteMemory, insertMemory, updateMemory, listActiveMemories } from './coachMemory';
+import { getExerciseHistory, searchExercises, MAX_HISTORY_SESSIONS, MAX_SEARCH_RESULTS } from './coachHistorial';
 
 export const MAX_SETS_PER_CALL = 30;
 export const MAX_ACTIVE_MEMORIES = 50;
@@ -20,7 +21,7 @@ const idSchema = z.number().int().positive();
 const restSchema = restSegOrNoneSchema;
 
 export const addSetsInput = z.object({
-  sets: z.array(z.object({ exerciseId: idSchema, kg: kgSchema, reps: repsSchema, restSec: restSchema.nullable().optional() })).min(1).max(MAX_SETS_PER_CALL),
+  sets: z.array(z.object({ exerciseId: idSchema, kg: kgSchema, reps: repsSchema, restSec: restSchema.nullable().optional(), rir: rirSchema.optional() })).min(1).max(MAX_SETS_PER_CALL),
 });
 export const editSetInput = z.object({
   serieId: idSchema,
@@ -28,7 +29,8 @@ export const editSetInput = z.object({
   kg: kgSchema.optional(),
   reps: repsSchema.optional(),
   restSec: restSchema.nullable().optional(),
-}).refine(v => v.exerciseId !== undefined || v.kg !== undefined || v.reps !== undefined || v.restSec !== undefined, { message: 'Indica al menos un campo a cambiar' });
+  rir: rirSchema.nullable().optional(),
+}).refine(v => v.exerciseId !== undefined || v.kg !== undefined || v.reps !== undefined || v.restSec !== undefined || v.rir !== undefined, { message: 'Indica al menos un campo a cambiar' });
 export const setExerciseRestInput = z.object({ exerciseId: idSchema, restSec: restSchema.nullable() });
 export const deleteSetInput = z.object({ serieId: idSchema });
 export const updateWorkoutInput = z.object({
@@ -55,6 +57,14 @@ export const updateMemoryInput = z.object({
   status: z.enum(MEMORY_STATUSES).optional(),
 }).refine(v => v.text !== undefined || v.status !== undefined, { message: 'Indica texto o estado' });
 export const deleteMemoryInput = z.object({ id: idSchema });
+export const getExerciseHistoryInput = z.object({
+  name: z.string().trim().min(2).max(80),
+  sessions: z.number().int().min(1).max(MAX_HISTORY_SESSIONS).optional(),
+});
+export const searchExercisesInput = z.object({
+  query: z.string().trim().min(2).max(80).optional(),
+  muscleGroupId: idSchema.optional(),
+}).refine(v => v.query !== undefined || v.muscleGroupId !== undefined, { message: 'Indica query o muscleGroupId' });
 export const MAX_QUICK_REPLY_LENGTH = 40;
 export const suggestRepliesInput = z.object({
   options: z.array(z.string().trim().min(1).max(MAX_QUICK_REPLY_LENGTH)).min(2).max(4),
@@ -70,15 +80,15 @@ const obj = (properties: Record<string, unknown>, required: string[]) => ({
 export const TOOL_DEFS: LlmToolDef[] = [
   {
     name: 'add_sets',
-    description: `Añade series al entreno actual. Una entrada por serie individual (4 series iguales = 4 entradas). Máximo ${MAX_SETS_PER_CALL} por llamada. Usa SOLO exerciseId del catálogo del usuario (o de un ejercicio creado antes con create_exercise). kg con máximo 1 decimal; reps es la CANTIDAD de la serie, entero positivo, y su unidad depende del ejercicio (en el catálogo: sin marca = repeticiones, "[segundos]" = segundos, "[metros]" = metros) y los ejercicios marcados "sin peso" llevan kg 0. restSec (opcional, úsalo solo cuando aporte algo): descanso en segundos de ESA serie (${REST_MIN_SEG} a ${REST_MAX_SEG}), o 0 para "sin descanso" (superserie/circuito: el temporizador no arranca). Omítelo para heredar el del ejercicio o el del usuario.`,
+    description: `Añade series al entreno actual. Una entrada por serie individual (4 series iguales = 4 entradas). Máximo ${MAX_SETS_PER_CALL} por llamada. Usa SOLO exerciseId del catálogo del usuario (o de un ejercicio creado antes con create_exercise). kg con máximo 1 decimal; reps es la CANTIDAD de la serie, entero positivo, y su unidad depende del ejercicio (en el catálogo: sin marca = repeticiones, "[segundos]" = segundos, "[metros]" = metros) y los ejercicios marcados "sin peso" llevan kg 0. restSec (opcional, úsalo solo cuando aporte algo): descanso en segundos de ESA serie (${REST_MIN_SEG} a ${REST_MAX_SEG}), o 0 para "sin descanso" (superserie/circuito: el temporizador no arranca). Omítelo para heredar el del ejercicio o el del usuario. rir (opcional, 0 a 10): repeticiones en reserva de la serie, solo si el usuario te lo ha dicho.`,
     parameters: obj({
-      sets: { type: 'array', items: obj({ exerciseId: { type: 'integer' }, kg: { type: 'number' }, reps: { type: 'integer' }, restSec: { type: ['integer', 'null'] } }, ['exerciseId', 'kg', 'reps']) },
+      sets: { type: 'array', items: obj({ exerciseId: { type: 'integer' }, kg: { type: 'number' }, reps: { type: 'integer' }, restSec: { type: ['integer', 'null'] }, rir: { type: 'integer' } }, ['exerciseId', 'kg', 'reps']) },
     }, ['sets']),
   },
   {
     name: 'edit_set',
-    description: `Modifica una serie del entreno actual (ejercicio, kg, reps y/o descanso). serieId sale de "Series ya realizadas hoy". Solo envía los campos que cambian. restSec: descanso propio de la serie en segundos (${REST_MIN_SEG} a ${REST_MAX_SEG}), 0 = sin descanso; null lo borra y la serie vuelve a heredar el del ejercicio.`,
-    parameters: obj({ serieId: { type: 'integer' }, exerciseId: { type: 'integer' }, kg: { type: 'number' }, reps: { type: 'integer' }, restSec: { type: ['integer', 'null'] } }, ['serieId']),
+    description: `Modifica una serie del entreno actual (ejercicio, kg, reps y/o descanso). serieId sale de "Series ya realizadas hoy". Solo envía los campos que cambian. restSec: descanso propio de la serie en segundos (${REST_MIN_SEG} a ${REST_MAX_SEG}), 0 = sin descanso; null lo borra y la serie vuelve a heredar el del ejercicio. rir (0 a 10): repeticiones en reserva; null lo borra.`,
+    parameters: obj({ serieId: { type: 'integer' }, exerciseId: { type: 'integer' }, kg: { type: 'number' }, reps: { type: 'integer' }, restSec: { type: ['integer', 'null'] }, rir: { type: ['integer', 'null'] } }, ['serieId']),
   },
   {
     name: 'set_exercise_rest',
@@ -116,6 +126,16 @@ export const TOOL_DEFS: LlmToolDef[] = [
     parameters: obj({ id: { type: 'integer' } }, ['id']),
   },
   {
+    name: 'get_exercise_history',
+    description: `Consulta (solo lectura) las últimas sesiones de UN ejercicio del usuario por nombre: series de trabajo de cada sesión (kg×cantidad) y el objetivo de hoy calculado con doble progresión. Úsala cuando necesites más historia de la que trae PROGRESIÓN POR EJERCICIO (p. ej. un ejercicio que no aparece ahí o para decidir si cambiarlo). name: nombre del ejercicio (si es ambiguo devuelve los candidatos); sessions: cuántas sesiones, 1 a ${MAX_HISTORY_SESSIONS} (por defecto 5). No cambia ningún dato.`,
+    parameters: obj({ name: { type: 'string' }, sessions: { type: 'integer' } }, ['name']),
+  },
+  {
+    name: 'search_exercises',
+    description: `Busca (solo lectura) en el catálogo COMPLETO del usuario por nombre y/o grupo muscular (devuelve hasta ${MAX_SEARCH_RESULTS} con su exerciseId, medida y si están archivados). Úsala para encontrar un ejercicio concreto o alternativas de un músculo antes de proponerlo. query: texto del nombre; muscleGroupId: id del catálogo de grupos musculares. Indica al menos uno. No cambia ningún dato.`,
+    parameters: obj({ query: { type: 'string' }, muscleGroupId: { type: 'integer' } }, []),
+  },
+  {
     name: 'suggest_replies',
     description: `Muestra al usuario botones de respuesta rápida bajo tu mensaje. Llámala AL FINAL del turno (tras tu texto) cuando propongas algo que necesita su confirmación o una elección. options: de 2 a 4 respuestas cortas en español (máximo ${MAX_QUICK_REPLY_LENGTH} caracteres cada una), tal como las escribiría el usuario; la primera, una confirmación positiva. No cambia ningún dato.`,
     parameters: obj({ options: { type: 'array', items: { type: 'string' } } }, ['options']),
@@ -125,7 +145,7 @@ export const TOOL_DEFS: LlmToolDef[] = [
 // ---------- Contexto y ejecución ----------
 
 export interface ToolDeps {
-  addSerie(exerciciId: number, kg: number, reps: number, restSec?: number | null): Promise<{ serieId: number; newPr: boolean; cargaTotal: number }>;
+  addSerie(exerciciId: number, kg: number, reps: number, restSec?: number | null, rir?: number | null): Promise<{ serieId: number; newPr: boolean; cargaTotal: number }>;
   checkPr(exerciciId: number, kg: number): Promise<unknown>;
   updateCargaTotal(entrenoId: number): Promise<{ results?: any[] }>;
 }
@@ -296,7 +316,7 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
             // Sin peso: kg 0 aunque el modelo (o el historial antiguo con un 1 kg de relleno) mande otro valor
             const kg = (medidas.get(s.exerciseId) ?? medidaDe(null)).usaPes ? round1(s.kg) : 0;
             const restSec = s.restSec ?? null;
-            const r = await ctx.deps.addSerie(s.exerciseId, kg, s.reps, restSec);
+            const r = await ctx.deps.addSerie(s.exerciseId, kg, s.reps, restSec, ...(s.rir !== undefined ? [s.rir] : []));
             ctx.state.workoutUpdated = true;
             cargaTotal = r.cargaTotal;
             added.push({ serieId: r.serieId, exerciseId: s.exerciseId, kg, reps: s.reps, restSec, newPr: r.newPr });
@@ -327,6 +347,11 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
         const restSec = p.data.restSec === undefined ? (row.DescansoSeg ?? null) : p.data.restSec;
         await ctx.db.prepare('UPDATE Series SET ExerciciId=?, Kg=?, Reps=?, Carga=?, DescansoSeg=? WHERE UserId=? AND SerieId=? AND EntrenoId=?')
           .bind(exerciseId, kg, reps, carga, restSec, ctx.userId, row.SerieId, ctx.entrenoId).run();
+        // rir: ausente = no tocar, null = borrar
+        if (p.data.rir !== undefined) {
+          try { await ctx.db.prepare('UPDATE Series SET Rir=? WHERE UserId=? AND SerieId=?').bind(p.data.rir, ctx.userId, row.SerieId).run(); }
+          catch (e: any) { if (!/no such column:?\s*(Series\.)?Rir/i.test(String(e?.message ?? e))) throw e; console.warn('Series.Rir no existe: aplica la migracion 0019'); }
+        }
         const pr = await ctx.deps.checkPr(exerciseId, kg) as { prUpdated?: boolean; serieId?: number } | undefined;
         // Si cambió de ejercicio, el PR del ejercicio anterior también se recalcula
         if (exerciseId !== row.ExerciciId) await ctx.deps.checkPr(row.ExerciciId, 0);
@@ -424,6 +449,20 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
         if (!p.success) return fail(zodMessage(p.error));
         const done = await deleteMemory(ctx.db, ctx.userId, p.data.id);
         return done ? ok({ id: p.data.id, deleted: true }) : fail('Memoria no encontrada.');
+      }
+
+      case 'get_exercise_history': {
+        const p = getExerciseHistoryInput.safeParse(rawArgs);
+        if (!p.success) return fail(zodMessage(p.error));
+        const memorias = await listActiveMemories(ctx.db, ctx.userId).catch(() => []);
+        const r = await getExerciseHistory(ctx.db as any, ctx.userId, ctx.entrenoId, p.data, memorias);
+        return r.ok ? ok(r.data) : fail(r.error);
+      }
+
+      case 'search_exercises': {
+        const p = searchExercisesInput.safeParse(rawArgs);
+        if (!p.success) return fail(zodMessage(p.error));
+        return ok(await searchExercises(ctx.db as any, ctx.userId, p.data));
       }
 
       case 'suggest_replies': {

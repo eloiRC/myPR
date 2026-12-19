@@ -46,3 +46,9 @@ export const esquemaCon0018 = () => [
   ...esquemaCon0017(),
   ...readFileSync(new URL('../../../migrations/0018_coach_resumenes.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
 ];
+
+/** Esquema con 0014 a 0019 aplicadas (Rir en Series). */
+export const esquemaCon0019 = () => [
+  ...esquemaCon0018(),
+  ...readFileSync(new URL('../../../migrations/0019_series_rir.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
+];
