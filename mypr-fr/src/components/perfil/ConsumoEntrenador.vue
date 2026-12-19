@@ -3,7 +3,7 @@
 // Son ESTIMACIONES (el proveedor factura el coste real). Solo se monta si la cuenta tiene acceso al coach.
 import { ref, computed, onMounted } from 'vue';
 import { apiFetch } from '../../services/api';
-import { usoEsteMes, formatoTokens, formatoEur, formatoUsd, textoConsultas, type ConsumoCoach } from '../../utils/consumoCoach';
+import { usoEsteMes, formatoTokens, formatoEur, formatoUsd, textoConsultas, etiquetaCoste, notaCoste, type ConsumoCoach } from '../../utils/consumoCoach';
 
 const consumo = ref<ConsumoCoach | null>(null);
 const cargando = ref(true);
@@ -35,17 +35,17 @@ onMounted(cargar);
         <div class="bloque">
           <dt>Este mes</dt>
           <dd class="principal">{{ formatoEur(mes.costeEur) }}</dd>
-          <dd class="sec">{{ formatoUsd(mes.costeUsd) }}</dd>
+          <dd class="sec">{{ formatoUsd(mes.costeUsd) }} · {{ etiquetaCoste(mes.costeReal) }}</dd>
           <dd class="sec">{{ textoConsultas(mes.consultas) }} · {{ formatoTokens(mes.tokens) }} tokens</dd>
         </div>
         <div class="bloque">
           <dt>Últimos 60 meses</dt>
           <dd class="principal">{{ formatoEur(consumo.total.costeEur) }}</dd>
-          <dd class="sec">{{ formatoUsd(consumo.total.costeUsd) }}</dd>
+          <dd class="sec">{{ formatoUsd(consumo.total.costeUsd) }} · {{ etiquetaCoste(consumo.total.costeReal) }}</dd>
           <dd class="sec">{{ textoConsultas(consumo.total.consultas) }} · {{ formatoTokens(consumo.total.tokens) }} tokens</dd>
         </div>
       </dl>
-      <p class="nota">Estimación con las tarifas del catálogo y un cambio aproximado a euros: el proveedor factura el coste real.</p>
+      <p class="nota">{{ notaCoste(consumo) }}</p>
     </template>
   </section>
 </template>

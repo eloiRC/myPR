@@ -1,6 +1,6 @@
 // Registro de consumo del entrenador IA por usuario (tabla CoachUsage, migración 0016). Solo cifras, nunca texto.
 // Todas las lecturas van filtradas por UserId: un usuario solo ve sus propias filas.
-import { addUsage, costeUsd, usdAEur, EMPTY_USAGE, findModel, type LlmProvider, type LlmUsage } from './llm';
+import { addUsage, costeRealFiable, costeUsd, usdAEur, EMPTY_USAGE, findModel, type LlmProvider, type LlmUsage } from './llm';
 
 /**
  * NOTA: la cifra es una ESTIMACION por debajo. Un turno que falla a mitad de stream no suma sus tokens (el proveedor sí los cobró)
@@ -43,10 +43,12 @@ export async function registrarUso(db: D1Database, r: RegistroUso): Promise<void
     if (u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheWriteTokens <= 0) return;
     const modelo = findModel(r.modelId);
     if (!modelo) console.warn(`[coach-usage] modelo sin tarifa en el catálogo: ${r.modelId}`);
-    const coste = modelo ? costeUsd(modelo, u) : 0;
+    // Coste real de OpenRouter si cubre todos los turnos. Si no, estimación con el catálogo
+    const real = costeRealFiable(u);
+    const coste = real ? u.costeRealUsd! : modelo ? costeUsd(modelo, u) : 0;
     await db.prepare(
-      'INSERT OR IGNORE INTO CoachUsage (UserId, RequestId, ModelId, Provider, InputTokens, OutputTokens, CacheReadTokens, CacheWriteTokens, Calls, CostUsd, CostEur, Mode, CreatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
-    ).bind(r.userId, r.requestId ?? null, r.modelId, r.provider, u.inputTokens, u.outputTokens, u.cacheReadTokens, u.cacheWriteTokens, r.calls, coste, usdAEur(coste), r.mode ?? null, r.nowSec).run();
+      'INSERT OR IGNORE INTO CoachUsage (UserId, RequestId, ModelId, Provider, InputTokens, OutputTokens, CacheReadTokens, CacheWriteTokens, Calls, CostUsd, CostEur, Mode, CreatedAt, CostReal) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+    ).bind(r.userId, r.requestId ?? null, r.modelId, r.provider, u.inputTokens, u.outputTokens, u.cacheReadTokens, u.cacheWriteTokens, r.calls, coste, usdAEur(coste), r.mode ?? null, r.nowSec, real ? 1 : 0).run();
   } catch (e) {
     console.warn('No se pudo registrar el consumo del coach:', e);
   }
@@ -65,6 +67,8 @@ export interface UsoModelo {
   /** Coste ESTIMADO en USD */
   costeUsd: number;
   costeEur: number;
+  /** true solo si TODAS las filas del grupo traen el coste real del proveedor (si no, es estimado) */
+  costeReal: boolean;
 }
 export interface UsoMes {
   /** YYYY-MM (UTC) */
@@ -73,11 +77,12 @@ export interface UsoMes {
   tokens: number;
   costeUsd: number;
   costeEur: number;
+  costeReal: boolean;
   modelos: UsoModelo[];
 }
 export interface ResumenUso {
   meses: UsoMes[];
-  total: { consultas: number; tokens: number; costeUsd: number; costeEur: number };
+  total: { consultas: number; tokens: number; costeUsd: number; costeEur: number; costeReal: boolean };
 }
 
 export const MESES_MAX = 60;
@@ -93,24 +98,24 @@ export async function leerUso(db: D1Database, userId: number, meses: number, now
   const { results } = await db.prepare(
     `SELECT strftime('%Y-%m', CreatedAt, 'unixepoch') AS mes, ModelId AS modelId, COUNT(*) AS consultas, SUM(Calls) AS llamadas,
             SUM(InputTokens) AS inputTokens, SUM(OutputTokens) AS outputTokens, SUM(CacheReadTokens) AS cacheReadTokens,
-            SUM(CacheWriteTokens) AS cacheWriteTokens, SUM(CostUsd) AS costeUsd, SUM(CostEur) AS costeEur
+            SUM(CacheWriteTokens) AS cacheWriteTokens, SUM(CostUsd) AS costeUsd, SUM(CostEur) AS costeEur, MIN(CostReal) AS costeReal
      FROM CoachUsage WHERE UserId = ? AND CreatedAt >= ? GROUP BY mes, ModelId ORDER BY mes DESC, ModelId ASC`
   ).bind(userId, inicioVentana(nowSec, meses)).all<any>();
   const porMes = new Map<string, UsoMes>();
-  const total = { consultas: 0, tokens: 0, costeUsd: 0, costeEur: 0 };
+  const total = { consultas: 0, tokens: 0, costeUsd: 0, costeEur: 0, costeReal: true };
   for (const r of results ?? []) {
     const tokens = Number(r.inputTokens) + Number(r.outputTokens) + Number(r.cacheReadTokens) + Number(r.cacheWriteTokens);
     const m: UsoModelo = {
       modelId: r.modelId, consultas: Number(r.consultas), llamadas: Number(r.llamadas),
       inputTokens: Number(r.inputTokens), outputTokens: Number(r.outputTokens),
       cacheReadTokens: Number(r.cacheReadTokens), cacheWriteTokens: Number(r.cacheWriteTokens),
-      tokens, costeUsd: Number(r.costeUsd), costeEur: Number(r.costeEur),
+      tokens, costeUsd: Number(r.costeUsd), costeEur: Number(r.costeEur), costeReal: Number(r.costeReal) === 1,
     };
     let mes = porMes.get(r.mes);
-    if (!mes) { mes = { mes: r.mes, consultas: 0, tokens: 0, costeUsd: 0, costeEur: 0, modelos: [] }; porMes.set(r.mes, mes); }
+    if (!mes) { mes = { mes: r.mes, consultas: 0, tokens: 0, costeUsd: 0, costeEur: 0, costeReal: true, modelos: [] }; porMes.set(r.mes, mes); }
     mes.modelos.push(m);
-    mes.consultas += m.consultas; mes.tokens += m.tokens; mes.costeUsd += m.costeUsd; mes.costeEur += m.costeEur;
-    total.consultas += m.consultas; total.tokens += m.tokens; total.costeUsd += m.costeUsd; total.costeEur += m.costeEur;
+    mes.consultas += m.consultas; mes.tokens += m.tokens; mes.costeUsd += m.costeUsd; mes.costeEur += m.costeEur; mes.costeReal &&= m.costeReal;
+    total.consultas += m.consultas; total.tokens += m.tokens; total.costeUsd += m.costeUsd; total.costeEur += m.costeEur; total.costeReal &&= m.costeReal;
   }
   return { meses: [...porMes.values()], total };
 }

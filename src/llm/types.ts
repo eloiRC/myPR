@@ -36,6 +36,10 @@ export interface LlmUsage {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /** Coste REAL en USD que informa el proveedor (OpenRouter: usage.cost). Ausente si el proveedor no lo da. */
+  costeRealUsd?: number;
+  /** true si en algún turno faltó el coste real: el total no es fiable y se trata como estimado */
+  costeRealParcial?: boolean;
 }
 
 export interface LlmInput {
@@ -67,13 +71,28 @@ export interface LlmProvider {
 
 export const EMPTY_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
 
+const sinTokens = (u: LlmUsage) => u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheWriteTokens === 0;
+
+/** ¿El coste real acumulado cubre TODOS los turnos? */
+export const costeRealFiable = (u: LlmUsage): boolean => u.costeRealUsd !== undefined && !u.costeRealParcial;
+
 export function addUsage(a: LlmUsage, b: LlmUsage): LlmUsage {
-  return {
+  const suma: LlmUsage = {
     inputTokens: a.inputTokens + b.inputTokens,
     outputTokens: a.outputTokens + b.outputTokens,
     cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
     cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
   };
+  // Un acumulador vacío no cuenta como «turno sin coste»
+  const aVacio = sinTokens(a) && a.costeRealUsd === undefined;
+  const aTiene = aVacio || costeRealFiable(a);
+  const bTiene = b.costeRealUsd !== undefined && !b.costeRealParcial;
+  if (aTiene && bTiene) suma.costeRealUsd = (aVacio ? 0 : a.costeRealUsd!) + b.costeRealUsd!;
+  else if (a.costeRealUsd !== undefined || b.costeRealUsd !== undefined) {
+    suma.costeRealUsd = (a.costeRealUsd ?? 0) + (b.costeRealUsd ?? 0);
+    suma.costeRealParcial = true;
+  }
+  return suma;
 }
 
 /** Formato único de log de uso para ambos proveedores. */

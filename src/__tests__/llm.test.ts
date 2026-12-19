@@ -281,10 +281,14 @@ describe('modelo elegido por el usuario', () => {
     expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'k' }, 'no-existe').model).toBe('claude-haiku-5-5');
   });
   it('catálogo reducido: Haiku, Luna, Sol low, Grok 4.7 y DeepSeek Flash', () => {
-    expect(MODEL_CATALOG.map(m => m.id)).toEqual(['claude-haiku-5-5', 'gpt-6-luna', 'gpt-6.1-sol-low', 'grok-4.7', 'deepseek-v4.1-flash']);
+    expect(MODEL_CATALOG.map(m => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5', 'gpt-6-luna', 'gpt-6.1-sol-low', 'grok-4.7', 'deepseek-v4.1-flash']);
   });
   it('Haiku va directo y adaptativo con tope medio aunque el global esté apagado', () => {
     expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'a', LLM_THINKING: 'off' }, 'claude-haiku-5-5')).toMatchObject({ provider: 'anthropic', thinking: 'adaptive', effort: 'medium', apiKey: 'a' });
+  });
+  it('Sonnet va directo (Anthropic), adaptativo y esfuerzo medio, y sin coste real en el uso', () => {
+    expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'a' }, 'claude-sonnet-5-5')).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-5-5', thinking: 'adaptive', effort: 'medium' });
+    expect(mapAnthropicUsage({ input_tokens: 1, output_tokens: 1 } as any).costeRealUsd).toBeUndefined();
   });
   it('OpenRouter: Luna al máximo, Sol bajo y DeepSeek automático con su enrutado', () => {
     const env = { OPENROUTER_API_KEY: 'o' };

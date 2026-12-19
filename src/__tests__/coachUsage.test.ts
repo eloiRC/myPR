@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { app } from '../index';
 import { crearD1 } from './helpers/d1Fake';
-import { esquemaCon0016 } from './helpers/esquema';
+import { esquemaCon0017 } from './helpers/esquema';
 import { generateJWT } from '../jwt';
 import { costeUsd, EUR_POR_USD, usdAEur } from '../llm/cost';
 import { findModel } from '../llm/models';
@@ -13,7 +13,7 @@ const AHORA = ts('2026-12-16T12:00:00Z');
 let db: any;
 
 beforeEach(() => {
-  db = crearD1(esquemaCon0016());
+  db = crearD1(esquemaCon0017());
 });
 
 describe('costeUsd', () => {
@@ -21,6 +21,13 @@ describe('costeUsd', () => {
     const m = { inputPrice: 2, outputPrice: 10 };
     const u = { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000, cacheWriteTokens: 1_000_000 };
     expect(costeUsd(m, u)).toBeCloseTo(2 + 10 + 0.2 + 2.5, 10);
+  });
+  it('tarifa de lectura de caché propia del modelo (Sonnet 0,10, Haiku 0,01) y 10 % por defecto', () => {
+    const u = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_000_000, cacheWriteTokens: 0 };
+    expect(costeUsd(findModel('claude-sonnet-5-5')!, u)).toBeCloseTo(0.1, 10);
+    expect(costeUsd(findModel('claude-haiku-5-5')!, u)).toBeCloseTo(0.01, 10);
+    expect(costeUsd(findModel('grok-4.7')!, u)).toBeCloseTo(0.2, 10);
+    expect(costeUsd(findModel('claude-sonnet-5-5')!, { ...u, cacheReadTokens: 0, cacheWriteTokens: 1_000_000 })).toBeCloseTo(2.5, 10);
   });
   it('con el catálogo real y sin uso es 0', () => {
     expect(costeUsd(findModel('claude-haiku-5-5')!, { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(0);
@@ -134,5 +141,48 @@ describe('idempotencia por RequestId', () => {
     const r = { userId: 1, requestId: null, modelId: 'grok-4.7', provider: 'p', usage: uso, calls: 1, nowSec: AHORA };
     await registrarUso(db, r); await registrarUso(db, r);
     expect(await n()).toBe(2);
+  });
+});
+
+describe('coste real de OpenRouter', () => {
+  const u0 = { inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  it('mapOpenAiUsage lee usage.cost solo si es número finito >= 0', async () => {
+    const { mapOpenAiUsage } = await import('../llm/openaiConvert');
+    expect(mapOpenAiUsage({ prompt_tokens: 1, completion_tokens: 1, cost: 0.0123 }).costeRealUsd).toBe(0.0123);
+    expect(mapOpenAiUsage({ prompt_tokens: 1, cost: 0 }).costeRealUsd).toBe(0);
+    for (const mal of [-1, NaN, Infinity, '0.1', null, undefined]) expect(mapOpenAiUsage({ prompt_tokens: 1, cost: mal }).costeRealUsd).toBeUndefined();
+  });
+  it('addUsage suma el real, y lo marca parcial si falta en algún turno', async () => {
+    const { addUsage, EMPTY_USAGE, costeRealFiable } = await import('../llm/types');
+    const a = addUsage(addUsage(EMPTY_USAGE, { ...u0, costeRealUsd: 0.01 }), { ...u0, costeRealUsd: 0.02 });
+    expect(a.costeRealUsd).toBeCloseTo(0.03, 10);
+    expect(costeRealFiable(a)).toBe(true);
+    const p = addUsage(a, u0);
+    expect(costeRealFiable(p)).toBe(false);
+    expect(costeRealFiable(addUsage(addUsage(EMPTY_USAGE, u0), { ...u0, costeRealUsd: 0.5 }))).toBe(false);
+    expect(addUsage(addUsage(EMPTY_USAGE, u0), u0).costeRealUsd).toBeUndefined();
+  });
+  it('registrarUso guarda el real con CostReal=1, o la estimación con 0', async () => {
+    await registrarUso(db, { userId: 1, requestId: 'a', modelId: 'grok-4.7', provider: 'openrouter', usage: { ...u0, costeRealUsd: 0.5 }, calls: 1, nowSec: AHORA });
+    await registrarUso(db, { userId: 1, requestId: 'b', modelId: 'grok-4.7', provider: 'openrouter', usage: u0, calls: 1, nowSec: AHORA });
+    await registrarUso(db, { userId: 1, requestId: 'c', modelId: 'grok-4.7', provider: 'openrouter', usage: { ...u0, costeRealUsd: 0.5, costeRealParcial: true }, calls: 2, nowSec: AHORA });
+    const f = await db.prepare('SELECT RequestId, CostUsd, CostEur, CostReal FROM CoachUsage ORDER BY RequestId').all();
+    const [a, b, c] = f.results;
+    expect(a).toMatchObject({ CostUsd: 0.5, CostReal: 1 });
+    expect(a.CostEur).toBeCloseTo(0.5 * EUR_POR_USD, 10);
+    expect(b.CostReal).toBe(0);
+    expect(c.CostReal).toBe(0);
+    expect(c.CostUsd).toBeCloseTo(b.CostUsd, 10);
+  });
+  it('leerUso: costeReal solo si todas las filas del grupo son reales', async () => {
+    const r = (id: string, modelId: string, real?: number) => registrarUso(db, { userId: 1, requestId: id, modelId, provider: 'p', usage: { ...u0, ...(real === undefined ? {} : { costeRealUsd: real }) }, calls: 1, nowSec: AHORA });
+    await r('1', 'grok-4.7', 0.1); await r('2', 'grok-4.7', 0.2);
+    await r('3', 'gpt-6-luna', 0.1); await r('4', 'gpt-6-luna');
+    await r('5', 'claude-haiku-5-5');
+    const res = await leerUso(db, 1, 1, AHORA);
+    const por = Object.fromEntries(res.meses[0].modelos.map(m => [m.modelId, m.costeReal]));
+    expect(por).toEqual({ 'grok-4.7': true, 'gpt-6-luna': false, 'claude-haiku-5-5': false });
+    expect(res.meses[0].costeReal).toBe(false);
+    expect(res.total.costeReal).toBe(false);
   });
 });

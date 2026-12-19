@@ -77,7 +77,11 @@ export function mapOpenAiFinishReason(reason: string | null | undefined, sawRefu
 export function mapOpenAiUsage(u: any): LlmUsage {
   const prompt = u?.prompt_tokens ?? 0;
   const cached = u?.prompt_tokens_details?.cached_tokens ?? 0;
+  // OpenRouter devuelve en usage.cost los créditos (USD) realmente descontados
+  const cost = u?.cost;
+  const real = typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? { costeRealUsd: cost } : {};
   return {
+    ...real,
     // prompt_tokens incluye lo cacheado: se normaliza a "no cacheado" como hace Anthropic
     inputTokens: Math.max(0, prompt - cached),
     outputTokens: u?.completion_tokens ?? 0,

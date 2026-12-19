@@ -13,6 +13,8 @@ export interface CatalogModel {
   group: string;
   inputPrice: number;
   outputPrice: number;
+  /** USD por 1M tokens de lectura de caché; sin él se asume el 10 % de inputPrice */
+  cacheReadPrice?: number;
   note?: string;
   /** Esfuerzo de razonamiento fijo para este modelo (OpenRouter); sin él se usa el global (LLM_THINKING) */
   effort?: 'low' | 'medium' | 'high' | 'auto';
@@ -41,7 +43,9 @@ const OPENAI_ROUTING: Routing = { order: ['OpenAI'] };
 
 export const MODEL_CATALOG: CatalogModel[] = [
   // Haiku: razonamiento adaptativo con tope medio (en alto agotaba la salida y cortaba la respuesta)
-  { id: 'claude-haiku-5-5', model: 'claude-haiku-5-5', route: 'anthropic', label: 'Claude Haiku 5.5', group: 'Anthropic', inputPrice: 0.1, outputPrice: 0.5, note: 'Razonamiento adaptativo', effort: 'medium', thinking: 'adaptive' },
+  { id: 'claude-haiku-5-5', model: 'claude-haiku-5-5', route: 'anthropic', label: 'Claude Haiku 5.5', group: 'Anthropic', inputPrice: 0.1, outputPrice: 0.5, cacheReadPrice: 0.01, note: 'Razonamiento adaptativo', effort: 'medium', thinking: 'adaptive' },
+  // Sonnet 5.5: 2 / 10 USD por MTok, lectura de caché 0,10 (5 % de la entrada). Sin thinking desactivado ni tool_choice forzado (dan 400)
+  { id: 'claude-sonnet-5-5', model: 'claude-sonnet-5-5', route: 'anthropic', label: 'Claude Sonnet 5.5', group: 'Anthropic', inputPrice: 2, outputPrice: 10, cacheReadPrice: 0.1, note: 'Razonamiento adaptativo · medio', effort: 'medium', thinking: 'adaptive' },
   { id: 'gpt-6-luna', model: 'openai/gpt-6-luna', route: 'openrouter', label: 'GPT-6 Luna', group: 'OpenAI', inputPrice: 0.1, outputPrice: 0.5, note: 'Razonamiento máximo', effort: 'high', routing: OPENAI_ROUTING },
   { id: 'gpt-6.1-sol-low', model: 'openai/gpt-6.1-sol', route: 'openrouter', label: 'GPT-6.1 Sol · low', group: 'OpenAI', inputPrice: 2, outputPrice: 10, note: 'Razonamiento bajo', effort: 'low', routing: OPENAI_ROUTING },
   { id: 'grok-4.7', model: 'x-ai/grok-4.7', route: 'openrouter', label: 'Grok 4.7', group: 'xAI', inputPrice: 2, outputPrice: 6, note: 'Razonamiento por defecto del modelo' },
