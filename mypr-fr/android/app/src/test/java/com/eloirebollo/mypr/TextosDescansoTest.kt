@@ -62,6 +62,12 @@ class TextosDescansoTest {
         assertEquals("En pausa · 1:30", TextosDescanso.textoPublico(corriendo.pausar(t0), t0))
     }
 
+    @Test fun laAccionDeSaltarSeLlamaSaltarYEsLaMismaDelWidget() {
+        assertEquals("Saltar", TextosDescanso.ACCION_SALTAR)
+        assertEquals(TextosDescanso.ACCION_SALTAR, TextosWidget.ETIQUETA_SALTAR)
+        assertEquals("com.eloirebollo.mypr.descanso.CERRAR", DescansoReceiver.ACCION_CERRAR)
+    }
+
     @Test fun elAvisoDeFinDiceEjercicioPesoYReps() {
         val (t, x) = TextosDescanso.vistaFin("otro", "texto libre", prox)
         assertEquals("Descanso terminado · Peso muerto", t)

@@ -19,14 +19,14 @@ export function createAnthropicProvider(apiKey: string, model = ANTHROPIC_DEFAUL
       const stream = client.messages.stream({
         model,
         // El razonamiento consume salida: con 8000 Haiku en esfuerzo alto se quedaba sin margen y cortaba la respuesta
-        max_tokens: opts.thinking === 'off' ? input.maxTokens : Math.max(input.maxTokens, 16000),
+        max_tokens: input.maxTokensDuro ?? (opts.thinking === 'off' ? input.maxTokens : Math.max(input.maxTokens, 16000)),
         cache_control: { type: 'ephemeral' },
         ...(opts.thinking === 'off' ? { thinking: { type: 'disabled' as const } } : {}),
         system: toAnthropicSystem(input.system),
         messages: toAnthropicMessages(input.messages) as Anthropic.MessageParam[],
-        tools: toAnthropicTools(input.tools) as Anthropic.Tool[],
-        tool_choice: { type: 'auto' },
-        output_config: { effort: !opts.effort || opts.effort === 'auto' ? 'low' : opts.effort },
+        // Sin herramientas (resúmenes de un solo turno) la API rechaza tool_choice
+        ...(input.tools.length ? { tools: toAnthropicTools(input.tools) as Anthropic.Tool[], tool_choice: { type: 'auto' as const } } : {}),
+        output_config: { effort: input.effort ?? (!opts.effort || opts.effort === 'auto' ? 'low' : opts.effort) },
       });
       stream.on('text', delta => onText(delta));
 

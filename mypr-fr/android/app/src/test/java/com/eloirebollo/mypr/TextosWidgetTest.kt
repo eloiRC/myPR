@@ -107,9 +107,18 @@ class TextosWidgetTest {
     @Test fun descansoEnPausaDiceTiempoYOfreceSeguir() {
         val d = vista(e = corriendo.pausar(t0)).descanso!!
         assertTrue(d.enPausa)
-        assertEquals("En pausa · 1:30", d.textoPausa)
+        assertEquals("Pausa 1:30", d.textoPausa)
         assertEquals(AccionDescansoWidget.SEGUIR, d.accion)
         assertEquals("Seguir", d.etiquetaAccion)
+    }
+
+    @Test fun chipSaltarTieneEtiquetaYDescripcion() {
+        assertEquals("Saltar", TextosWidget.ETIQUETA_SALTAR)
+        assertEquals("Saltar el descanso", TextosWidget.DESCRIPCION_SALTAR)
+        assertEquals(TextosDescanso.ACCION_SALTAR, TextosWidget.ETIQUETA_SALTAR)
+        // Saltar no depende de la acción principal: está en descanso corriendo y en pausa
+        assertFalse(vista(e = corriendo).descanso!!.enPausa)
+        assertTrue(vista(e = corriendo.pausar(t0)).descanso!!.enPausa)
     }
 
     @Test fun descansoYaVencidoNoSeEnsena() {
@@ -136,6 +145,22 @@ class TextosWidgetTest {
         assertTrue(TextosWidget.esBajo(false, 110))
         assertFalse(TextosWidget.esBajo(false, 150))
         assertFalse(TextosWidget.esBajo(false, 0))
+        assertTrue(TextosWidget.esBajo(false, 210)) // layout alto justo: sin ejercicio mientras hay descanso
+        assertFalse(TextosWidget.esBajo(false, 250))
+    }
+
+    @Test fun anchoEstrechoSoloConAnchoConocidoPorDebajoDelUmbral() {
+        assertTrue(TextosWidget.esEstrecho(265))
+        assertFalse(TextosWidget.esEstrecho(340))
+        assertFalse(TextosWidget.esEstrecho(0))
+    }
+
+    @Test fun elLayoutAltoSoloConAltoHolgadoYNoCompacto() {
+        assertTrue(TextosWidget.esAlto(false, 200))
+        assertTrue(TextosWidget.esAlto(false, 260))
+        assertFalse(TextosWidget.esAlto(false, 199))
+        assertFalse(TextosWidget.esAlto(false, 0)) // sin dato: layout normal
+        assertFalse(TextosWidget.esAlto(true, 300)) // compacto manda
     }
 
     @Test fun enUnaSerieElDatoEsElTextoGrande() {

@@ -9,7 +9,7 @@ data class DescansoWidget(
     val enPausa: Boolean,
     /** Instante de fin (reloj de pared) si corre; 0 en pausa */
     val finMs: Long,
-    /** «En pausa · 1:23» (solo en pausa; corriendo lo dibuja el Chronometer) */
+    /** «Pausa 1:23», corto para caber junto a dos chips (solo en pausa; corriendo lo dibuja el Chronometer) */
     val textoPausa: String?,
     val etiquetaAccion: String,
     val accion: AccionDescansoWidget,
@@ -57,6 +57,8 @@ object TextosWidget {
     const val BOTON_EN_COLA = "EN COLA"
     const val ETIQUETA_MAS15 = "+15 s"
     const val ETIQUETA_SEGUIR = "Seguir"
+    const val ETIQUETA_SALTAR = TextosDescanso.ACCION_SALTAR
+    const val DESCRIPCION_SALTAR = "Saltar el descanso"
 
     /** Un «Entreno completado» se enseña como mucho este tiempo. */
     const val COMPLETADO_MAX_MS = 6 * 3_600_000L
@@ -73,8 +75,23 @@ object TextosWidget {
     /** Por debajo de este alto (dp) el 4x2 no cabe con la franja del descanso y la línea secundaria a la vez. */
     const val ALTO_HOLGADO_DP = 130
 
-    /** Poco espacio vertical: compacto, o alto conocido por debajo de ALTO_HOLGADO_DP. */
-    fun esBajo(compacto: Boolean, altoDp: Int): Boolean = compacto || (altoDp in 1 until ALTO_HOLGADO_DP)
+    /** Por debajo de este alto el layout alto oculta el ejercicio mientras corre el descanso (si no, HECHA se sale). */
+    const val ALTO_CON_DETALLE_DP = 250
+
+    /** Poco espacio vertical: compacto, alto conocido por debajo de ALTO_HOLGADO_DP, o layout alto aún justo (< ALTO_CON_DETALLE_DP). */
+    fun esBajo(compacto: Boolean, altoDp: Int): Boolean =
+        compacto || (altoDp in 1 until ALTO_HOLGADO_DP) || (esAlto(compacto, altoDp) && altoDp < ALTO_CON_DETALLE_DP)
+
+    /** Por debajo de este ancho (dp) el layout normal no tiene sitio para cronómetro + «+15 s» + «Saltar»: se omite «+15 s». */
+    const val ANCHO_HOLGADO_DP = 340
+
+    fun esEstrecho(anchoDp: Int): Boolean = anchoDp in 1 until ANCHO_HOLGADO_DP
+
+    /** Desde este alto (dp) el widget usa el layout alto (datos grandes, descanso en panel y HECHA a ancho completo). */
+    const val ALTO_ALTO_DP = 200
+
+    /** Layout alto: no compacto y con alto conocido de ALTO_ALTO_DP o más (sin dato: layout normal). */
+    fun esAlto(compacto: Boolean, altoDp: Int): Boolean = !compacto && altoDp >= ALTO_ALTO_DP
 
     /** Texto grande del widget: en una serie con pesos, el dato (peso × reps); en el resto, el título. */
     fun principal(v: VistaWidget): String = if (v.modo == ModoWidget.SERIE && v.detalle != null) v.detalle else v.titulo
@@ -107,7 +124,7 @@ object TextosWidget {
         if (e == null) return null
         if (e.enPausa) {
             return DescansoWidget(
-                true, 0L, "En pausa · ${EstadoDescanso.formatearMmSs(e.restanteMs(ahora))}", ETIQUETA_SEGUIR, AccionDescansoWidget.SEGUIR,
+                true, 0L, "Pausa ${EstadoDescanso.formatearMmSs(e.restanteMs(ahora))}", ETIQUETA_SEGUIR, AccionDescansoWidget.SEGUIR,
             )
         }
         val fin = e.finMs ?: return null

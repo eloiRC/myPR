@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { X } from 'lucide-vue-next';
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
+import { SkipForward } from 'lucide-vue-next';
 import SegDisplay from './SegDisplay.vue';
 import {
   useRestTimer, restanteMs, progresoEstado, estaPausado, pausarEstado,
@@ -124,6 +124,15 @@ const pulsarCelda = () => {
   else if (terminado.value) cerrar();
   else alternarPausa();
 };
+// Saltar el descanso: mismo cierre que antes (cancela alarma, aviso de fin y notificación; no suena el fin)
+const saltar = async () => {
+  if (!estado.value) return;
+  cerrar();
+  haptico.tick();
+  // El watcher de `estado` borra el anuncio al quedar a null: se escribe después de que corra
+  await nextTick();
+  anuncio.value = 'Descanso saltado';
+};
 const alternarPausa = () => {
   if (!estado.value || terminado.value) return;
   const n = Date.now();
@@ -149,7 +158,7 @@ const alternarPausa = () => {
       :aria-label="!visible ? 'Iniciar descanso' : terminado ? 'Cerrar descanso' : pausado ? `Descanso en pausa, quedan ${texto}. Reanudar` : `Descanso, quedan ${texto}. Pausar`"
       @click="pulsarCelda"
     >
-      <span class="rotulo">{{ terminado ? 'A por la siguiente' : pausado ? 'Descanso · pausa' : 'Descanso' }}</span>
+      <span class="rotulo">{{ terminado ? 'A por la siguiente' : pausado ? 'Pausa' : 'Descanso' }}</span>
       <span class="valor"><SegDisplay :value="textoCelda" :tone="tono" aria-hidden="true" class="seg-valor" /></span>
     </button>
     <template v-if="visible && !terminado">
@@ -157,8 +166,9 @@ const alternarPausa = () => {
         <button type="button" class="rest-btn" aria-label="Sumar 15 segundos" @click="ajustar(PASO_AJUSTE_SEG)">+15</button>
         <button type="button" class="rest-btn" aria-label="Restar 15 segundos" @click="ajustar(-PASO_AJUSTE_SEG)">−15</button>
       </div>
-      <button type="button" class="cerrar" aria-label="Cerrar temporizador de descanso" @click="cerrar">
-        <X :size="16" :stroke-width="2.5" aria-hidden="true" />
+      <button type="button" class="saltar" aria-label="Saltar descanso" @click="saltar">
+        <SkipForward :size="16" :stroke-width="2.5" aria-hidden="true" />
+        <span class="saltar-texto" aria-hidden="true">Saltar</span>
       </button>
     </template>
     <span class="barra" aria-hidden="true"><span class="barra-fill" :style="{ transform: `scaleX(${visible ? fraccionRestante : 0})` }"></span></span>
@@ -182,9 +192,10 @@ const alternarPausa = () => {
 .lectura {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-rows: 1fr 4px;
   min-width: 0;
+  container-type: inline-size;
   background: var(--n0);
   border: 1px solid var(--n3);
   border-radius: var(--radius-md);
@@ -214,6 +225,9 @@ const alternarPausa = () => {
   line-height: 1;
   color: var(--n6);
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .lectura.done .rotulo { color: var(--led-amber); }
 .valor { display: flex; align-items: center; height: var(--rt-valor-h, 1.9rem); }
@@ -240,24 +254,37 @@ const alternarPausa = () => {
 }
 .rest-btn:hover { background: var(--n2); color: var(--n8); }
 
-/* Cerrar: pequeño, en la esquina de la lectura; el área táctil se amplía con ::after */
-.cerrar {
-  position: absolute;
-  top: 0.15rem;
-  right: 3.4rem;
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  background: none;
+/* Saltar: tercera columna de la celda, a toda su altura (≥ 44 px táctiles); icono sobre texto */
+.saltar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-width: 44px;
+  min-height: var(--touch-min, 44px);
+  padding: 0 0.3rem;
+  background: transparent;
   border: none;
-  border-radius: var(--radius-sm);
-  color: var(--n6);
+  border-left: 1px solid var(--n3);
+  color: var(--n7);
   cursor: pointer;
 }
-.cerrar::after { content: ''; position: absolute; inset: -0.5rem; }
-.cerrar:hover { color: var(--n8); }
+.saltar-texto {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.saltar:hover { background: var(--n2); color: var(--n8); }
+/* Celda estrecha (360 px o texto del sistema grande): solo el icono, para no invadir ±15 ni el reloj */
+@container (max-width: 15rem) {
+  .saltar-texto { display: none; }
+  .saltar { min-width: 44px; padding: 0 0.2rem; }
+}
+.principal { overflow: hidden; }
 
 .barra { grid-column: 1 / -1; display: block; background: var(--n2); }
 .barra-fill { display: block; height: 100%; background: var(--n7); transform-origin: left center; transition: transform 0.25s linear; }

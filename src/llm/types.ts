@@ -52,6 +52,10 @@ export interface LlmInput {
   messages: LlmMessage[];
   tools: LlmToolDef[];
   maxTokens: number;
+  /** Solo resúmenes de un turno: esfuerzo de razonamiento que sustituye al del modelo. El chat no lo usa */
+  effort?: 'low' | 'medium' | 'high';
+  /** Solo resúmenes de un turno: tope DURO de tokens de salida (razonamiento incluido), sin el mínimo de 16000 de Anthropic. El chat no lo usa */
+  maxTokensDuro?: number;
 }
 
 export interface LlmTurn {

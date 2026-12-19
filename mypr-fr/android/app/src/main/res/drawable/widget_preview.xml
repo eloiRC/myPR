@@ -10,7 +10,7 @@
         <shape android:shape="rectangle">
             <solid android:color="@color/widget_lima" />
             <corners android:radius="22dp" />
-            <size android:width="88dp" android:height="72dp" />
+            <size android:width="92dp" android:height="72dp" />
         </shape>
     </item>
 </layer-list>

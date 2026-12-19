@@ -29,8 +29,8 @@ export const TOOL_USE_REMINDER = `USO DE HERRAMIENTAS (obligatorio)
 export function toOpenAiMessages(system: LlmInput['system'], messages: LlmMessage[], opts: { toolReminder?: boolean } = {}): OpenAiMessage[] {
   const out: OpenAiMessage[] = [
     { role: 'system', content: opts.toolReminder ? `${system.stable}\n\n${TOOL_USE_REMINDER}` : system.stable },
-    { role: 'system', content: system.volatile },
   ];
+  if (system.volatile.trim()) out.push({ role: 'system', content: system.volatile });
   for (const m of messages) {
     if (m.role === 'user') {
       if (m.text.trim()) out.push({ role: 'user', content: m.text });

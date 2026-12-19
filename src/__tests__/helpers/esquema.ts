@@ -40,3 +40,9 @@ export const esquemaCon0017 = () => [
   ...esquemaCon0016(),
   ...readFileSync(new URL('../../../migrations/0017_coach_usage_real.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
 ];
+
+/** Esquema con 0014 a 0018 aplicadas (CoachSummary). */
+export const esquemaCon0018 = () => [
+  ...esquemaCon0017(),
+  ...readFileSync(new URL('../../../migrations/0018_coach_resumenes.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
+];

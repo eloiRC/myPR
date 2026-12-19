@@ -141,7 +141,8 @@ const leyenda = [0, 1, 2, 3, 4] as const;
 /* Interruptor de vista: carriles ranurados como el del período */
 .ver-tabla:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; }
 
-.rejilla { display: flex; flex-direction: column; gap: 3px; }
+/* Rejilla compacta: las celdas son cuadradas y salen del ancho, así que limitarlo la hace más pequeña (≈ 16 px por celda) */
+.rejilla { display: flex; flex-direction: column; gap: 3px; max-width: 15rem; margin-inline: auto; }
 .fila, .meses { display: grid; grid-template-columns: 1.1rem repeat(12, minmax(0, 1fr)); gap: 3px; align-items: center; }
 .celda { display: block; min-width: 0; }
 .letra { font-family: var(--font-display); font-size: 0.8rem; font-weight: 700; color: var(--n6); text-align: left; line-height: 1; }

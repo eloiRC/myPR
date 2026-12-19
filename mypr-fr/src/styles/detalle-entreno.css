@@ -136,6 +136,24 @@
     white-space: nowrap;
 }
 
+.detalle-entreno .completado-coach {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 0.5rem 0;
+    padding: 0.4rem 0.4rem 0.4rem 0.9rem;
+    background: var(--n1);
+    border: 1px solid var(--led-amber);
+    border-radius: var(--radius-md);
+    color: var(--n8);
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.detalle-entreno .completado-coach .btn { min-height: var(--touch-min); }
+
 /* ---- Series agrupadas por ejercicio ---- */
 .detalle-entreno .grupos {
     display: flex;

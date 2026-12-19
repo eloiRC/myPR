@@ -26,6 +26,7 @@ import MarcadorSesion from '../components/entreno/MarcadorSesion.vue';
 import ModoTarjetas from '../components/entreno/ModoTarjetas.vue';
 import PrToast from '../components/entreno/PrToast.vue';
 import ResumenSesion from '../components/entreno/ResumenSesion.vue';
+import ResumenCoachEntreno from '../components/entreno/ResumenCoachEntreno.vue';
 import DatosEntreno from '../components/entreno/DatosEntreno.vue';
 import NuevoEjercicioSheet from '../components/entreno/NuevoEjercicioSheet.vue';
 import { eliminarConDeshacer, ofrecerDeshacerCola } from '../composables/useDeshacer';
@@ -931,6 +932,12 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
         <button v-if="hechasCount > 0" type="button" class="btn btn-secondary terminar" aria-label="Terminar entreno" @click="showTerminar = true"><Flag :size="18" :stroke-width="2.25" aria-hidden="true" />Terminar</button>
       </div>
 
+      <!-- Entreno completado: acceso al resumen del entrenador IA -->
+      <div v-if="coachHabilitado && entrenoId > 0 && series.length > 0 && hechasCount === series.length" class="completado-coach">
+        <span>Entreno completado</span>
+        <button type="button" class="btn btn-secondary" @click="showTerminar = true">Ver resumen</button>
+      </div>
+
       <!-- MODO LISTA: series agrupadas por ejercicio -->
       <div v-if="modoVisualizacion === 'lista' && series.length > 0" class="grupos">
         <section v-for="g in grupos" :key="g.filas[0].serie.SerieId" class="grupo" :aria-label="nombreEjercicioId(g.ejercicioId)">
@@ -1033,6 +1040,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
 
   <BottomSheet :open="showTerminar" title="Entreno terminado" @close="showTerminar = false">
     <ResumenSesion :resumen="resumen" />
+    <ResumenCoachEntreno v-if="coachHabilitado && entrenoId > 0" :entreno-id="entrenoId" :activo="showTerminar" :comprobar="() => coachDisponible(offline.cola.value, entrenoId)" />
     <template #footer>
       <button type="button" class="btn btn-primary cerrar-resumen" @click="terminar">Volver a entrenos</button>
     </template>

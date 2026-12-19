@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import SegDisplay from '../SegDisplay.vue';
-import { etiquetaRacha, mesAbreviado, reglaRacha } from '../../utils/constancia';
+import { etiquetaRacha, mesAbreviado } from '../../utils/constancia';
 
 // Tres marcadores de la parte alta: racha (semanas), entrenos del mes y récords de los últimos 30 días.
 const props = defineProps<{
@@ -32,7 +32,7 @@ const mes = computed(() => mesAbreviado(props.hoy));
       <SegDisplay :value="prs30" tone="white" :label="`${prs30} ${prs30 === 1 ? 'ejercicio con récord nuevo' : 'ejercicios con récord nuevo'} en 30 días`" class="marc-seg" />
       <span class="marc-sub">Ejercicios</span>
     </div>
-    <p class="marc-regla">{{ reglaRacha(minDias) }}<template v-if="mejorRacha > racha"> · mejor: {{ etiquetaRacha(mejorRacha) }}</template></p>
+    <p v-if="mejorRacha > racha" class="marc-regla">Mejor racha: {{ etiquetaRacha(mejorRacha) }}</p>
   </section>
 </template>
 

@@ -55,7 +55,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingEnd="2dp"
-            android:paddingStart="16dp">
+            android:paddingStart="12dp">
 
             <TextView
                 android:layout_width="0dp"
@@ -63,7 +63,7 @@
                 android:layout_weight="1"
                 android:text="01:23"
                 android:textColor="@color/widget_coral"
-                android:textSize="26sp"
+                android:textSize="24sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -71,19 +71,19 @@
                 android:layout_height="40dp"
                 android:background="@drawable/widget_boton_descanso"
                 android:gravity="center"
-                android:minWidth="64dp"
-                android:paddingEnd="16dp"
-                android:paddingStart="16dp"
-                android:text="+15 s"
+                android:minWidth="48dp"
+                android:paddingEnd="10dp"
+                android:paddingStart="10dp"
+                android:text="Saltar"
                 android:textColor="@color/widget_coral"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
     <LinearLayout
-        android:layout_width="88dp"
-        android:layout_height="72dp"
+        android:layout_width="92dp"
+        android:layout_height="match_parent"
         android:layout_marginStart="12dp"
         android:background="@drawable/widget_boton_hecha"
         android:gravity="center"

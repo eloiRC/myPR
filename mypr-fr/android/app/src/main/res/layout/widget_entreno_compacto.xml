@@ -32,7 +32,8 @@
         <TextView
             android:id="@+id/w_titulo"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="32dp"
+            android:gravity="center_vertical|start"
             android:autoSizeMaxTextSize="22sp"
             android:autoSizeMinTextSize="12sp"
             android:autoSizeStepGranularity="1sp"
@@ -77,6 +78,7 @@
                 android:id="@+id/w_crono"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:fontFeatureSettings="tnum"
                 android:textColor="@color/widget_coral"
                 android:textSize="20sp"
@@ -98,6 +100,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="+15 s"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/w_saltar_descanso"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Saltar"
                 android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>

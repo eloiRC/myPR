@@ -47,7 +47,7 @@ class DescansoReceiver : BroadcastReceiver() {
         val serieVista = intent.data?.lastPathSegment?.toLongOrNull()
         val avisada = DescansoControl.hecha(context.applicationContext, serieVista)
         if (!avisada) return
-        // Sin goAsync: el receptor no se queda ocupado y no frena «+15 s», «Cerrar» ni la alarma de fin. Si el proceso sigue vivo
+        // Sin goAsync: el receptor no se queda ocupado y no frena «+15 s», «Saltar» ni la alarma de fin. Si el proceso sigue vivo
         // (hay plugin al que avisar), el repintado diferido pasa «Marcando…» a «se guardará al abrir MyPR» si JS no confirmó.
         val app = context.applicationContext
         Handler(Looper.getMainLooper()).postDelayed({ DescansoControl.repintar(app) }, OrdenesHecha.PLAZO_JS_MS + 300L)
@@ -55,7 +55,7 @@ class DescansoReceiver : BroadcastReceiver() {
 
     companion object {
         /**
-         * Interruptor para el experimento del Pixel 7: false = HECHA, +15 s y Seguir del WIDGET exigen el móvil desbloqueado
+         * Interruptor para el experimento del Pixel 7: false = HECHA, +15 s, Seguir y Saltar del WIDGET exigen el móvil desbloqueado
          * (como el «Hecha» de la notificación, que usa setAuthenticationRequired); true = se ejecutan aunque esté bloqueado.
          * La notificación no depende de esto. Cambiar la constante y recompilar.
          */

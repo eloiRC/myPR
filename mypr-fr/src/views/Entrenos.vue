@@ -12,6 +12,7 @@ import { refrescarLectura, esFalloDeRed, TEXTO_NECESITA_CONEXION } from '../offl
 import { RETARDO_DESHACER_MS } from '../offline/sync';
 import { DIAS_SNAPSHOT } from '../offline/leer';
 import { useResumenEntrenos } from '../composables/useResumenEntrenos';
+import { useCoachAcceso } from '../composables/useCoachAcceso';
 
 import { ChevronLeft, ChevronRight, Plus, ExternalLink, Trash2 } from 'lucide-vue-next';
 import SegDisplay from '../components/SegDisplay.vue';
@@ -21,8 +22,11 @@ import MarcadoresConstancia from '../components/principal/MarcadoresConstancia.v
 import TiraSemanal from '../components/principal/TiraSemanal.vue';
 import CalendarioConstancia from '../components/principal/CalendarioConstancia.vue';
 import BarrasGrupos from '../components/principal/BarrasGrupos.vue';
+import RevisionSemanal from '../components/principal/RevisionSemanal.vue';
 
 const authStore = useAuthStore();
+// Revisión semanal del entrenador IA: solo con acceso al coach
+const { coachHabilitado } = useCoachAcceso();
 
 // Resumen de constancia (marcadores, semana, calendario y grupos); la lista de abajo sigue por período
 const { resumen, cargando: cargandoResumen, error: errorResumen, cargar: cargarResumen } = useResumenEntrenos();
@@ -307,6 +311,7 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
       <TiraSemanal :hoy="resumen.hoy" :dias="resumen.dias" />
       <CalendarioConstancia :hoy="resumen.hoy" :dias="resumen.dias" />
       <BarrasGrupos :grupos="resumen.grupos" :series-distintas="resumen.seriesDistintas" />
+      <RevisionSemanal v-if="coachHabilitado" />
     </template>
 
     <!-- Lista de entrenos por período -->

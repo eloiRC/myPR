@@ -129,7 +129,7 @@ object DescansoNotificaciones {
 
     /**
      * Notificación en curso: cronómetro en cuenta atrás (lo dibuja SystemUI, sin servicio) o «En pausa».
-     * Con una serie próxima conocida lleva «Hecha» (primera acción), «+15 s» (o «Seguir» en pausa) y «Cerrar».
+     * Con una serie próxima conocida lleva «Hecha» (primera acción), «+15 s» (o «Seguir» en pausa) y «Saltar» (salta el descanso: cierra todo sin aviso de fin).
      *
      * Privacidad: VISIBILITY_PRIVATE + publicVersion. Con el móvil bloqueado solo se ve «Descanso» y el cronómetro,
      * sin ejercicio ni pesos y sin acciones (la versión pública no las lleva) SOLO si el usuario eligió «Ocultar contenido
@@ -192,7 +192,7 @@ object DescansoNotificaciones {
                 }
             }
         }
-        b.addAction(0, "Cerrar", accion(ctx, DescansoReceiver.ACCION_CERRAR, 3))
+        b.addAction(0, TextosDescanso.ACCION_SALTAR, accion(ctx, DescansoReceiver.ACCION_CERRAR, 3))
         b.setPublicVersion(publico.build())
         notificar(ctx, ID_EN_CURSO, b.build())
     }

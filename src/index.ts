@@ -3,13 +3,13 @@ import { logger } from 'hono/logger'
 import { zValidator } from '@hono/zod-validator'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
-import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete, getResumenEntrenos, coachUsageQuery } from './schema'
+import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete, getResumenEntrenos, coachUsageQuery, resumenEntreno, revisionSemanal } from './schema'
 import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie'
 import { COOKIE_SESION, CABECERA_RENOVADO, EMITIR_COOKIE_WEB } from './sesion'
 import { crearSesion, validarSesion, revocarSesion, revocarSesionesDe, claveLogin, loginBloqueado, loginFallido, loginCorrecto } from './sesiones'
 import { resolverDataCliente } from './offline'
-import { calcularResumen } from './resumen'
+import { calcularResumen, diaLocal } from './resumen'
 import { COACH_EXERCISES_SQL } from './coachSql'
 import { cargaDe, columnaMarca, medidaDe, validarSerie, sqlCarga, MEDIDA_DEFECTO, type Medida } from './medidas'
 import { INTERVIEW_PERSONA, INTERVIEW_TOOLS, INTERVIEW_TOOL_DEFS, buildInterviewContext } from './coachInterview'
@@ -19,6 +19,7 @@ import { convertHistory } from './llm/history'
 import { executeTool, TOOL_DEFS, TERMINAL_TOOLS, type ToolContext } from './coachTools'
 import { COACH_PERSONA, buildVolatileContext } from './coachPrompt'
 import { medirProveedor, registrarUso, leerUso } from './coachUsage'
+import { resumenEntreno as generarResumenEntreno, revisionSemanal as generarRevisionSemanal, lunesDe, ErrorResumen } from './coachResumen'
 import { listActiveMemories, listAllMemories, insertMemory, updateMemory as updateCoachMemory, deleteMemory as deleteCoachMemory } from './coachMemory'
 import { createOrGetJob, getJob, updateJobText, setJobPhase, finishJob, failJob, normalizeRequestId, shouldFlush, phaseForTool, effectiveJobView, decideJobRun, PHASE_THINKING, PHASE_WRITING, RETRY_ABORT_MESSAGE } from './chatJobs'
 import { analyzeTraining, formatSeriesHoy, type HistoryRow, type ExerciseRow, type SerieHoyRow } from './coachAnalysis'
@@ -466,6 +467,10 @@ app.post('/api/deleteEntreno', zValidator('json', deleteEntreno), async (c) => {
       c.env.DB.prepare('DELETE FROM Entreno WHERE EntrenoId=? AND UserId=?').bind(entrenoId, userId),
       ...prStmts,
     ])
+    // El resumen del entrenador de ese entreno (si lo hay) se borra con él. Fuera del batch: sin la migración 0018 no debe impedir el borrado
+    try {
+      await c.env.DB.prepare("DELETE FROM CoachSummary WHERE UserId=? AND Tipo='entreno' AND Referencia=?").bind(userId, String(entrenoId)).run()
+    } catch (e) { console.warn('No se pudo borrar el resumen del entreno:', e) }
     return c.json({ message: 'Entreno Borrado', entrenoId })
   } catch (error) {
     if (error instanceof HTTPException) throw error
@@ -1062,6 +1067,37 @@ app.get('/api/coach/usage', zValidator('query', coachUsageQuery), async (c) => {
     console.error('Error al leer el consumo del coach:', error);
     throw new HTTPException(500, { message: 'error sql query' });
   }
+});
+
+// Resumen al terminar un entreno y revisión semanal del entrenador IA. Las cifras se calculan en código (coachResumen.ts) y el
+// modelo elegido por el usuario solo las redacta. Idempotentes (CoachSummary): `regenerar` fuerza una redacción nueva, `soloLeer` nunca llama al modelo.
+const resumenCoach = async <T>(c: Context<AppEnv>, trabajo: (userId: number) => Promise<T>) => {
+  const userId = Number(c.get('jwtPayload').UserId);
+  requireCoach(c.env, userId);
+  try {
+    return c.json(await trabajo(userId));
+  } catch (error) {
+    if (error instanceof ErrorResumen) throw new HTTPException(error.status, { message: error.message });
+    if (error instanceof HTTPException) throw error;
+    console.error('Error en el resumen del coach:', error);
+    throw new HTTPException(500, { message: 'error sql query' });
+  }
+};
+
+app.post('/api/coach/resumen-entreno', zValidator('json', resumenEntreno), (c) => {
+  const { entrenoId, regenerar, soloLeer } = c.req.valid('json');
+  return resumenCoach(c as unknown as Context<AppEnv>, (userId) =>
+    generarResumenEntreno({ db: c.env.DB, env: c.env, ahoraSeg: Math.floor(Date.now() / 1000) }, userId, entrenoId, { regenerar, soloLeer }));
+});
+
+app.post('/api/coach/revision-semanal', zValidator('json', revisionSemanal), (c) => {
+  const { lunes, semana, tzOffsetMin, regenerar, soloLeer } = c.req.valid('json');
+  const ahoraSeg = Math.floor(Date.now() / 1000);
+  const offset = tzOffsetMin ?? 0;
+  const lunesActual = lunesDe(diaLocal(ahoraSeg, offset));
+  const objetivo = lunes ?? (semana === 'actual' ? lunesActual : lunesDe(diaLocal(ahoraSeg - 7 * 86400, offset)));
+  return resumenCoach(c as unknown as Context<AppEnv>, (userId) =>
+    generarRevisionSemanal({ db: c.env.DB, env: c.env, ahoraSeg }, userId, objetivo, offset, { regenerar, soloLeer }));
 });
 
 /**

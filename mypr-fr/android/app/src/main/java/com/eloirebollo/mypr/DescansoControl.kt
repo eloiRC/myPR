@@ -250,7 +250,7 @@ object DescansoControl {
         repintar(ctx)
     }
 
-    /** Cierra el descanso (botón «Cerrar» o cierre desde JS): quita todo, incluido el aviso de fin. */
+    /** Cierra el descanso (botón «Saltar» o cierre desde JS): quita todo, incluido el aviso de fin. */
     @Synchronized
     fun cerrar(ctx: Context, avisarAJs: Boolean) {
         limpiar(ctx)

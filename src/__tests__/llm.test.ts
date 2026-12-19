@@ -64,6 +64,10 @@ describe('adaptador Anthropic: conversión', () => {
     expect(sys[1]).toEqual({ type: 'text', text: 'VOL' });
   });
 
+  it('system: sin contexto volátil no se envía un bloque vacío (resúmenes de un turno)', () => {
+    expect(toAnthropicSystem({ stable: 'STABLE', volatile: '' })).toHaveLength(1);
+  });
+
   it('tools: strict e input_schema', () => {
     const t = toAnthropicTools([{ name: 'a', description: 'd', parameters: { type: 'object' } }]);
     expect(t[0]).toEqual({ name: 'a', description: 'd', strict: true, input_schema: { type: 'object' } });
@@ -109,6 +113,11 @@ describe('adaptador OpenAI: conversión', () => {
     const a = toOpenAiMessages({ stable: 'S', volatile: 'v1' }, []);
     const b = toOpenAiMessages({ stable: 'S', volatile: 'v2' }, [{ role: 'user', text: 'x' }]);
     expect(a[0]).toEqual(b[0]);
+  });
+
+  it('sin contexto volátil solo va el mensaje de sistema estable', () => {
+    const m = toOpenAiMessages({ stable: 'S', volatile: ' ' }, [{ role: 'user', text: 'x' }]);
+    expect(m.map((x) => x.role)).toEqual(['system', 'user']);
   });
 
   it('tools como function sin strict', () => {

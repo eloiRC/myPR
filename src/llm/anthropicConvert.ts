@@ -49,10 +49,9 @@ export function toAnthropicTools(tools: LlmToolDef[]) {
 
 /** Bloque estable con breakpoint de caché + bloque volátil después. */
 export function toAnthropicSystem(system: LlmInput['system']) {
-  return [
-    { type: 'text' as const, text: system.stable, cache_control: { type: 'ephemeral' as const } },
-    { type: 'text' as const, text: system.volatile },
-  ];
+  const stable = { type: 'text' as const, text: system.stable, cache_control: { type: 'ephemeral' as const } };
+  // Un bloque de texto vacío da error 400: sin contexto volátil solo va el estable
+  return system.volatile.trim() ? [stable, { type: 'text' as const, text: system.volatile }] : [stable];
 }
 
 export function mapAnthropicStopReason(reason: string | null | undefined): LlmStopReason {

@@ -57,16 +57,16 @@ export function createOpenAiProvider(apiKey: string, model = OPENAI_DEFAULT_MODE
       // Sin temperature/top_p: no se asume soporte para este modelo
       const stream = await client.chat.completions.create({
         model,
-        messages: toOpenAiMessages(input.system, input.messages, { toolReminder: !!opts.baseURL }) as OpenAI.Chat.ChatCompletionMessageParam[],
-        tools: toOpenAiTools(input.tools),
-        tool_choice: 'auto',
-        max_completion_tokens: input.maxTokens,
+        messages: toOpenAiMessages(input.system, input.messages, { toolReminder: !!opts.baseURL && input.tools.length > 0 }) as OpenAI.Chat.ChatCompletionMessageParam[],
+        // Sin herramientas (resúmenes de un solo turno) la API rechaza tools vacío y tool_choice
+        ...(input.tools.length ? { tools: toOpenAiTools(input.tools), tool_choice: 'auto' } : {}),
+        max_completion_tokens: input.maxTokensDuro ?? input.maxTokens,
         stream: true,
         stream_options: { include_usage: true },
         // OpenRouter: solo proveedores que soporten todos los parámetros (herramientas), más las preferencias del modelo
         ...(opts.baseURL ? { provider: openRouterProvider(opts.routing) } : {}),
         // OpenRouter: razonamiento corto cuando se pide respuesta rápida (los modelos sin razonamiento lo ignoran)
-        ...(opts.effort === 'auto' ? {} : opts.effort ? { reasoning: { effort: opts.effort } } : opts.thinking === 'off' ? { reasoning: { effort: 'low' } } : {}),
+        ...(input.effort ? { reasoning: { effort: input.effort } } : opts.effort === 'auto' ? {} : opts.effort ? { reasoning: { effort: opts.effort } } : opts.thinking === 'off' ? { reasoning: { effort: 'low' } } : {}),
       } as OpenAI.Chat.ChatCompletionCreateParamsStreaming);
 
       let text = '';

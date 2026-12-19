@@ -36,7 +36,8 @@
         <TextView
             android:id="@+id/w_titulo"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
+            android:gravity="center_vertical|start"
             android:autoSizeMaxTextSize="28sp"
             android:autoSizeMinTextSize="16sp"
             android:autoSizeStepGranularity="1sp"
@@ -77,17 +78,18 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingEnd="2dp"
-            android:paddingStart="16dp"
+            android:paddingStart="12dp"
             android:visibility="gone">
 
             <Chronometer
                 android:id="@+id/w_crono"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:layout_weight="1"
                 android:fontFeatureSettings="tnum"
                 android:textColor="@color/widget_coral"
-                android:textSize="26sp"
+                android:textSize="24sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -98,7 +100,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="@color/widget_coral"
-                android:textSize="16sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -108,20 +110,36 @@
                 android:layout_height="40dp"
                 android:background="@drawable/widget_boton_descanso"
                 android:gravity="center"
-                android:minWidth="64dp"
-                android:paddingEnd="16dp"
-                android:paddingStart="16dp"
+                android:minWidth="48dp"
+                android:paddingEnd="10dp"
+                android:paddingStart="10dp"
                 android:text="+15 s"
                 android:textColor="@color/widget_coral"
-                android:textSize="14sp"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <!-- Salta el descanso (ACCION_CERRAR, origen=widget): mismo estilo discreto que el chip de al lado -->
+            <TextView
+                android:id="@+id/w_saltar_descanso"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/widget_boton_descanso"
+                android:gravity="center"
+                android:minWidth="48dp"
+                android:paddingEnd="10dp"
+                android:paddingStart="10dp"
+                android:text="Saltar"
+                android:textColor="@color/widget_coral"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/w_hecha"
-        android:layout_width="88dp"
-        android:layout_height="72dp"
+        android:layout_width="84dp"
+        android:layout_height="match_parent"
         android:layout_marginStart="12dp"
         android:background="@drawable/widget_boton_hecha"
         android:gravity="center"

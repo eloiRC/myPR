@@ -13,6 +13,8 @@ data class VistaEnCurso(
 object TextosDescanso {
     /** Con el móvil bloqueado solo se ve esto (más el cronómetro): nada de ejercicio ni pesos. */
     const val TITULO_PUBLICO = "Descanso"
+    /** Acción de la notificación en curso (y del chip del widget): salta el descanso sin aviso de fin */
+    const val ACCION_SALTAR = "Saltar"
     const val COMPLETADO_TITULO = "Entreno completado"
     const val COMPLETADO_TEXTO = "Has hecho todas las series"
     const val COLA = "Hecha · se guardará al abrir MyPR"

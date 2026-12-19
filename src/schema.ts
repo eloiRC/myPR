@@ -276,3 +276,19 @@ export const getResumenEntrenos = z.object({
 export const coachUsageQuery = z.object({
   meses: z.coerce.number().int().min(1).max(60).default(12)
 })
+
+// Resumen del entrenador IA al terminar un entreno (idempotente por entreno). soloLeer: no genera, solo devuelve lo guardado y las cifras
+export const resumenEntreno = z.object({
+  entrenoId: z.number().int().positive(),
+  regenerar: z.boolean().optional(),
+  soloLeer: z.boolean().optional()
+})
+
+// Revisión semanal del entrenador IA. `lunes` (YYYY-MM-DD) o `semana` ('anterior' = la última completa, por defecto; 'actual' = en curso)
+export const revisionSemanal = z.object({
+  lunes: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  semana: z.enum(['actual', 'anterior']).optional(),
+  tzOffsetMin: z.number().int().min(-840).max(840).optional(),
+  regenerar: z.boolean().optional(),
+  soloLeer: z.boolean().optional()
+})
