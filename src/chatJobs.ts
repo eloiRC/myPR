@@ -204,3 +204,18 @@ export async function failJob(db: D1Database, id: string, error: string, workout
   await db.prepare(`UPDATE ChatJobs SET Status = 'error', Phase = NULL, UpdatedAt = ?, Error = ?, WorkoutUpdated = ? WHERE id = ?`)
     .bind(Date.now(), error, workoutUpdated ? 1 : 0, id).run();
 }
+
+/**
+ * Respuestas rápidas de respaldo: los modelos baratos a veces cierran con una pregunta de confirmación
+ * («¿Lo añado tal cual o ajusto algo?») sin llamar a suggest_replies. Si el último párrafo es una pregunta
+ * de confirmación y no hay botones del modelo, se ofrecen unos genéricos.
+ */
+export const RESPUESTAS_RAPIDAS_RESPALDO = ['Sí, adelante', 'Ajusta algo', 'No, gracias'];
+const PREGUNTA_CONFIRMACION = /\b(lo a[ñn]ado|a[ñn]ado|a[ñn]adir|lo hago|lo dejo|lo aplico|aplico|ajusto|te parece|quieres que|procedo|conforme|de acuerdo|te encaja|lo creo|lo cambio)\b/i;
+export function respuestasRapidasRespaldo(texto: string, yaHay?: string[]): string[] | undefined {
+  if (yaHay?.length) return yaHay;
+  const t = texto.trim();
+  if (!t.endsWith('?')) return undefined;
+  const ultimo = t.split(/\n{2,}/).pop() ?? t;
+  return PREGUNTA_CONFIRMACION.test(ultimo) ? RESPUESTAS_RAPIDAS_RESPALDO : undefined;
+}

@@ -25,7 +25,7 @@ import type { LlmProvider } from './llm/types'
 import { medirProveedor, registrarUso, leerUso } from './coachUsage'
 import { resumenEntreno as generarResumenEntreno, revisionSemanal as generarRevisionSemanal, lunesDe, ErrorResumen } from './coachResumen'
 import { listActiveMemories, listAllMemories, insertMemory, updateMemory as updateCoachMemory, deleteMemory as deleteCoachMemory } from './coachMemory'
-import { createOrGetJob, getJob, updateJobText, setJobPhase, finishJob, failJob, normalizeRequestId, shouldFlush, phaseForTool, effectiveJobView, decideJobRun, PHASE_THINKING, PHASE_WRITING, RETRY_ABORT_MESSAGE } from './chatJobs'
+import { createOrGetJob, getJob, updateJobText, setJobPhase, finishJob, failJob, normalizeRequestId, shouldFlush, respuestasRapidasRespaldo, phaseForTool, effectiveJobView, decideJobRun, PHASE_THINKING, PHASE_WRITING, RETRY_ABORT_MESSAGE } from './chatJobs'
 import { incrementosDeMemoria } from './progresion'
 import { SERIE_VALIDA_SQL } from './coachResumen'
 import { analyzeTraining, formatSeriesHoy, type HistoryRow, type ExerciseRow, type SerieHoyRow } from './coachAnalysis'
@@ -1474,7 +1474,7 @@ export async function procesarChatJob(jobId: string, userId: number, payload: Co
     let finalText = result.text.trim();
     if (!finalText) finalText = state.workoutUpdated ? 'Hecho.' : 'No he podido generar una respuesta. Inténtalo de nuevo.';
     finalText += avisoReintento;
-    await finishJob(c.env.DB, jobId, state.workoutUpdated, finalText, state.quickReplies);
+    await finishJob(c.env.DB, jobId, state.workoutUpdated, finalText, respuestasRapidasRespaldo(finalText, state.quickReplies));
 
   } catch (error: any) {
     console.error('❌ Error coach IA:', error);
