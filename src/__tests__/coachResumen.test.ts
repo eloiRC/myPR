@@ -610,3 +610,68 @@ describe('endpoints /api/coach/resumen-entreno y /api/coach/revision-semanal', (
     expect(actual.body.referencia).toBe(lunesDe(new Date().toISOString().slice(0, 10)));
   });
 });
+
+// ---------------------------------------------------------------- bloques (B9)
+import { PROMPT_ENTRENO, PROMPT_ENTRENO_BLOQUE, PROMPT_SEMANA_BLOQUE, type BloqueEntrada } from '../coachResumen';
+
+describe('resúmenes con bloque', () => {
+  const bloqueEnt = (extra: Partial<BloqueEntrada> = {}): BloqueEntrada => ({
+    blockId: 7, version: 2, nombre: 'Base', semana: 3, tipo: 'intensificacion', rir: 1, sesion: 'T', ajuste: { tipo: 'dolor', motivo: 'hombro' },
+    objetivos: new Map([[1, { accion: 'subir_peso', detalle: 'Press banca (ej. 1) · última 80x8 → HOY 82,5x6' }]]), ...extra,
+  });
+  const series = [
+    serie({ ejercicioId: 1, nombre: 'Press banca', kg: 80, reps: 8, planKg: 80, planReps: 8 }),
+    serie({ ejercicioId: 1, nombre: 'Press banca', kg: 80, reps: 8, planKg: 80, planReps: 8 }),
+    serie({ ejercicioId: 2, nombre: 'Remo', kg: 40, reps: 6, planKg: 50, planReps: 10 }),
+    serie({ ejercicioId: 3, nombre: 'Curl', kg: 15, reps: 8 }),
+  ];
+
+  it('sin bloque la salida es idéntica a la de siempre (sin campo bloque ni sufijo en la firma)', () => {
+    const d = analizarEntreno(entradaBase(series));
+    expect(d.bloque).toBeUndefined();
+    expect(d.firma).toBe('4-4-' + d.totales.cargaKg + '-30');
+    expect('bloque' in d).toBe(false);
+    expect(datosParaPromptEntreno(d)).not.toContain('BLOQUE');
+  });
+  it('con bloque: campo bloque, cumplimiento por eje y firma con BlockId y Version', () => {
+    const d = analizarEntreno(entradaBase(series, { bloque: bloqueEnt() }));
+    expect(d.bloque).toMatchObject({ nombre: 'Base', semana: 3, sesion: 'T', ajuste: { tipo: 'dolor' } });
+    expect(d.bloque!.ejes.find(e => e.ejercicioId === 1)!.cumple).toBe(true);
+    expect(d.bloque!.ejes.find(e => e.ejercicioId === 2)!.cumple).toBe(false);
+    expect(d.bloque!.ejes.find(e => e.ejercicioId === 3)!.cumple).toBeNull();
+    expect(d.firma).toMatch(/-b7v2$/);
+    const otraVersion = analizarEntreno(entradaBase(series, { bloque: bloqueEnt({ version: 3 }) }));
+    expect(otraVersion.firma).not.toBe(d.firma);
+  });
+  it('la recomendación de un eje del bloque es su objetivo de progresion.ts', () => {
+    const d = analizarEntreno(entradaBase(series, { bloque: bloqueEnt() }));
+    const rec = d.recomendaciones.find(r => r.ejercicioId === 1)!;
+    expect(rec.accion).toBe('subir_peso');
+    expect(rec.detalle).toContain('HOY 82,5x6');
+    const sin = analizarEntreno(entradaBase(series));
+    expect(sin.recomendaciones.find(r => r.ejercicioId === 1)!.detalle).not.toContain('HOY');
+  });
+  it('el prompt incluye la línea BLOQUE y usa su variante', () => {
+    const d = analizarEntreno(entradaBase(series, { bloque: bloqueEnt() }));
+    const t = datosParaPromptEntreno(d);
+    expect(t).toContain('BLOQUE: «Base», semana 3');
+    expect(t).toContain('ajuste dolor (hombro)');
+    expect(t).toContain('Remo por debajo de lo prescrito');
+    expect(PROMPT_ENTRENO_BLOQUE.startsWith(PROMPT_ENTRENO)).toBe(true);
+    expect(PROMPT_SEMANA_BLOQUE).toContain('BLOQUE');
+  });
+  it('semana: la firma cambia con la versión y la propuesta avisa de la descarga siguiente', () => {
+    const filas: FilaSerie[] = [{ ...filaSemana(1, 'Press', 0, 60, 8, { entrenoId: 1 }), data: ts('2026-12-14T10:00:00Z') }];
+    const ent = (bloque: any) => analizarSemana({ lunes: '2026-12-14', hoy: '2026-12-21', offsetMin: 0, filas, previasAntes: new Map(), nombresGrupo: new Map([[1, 'Pecho']]), primerEntreno: '2026-10-01', ...(bloque ? { bloque } : {}) });
+    const b = { blockId: 7, version: 1, nombre: 'Base', semana: 3, total: 6, tipo: 'acumulacion', rir: 2, sesionesPrevistas: 3, proxima: { n: 4, tipo: 'descarga' } };
+    const sin = ent(undefined);
+    const con = ent(b);
+    expect(sin.bloque).toBeUndefined();
+    expect(sin.firma).not.toContain('-b');
+    expect(con.firma).toMatch(/-b7v1$/);
+    expect(ent({ ...b, version: 2 }).firma).not.toBe(con.firma);
+    expect(con.propuesta[0]).toContain('descarga');
+    expect(sin.propuesta.join(' ')).not.toContain('de descarga');
+    expect(datosParaPromptSemana(con)).toContain('BLOQUE: «Base», semana 3 de 6');
+  });
+});

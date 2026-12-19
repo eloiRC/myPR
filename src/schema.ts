@@ -181,7 +181,10 @@ export const chatGPT = z.object({
   message: z.string().min(1),
   requestId: z.string().optional(),
   // 'entrevista': conversación para conocer al usuario, sin entreno asociado
-  mode: z.enum(['entreno', 'entrevista']).optional(),
+  // 'plan': chat de planificación (bloques), sin entreno abierto
+  mode: z.enum(['entreno', 'entrevista', 'plan']).optional(),
+  // Desplazamiento UTC del cliente en minutos (como Date.getTimezoneOffset con el signo del servidor): fija el día local
+  tzOffsetMin: z.number().int().min(-840).max(840).optional(),
   currentTraining: z.object({
     entreno: z.object({
       EntrenoId: z.number(),
@@ -252,7 +255,7 @@ export const chatGPT = z.object({
     z.object({ role: z.enum(['user', 'assistant']), content: z.string() }),
     z.object({ role: z.enum(['user', 'model']), parts: z.array(z.object({ text: z.string().optional() }).passthrough()) }),
   ])).nullish()
-}).refine(v => v.mode === 'entrevista' || !!v.currentTraining, { message: 'Falta el entreno actual', path: ['currentTraining'] })
+}).refine(v => v.mode === 'entrevista' || v.mode === 'plan' || !!v.currentTraining, { message: 'Falta el entreno actual', path: ['currentTraining'] })
 
 export const memoryList = z.object({})
 
@@ -280,6 +283,14 @@ export const getResumenEntrenos = z.object({
 })
 
 // Consumo del coach IA: ?meses=N (1..60, por defecto 12)
+// Bloques de entrenamiento: lectura del bloque activo y botones Activar / Descartar de la tarjeta de propuesta
+export const blockQuery = z.object({
+  tzOffsetMin: z.coerce.number().int().min(-840).max(840).default(0)
+})
+export const blockProposalAction = z.object({
+  proposalId: z.number().int().positive()
+})
+
 export const coachUsageQuery = z.object({
   meses: z.coerce.number().int().min(1).max(60).default(12)
 })
@@ -288,7 +299,9 @@ export const coachUsageQuery = z.object({
 export const resumenEntreno = z.object({
   entrenoId: z.number().int().positive(),
   regenerar: z.boolean().optional(),
-  soloLeer: z.boolean().optional()
+  soloLeer: z.boolean().optional(),
+  // Desplazamiento UTC del cliente (minutos): fija el día local de los objetivos del bloque
+  tzOffsetMin: z.number().int().min(-840).max(840).optional()
 })
 
 // Revisión semanal del entrenador IA. `lunes` (YYYY-MM-DD) o `semana` ('anterior' = la última completa, por defecto; 'actual' = en curso)

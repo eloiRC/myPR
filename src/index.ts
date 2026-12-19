@@ -3,7 +3,7 @@ import { logger } from 'hono/logger'
 import { zValidator } from '@hono/zod-validator'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
-import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete, getResumenEntrenos, coachUsageQuery, resumenEntreno, revisionSemanal } from './schema'
+import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete, getResumenEntrenos, coachUsageQuery, resumenEntreno, revisionSemanal, blockQuery, blockProposalAction } from './schema'
 import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie'
 import { COOKIE_SESION, CABECERA_RENOVADO, EMITIR_COOKIE_WEB } from './sesion'
@@ -17,7 +17,11 @@ import { createProvider, formatUsage, MODEL_CATALOG, DEFAULT_MODEL_ID, findModel
 import { runToolLoop, type LoopPhaseEvent } from './llm/loop'
 import { convertHistory } from './llm/history'
 import { executeTool, TOOL_DEFS, TERMINAL_TOOLS, type ToolContext } from './coachTools'
-import { COACH_PERSONA, buildVolatileContext } from './coachPrompt'
+import { COACH_PERSONA, buildVolatileContext, renderPlanActivo, renderParaHoy, renderPuntoDePartida } from './coachPrompt'
+import { cargarContextoBloque, type ContextoBloque } from './bloques/contexto'
+import { cargarContextoPlan, confirmarPropuesta, descartarPropuesta, historialCambios, leerPropuesta } from './bloques/db'
+import { construirVistaBloque, vistaSinBloque } from './bloques/vista'
+import type { LlmProvider } from './llm/types'
 import { medirProveedor, registrarUso, leerUso } from './coachUsage'
 import { resumenEntreno as generarResumenEntreno, revisionSemanal as generarRevisionSemanal, lunesDe, ErrorResumen } from './coachResumen'
 import { listActiveMemories, listAllMemories, insertMemory, updateMemory as updateCoachMemory, deleteMemory as deleteCoachMemory } from './coachMemory'
@@ -30,7 +34,7 @@ import { analyzeTraining, formatSeriesHoy, type HistoryRow, type ExerciseRow, ty
 type DbCtx = { env: { DB: D1Database } }
 
 /** Datos que necesita la generación del coach (lo que se encola; el contexto pesado se recarga de D1). */
-type CoachPayload = { message: string; entrenoId: number | null; history: unknown; mode?: 'entreno' | 'entrevista' }
+type CoachPayload = { message: string; entrenoId: number | null; history: unknown; mode?: 'entreno' | 'entrevista' | 'plan'; tzOffsetMin?: number }
 type CoachQueueMessage = { jobId: string; userId: number; payload: CoachPayload }
 
 type Bindings = {
@@ -133,7 +137,14 @@ async function medidaEjercicio(c: DbCtx, userId: number, exerciciId: number): Pr
 const sinColumnaRir = (e: unknown) => /no such column:?\s*(Series\.)?Rir|no column named Rir|has no column named Rir/i.test(String((e as any)?.message ?? e)) 
 
 /** Opciones de la creación de una serie desde una cola offline (todas opcionales: sin ellas el comportamiento es el de siempre). */
-type OpcionesSerie = { clientId?: string; data?: unknown; rir?: number | null }
+type OpcionesSerie = { clientId?: string; data?: unknown; rir?: number | null; planKg?: number | null; planReps?: number | null }
+/** Columna opcional que falta en el esquema (migración 0019 o 0021 sin aplicar), según el mensaje de SQLite */
+const columnaFaltante = (e: unknown): 'Rir' | 'PlanKg' | 'PlanReps' | null => {
+  const m = /(?:no such column:?\s*(?:Series\.)?|no column named\s+)(Rir|PlanKg|PlanReps)/i.exec(String((e as any)?.message ?? e))
+  if (!m) return null
+  const n = m[1].toLowerCase()
+  return n === 'rir' ? 'Rir' : n === 'plankg' ? 'PlanKg' : 'PlanReps'
+}
 
 /** Serie ya existente con ese clientId del usuario (reintento de una creación), con la carga actual de su entreno. */
 async function serieExistente(c: DbCtx, userId: number, clientId: string) {
@@ -153,8 +164,11 @@ async function serieExistente(c: DbCtx, userId: number, clientId: string) {
  */
 async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exerciciId: number, kgEntrada: number, reps: number, descansoSeg: number | null = null, opciones: OpcionesSerie = {}) {
   const clientId = opciones.clientId ?? null
-  // Rir solo entra en el INSERT cuando llega un valor: sin él la sentencia es la de siempre (clientes antiguos y esquema sin 0019)
+  // Rir, PlanKg y PlanReps solo entran en el INSERT cuando llega un valor: sin ellos la sentencia es la de siempre (clientes antiguos y esquema sin 0019/0021)
   const rir = opciones.rir ?? null
+  const extras: [string, number][] = []
+  if (rir !== null) extras.push(['Rir', rir])
+  if (opciones.planKg != null && opciones.planReps != null) extras.push(['PlanKg', opciones.planKg], ['PlanReps', opciones.planReps])
   if (clientId) {
     const previa = await serieExistente(c, userId, clientId)
     if (previa) return previa
@@ -184,14 +198,14 @@ async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exercici
   const updatePrStmt = db.prepare(`UPDATE Exercici SET PR=? WHERE UserId=? AND ExerciciId=? AND ? > ${maxMarcaSql(col)} AND ${noRepetida} RETURNING ExerciciId`)
     .bind(marca, userId, exerciciId, marca, userId, exerciciId, userId, clientId, entrenoId, userId)
   const insertStmt = db.prepare(
-    `INSERT INTO Series (UserId,EntrenoId,ExerciciId,Kg,Reps,Carga,PR,Completada,Data,Orden,DescansoSeg,ClientId${rir !== null ? ',Rir' : ''})
+    `INSERT INTO Series (UserId,EntrenoId,ExerciciId,Kg,Reps,Carga,PR,Completada,Data,Orden,DescansoSeg,ClientId${extras.map(([col]) => `,${col}`).join('')})
      SELECT ?, E.EntrenoId, ?, ?, ?, ?,
        CASE WHEN ? > 0 AND ? >= ${maxMarcaSql(col)} THEN 1 ELSE 0 END,
-       0, ?, (SELECT COALESCE(MAX(Orden), 0) + 1 FROM Series WHERE UserId=? AND EntrenoId=?), ?, ?${rir !== null ? ', ?' : ''}
+       0, ?, (SELECT COALESCE(MAX(Orden), 0) + 1 FROM Series WHERE UserId=? AND EntrenoId=?), ?, ?${extras.map(() => ', ?').join('')}
      FROM Entreno E WHERE E.EntrenoId=? AND E.UserId=?
      ON CONFLICT(UserId, ClientId) WHERE ClientId IS NOT NULL DO NOTHING
      RETURNING SerieId`
-  ).bind(userId, exerciciId, kg, reps, carga, marca, marca, userId, exerciciId, data, userId, entrenoId, descansoSeg, clientId, ...(rir !== null ? [rir] : []), entrenoId, userId)
+  ).bind(userId, exerciciId, kg, reps, carga, marca, marca, userId, exerciciId, data, userId, entrenoId, descansoSeg, clientId, ...extras.map(([, v]) => v), entrenoId, userId)
   const cargaStmt = db.prepare(
     'UPDATE Entreno SET CargaTotal=(SELECT COALESCE(SUM(Carga), 0) FROM Series WHERE UserId=? AND EntrenoId=?) WHERE UserId=? AND EntrenoId=? RETURNING CargaTotal'
   ).bind(userId, entrenoId, userId, entrenoId)
@@ -200,10 +214,12 @@ async function addSerieToDb(c: DbCtx,userId: number, entrenoId: number, exercici
   try {
     lote = await db.batch([resetPrStmt, updatePrStmt, insertStmt, cargaStmt])
   } catch (e) {
-    // Sin la columna Rir (0019 sin aplicar) el lote entero falla y se revierte: se repite sin RIR
-    if (rir !== null && sinColumnaRir(e)) {
-      console.warn('Series.Rir no existe: aplica la migracion 0019. Se guarda la serie sin RIR')
-      return addSerieToDb(c, userId, entrenoId, exerciciId, kgEntrada, reps, descansoSeg, { ...opciones, rir: null })
+    // Sin alguna columna opcional (0019 o 0021 sin aplicar) el lote entero falla y se revierte: se repite sin esa columna
+    const falta = columnaFaltante(e)
+    if (falta && extras.some(([col]) => col === falta)) {
+      console.warn(`Series.${falta} no existe: aplica la migracion pendiente (0019 o 0021). Se guarda la serie sin ese dato`)
+      const sin = falta === 'Rir' ? { rir: null } : { planKg: null, planReps: null }
+      return addSerieToDb(c, userId, entrenoId, exerciciId, kgEntrada, reps, descansoSeg, { ...opciones, ...sin })
     }
     throw e
   }
@@ -1056,7 +1072,7 @@ const requireCoach = (env: Bindings, userId: number | string) => {
 };
 
 const coachHandler = async (c: any) => {
-  const { message, currentTraining, history, requestId: rawRequestId, mode } = await c.req.json();
+  const { message, currentTraining, history, requestId: rawRequestId, mode, tzOffsetMin } = await c.req.json();
   const userId = await c.get('jwtPayload').UserId;
   requireCoach(c.env, userId);
   const requestId = normalizeRequestId(rawRequestId);
@@ -1067,11 +1083,14 @@ const coachHandler = async (c: any) => {
     // Solo viaja lo imprescindible: el contexto pesado (series, historial de entrenos) se recarga de D1
     // al procesar, y los mensajes de cola tienen un límite de 128 KB.
     const entrevista = mode === 'entrevista';
+    const plan = mode === 'plan';
     const payload: CoachPayload = {
       message,
-      entrenoId: entrevista ? null : Number(currentTraining.entreno.EntrenoId),
+      entrenoId: entrevista || plan ? null : Number(currentTraining.entreno.EntrenoId),
       history: Array.isArray(history) ? history.slice(-60) : history,
       ...(entrevista ? { mode: 'entrevista' as const } : {}),
+      ...(plan ? { mode: 'plan' as const } : {}),
+      ...(typeof tzOffsetMin === 'number' ? { tzOffsetMin } : {}),
     };
     let encolado = false;
     if (c.env.COACH_QUEUE) {
@@ -1089,6 +1108,62 @@ const coachHandler = async (c: any) => {
 };
 app.post('/api/coach', zValidator('json', chatGPT), coachHandler);
 app.post('/api/gemini', zValidator('json', chatGPT), coachHandler);
+
+// ---------- Bloques de entrenamiento (plan) ----------
+// Lectura del bloque activo (pantalla Plan) y botones de la tarjeta de propuesta. Mismo acceso que el coach. Sin las migraciones 0020/0021
+// responde { disponible: false, bloque: null }. Las propuestas las crea el coach (propose_block*): aquí solo se confirman o descartan.
+app.get('/api/block', zValidator('query', blockQuery), async (c) => {
+  const userId = Number(c.get('jwtPayload').UserId);
+  requireCoach(c.env, userId);
+  const { tzOffsetMin } = c.req.valid('query');
+  const nowSec = Math.floor(Date.now() / 1000);
+  const hoy = diaLocal(nowSec, tzOffsetMin);
+  try {
+    const memorias = await listActiveMemories(c.env.DB, userId).catch(() => []);
+    const ctx = await cargarContextoBloque(c.env.DB, userId, { hoy, tzOffsetMin, nowSec, memorias });
+    if (!ctx.bloque || !ctx.estado) return c.json(vistaSinBloque(ctx, hoy));
+    const cambios = await historialCambios(c.env.DB, userId, ctx.bloque.blockId);
+    return c.json(construirVistaBloque(ctx, { cambios, hoy }));
+  } catch (error) {
+    console.error('Error al leer el bloque:', error);
+    throw new HTTPException(500, { message: 'error sql query' });
+  }
+});
+
+app.post('/api/block/proposal/confirm', zValidator('json', blockProposalAction), async (c) => {
+  const userId = Number(c.get('jwtPayload').UserId);
+  requireCoach(c.env, userId);
+  const { proposalId } = c.req.valid('json');
+  try {
+    const r = await confirmarPropuesta(c.env.DB, { userId, proposalId, via: 'boton', nowSec: Math.floor(Date.now() / 1000) });
+    if (!r.ok) throw new HTTPException(r.status, { message: r.error });
+    const p = await leerPropuesta(c.env.DB, userId, proposalId);
+    return c.json({ ok: true, estado: 'aplicada', aplicada: true, yaAplicada: r.yaAplicada, tipo: r.tipo, resumen: r.resumen, mensaje: mensajeAplicada(r.tipo, p?.resumen ?? r.resumen) });
+  } catch (error) {
+    if (error instanceof HTTPException) throw error;
+    console.error('Error al confirmar la propuesta:', error);
+    throw new HTTPException(500, { message: 'error sql query' });
+  }
+});
+
+app.post('/api/block/proposal/discard', zValidator('json', blockProposalAction), async (c) => {
+  const userId = Number(c.get('jwtPayload').UserId);
+  requireCoach(c.env, userId);
+  const { proposalId } = c.req.valid('json');
+  try {
+    const r = await descartarPropuesta(c.env.DB, { userId, proposalId, nowSec: Math.floor(Date.now() / 1000) });
+    if (!r.ok) throw new HTTPException(r.status, { message: r.error });
+    return c.json({ ok: true, estado: r.estado, descartada: r.descartada, aplicada: r.estado === 'aplicada', mensaje: r.descartada ? 'Propuesta descartada.' : `La propuesta ya estaba ${r.estado}.` });
+  } catch (error) {
+    if (error instanceof HTTPException) throw error;
+    console.error('Error al descartar la propuesta:', error);
+    throw new HTTPException(500, { message: 'error sql query' });
+  }
+});
+
+const mensajeAplicada = (tipo: 'crear' | 'cambiar' | 'cerrar', resumen: string) =>
+  tipo === 'crear' ? `Bloque activado. ${resumen.split('\n')[0]}` : tipo === 'cerrar' ? 'Bloque cerrado.' : 'Cambio aplicado al plan.';
+
 
 // Consumo propio del entrenador IA por mes y modelo (USD ESTIMADO). Solo las filas del usuario autenticado.
 app.get('/api/coach/usage', zValidator('query', coachUsageQuery), async (c) => {
@@ -1119,9 +1194,9 @@ const resumenCoach = async <T>(c: Context<AppEnv>, trabajo: (userId: number) => 
 };
 
 app.post('/api/coach/resumen-entreno', zValidator('json', resumenEntreno), (c) => {
-  const { entrenoId, regenerar, soloLeer } = c.req.valid('json');
+  const { entrenoId, regenerar, soloLeer, tzOffsetMin } = c.req.valid('json');
   return resumenCoach(c as unknown as Context<AppEnv>, (userId) =>
-    generarResumenEntreno({ db: c.env.DB, env: c.env, ahoraSeg: Math.floor(Date.now() / 1000) }, userId, entrenoId, { regenerar, soloLeer }));
+    generarResumenEntreno({ db: c.env.DB, env: c.env, ahoraSeg: Math.floor(Date.now() / 1000) }, userId, entrenoId, { regenerar, soloLeer, tzOffsetMin }));
 });
 
 app.post('/api/coach/revision-semanal', zValidator('json', revisionSemanal), (c) => {
@@ -1150,24 +1225,34 @@ async function procesarMensajeCola(env: Bindings, body: CoachQueueMessage) {
   await procesarChatJob(body.jobId, body.userId, body.payload, env);
 }
 
-async function procesarChatJob(jobId: string, userId: number, payload: CoachPayload, env: Bindings) {
+/** Modelo al que se reintenta UNA vez la creación de un bloque cuando falla el barato (solo en modo plan) */
+const MODELO_BARATO_PLAN = 'deepseek-v4.1-flash'
+const MODELO_REINTENTO_PLAN = 'deepseek-v4-pro'
+
+export async function procesarChatJob(jobId: string, userId: number, payload: CoachPayload, env: Bindings, opts: { crearProveedor?: (env: Bindings, modelId?: string | null) => LlmProvider } = {}) {
   const { message, history } = payload;
   const entrevista = payload.mode === 'entrevista';
+  const planMode = payload.mode === 'plan';
+  const tzOffsetMin = typeof payload.tzOffsetMin === 'number' ? payload.tzOffsetMin : 0;
+  const crearProveedor = opts.crearProveedor ?? createProvider;
   const entrenoId = payload.entrenoId ?? 0;
   // Contexto mínimo { env } para los helpers que antes recibían el contexto de Hono
   const c: DbCtx & { env: Bindings } = { env };
   // Si falla a mitad, se registra si ya se aplicó algo para que el front refresque
-  const state: { workoutUpdated: boolean; quickReplies?: string[] } = { workoutUpdated: false };
+  const state: ToolContext['state'] = { workoutUpdated: false };
   // Tiempos para diagnosticar la latencia percibida (se registran al final del job)
   const t0 = Date.now();
   let tCtx = 0, tFirstText = 0;
   // Uso acumulado del trabajo (todas las vueltas del bucle) para registrarlo al final, también si falla a mitad
   let medidor: ReturnType<typeof medirProveedor> | undefined;
   let modeloUsado: { id: string; provider: string } | undefined;
+  // Segundo intento con otro modelo (solo al crear bloques): su consumo se registra aparte
+  let medidorPro: ReturnType<typeof medirProveedor> | undefined;
+  let modeloPro: { id: string; provider: string } | undefined;
   try {
     // Falla pronto (y en español) si falta la clave del proveedor seleccionado
     const userModel = await c.env.DB.prepare('SELECT LlmModel FROM Users WHERE UserId = ?').bind(userId).first<{ LlmModel: string | null }>();
-    const provider0 = createProvider(c.env, userModel?.LlmModel);
+    const provider0 = crearProveedor(c.env, userModel?.LlmModel);
     medidor = medirProveedor(provider0);
     const provider = medidor.provider;
     // Mismo criterio que resolveModelConfig: un modelo desconocido cae al por defecto
@@ -1179,7 +1264,11 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
     let tools = TOOL_DEFS;
     let toolCtx: ToolContext;
     const nowSec = Math.floor(Date.now() / 1000);
-    const dateLabel = new Date().toLocaleDateString('es-ES');
+    const hoy = diaLocal(nowSec, tzOffsetMin);
+    // Con el desplazamiento del cliente la fecha es la del usuario (el Worker corre en UTC); sin él, como siempre
+    const dateLabel = planMode || typeof payload.tzOffsetMin === 'number'
+      ? `${Number(hoy.slice(8, 10))}/${Number(hoy.slice(5, 7))}/${hoy.slice(0, 4)}`
+      : new Date().toLocaleDateString('es-ES');
 
     if (entrevista) {
       // Entrevista: sin entreno ni análisis; solo la memoria actual y herramientas de memoria
@@ -1200,6 +1289,40 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
           updateCargaTotal: () => Promise.reject(new Error('No hay entreno en la entrevista')),
         },
       };
+    } else if (planMode) {
+      // Chat del plan: sin entreno abierto. Contexto = memoria + análisis + PLAN ACTIVO + PUNTO DE PARTIDA
+      const [coachData, memories, restSettings] = await Promise.all([
+        getCoachData(userId, 0, c),
+        listActiveMemories(c.env.DB, userId),
+        c.env.DB.prepare('SELECT RestTimerEnabled, RestTimerDefaultSec, RestTimerAutoStart FROM Users WHERE UserId = ?').bind(userId).first(),
+      ]);
+      const cb = await contextoBloqueSeguro(c.env.DB, userId, { hoy, tzOffsetMin, nowSec, memorias: memories, ejercicios: coachData.exercises, muscleGroups: coachData.muscleGroups });
+      const bloques: string[] = [renderPlanActivo(cb, hoy)];
+      try {
+        const cp = await cargarContextoPlan(c.env.DB, userId, hoy, nowSec);
+        const n = await c.env.DB.prepare('SELECT COUNT(DISTINCT E.EntrenoId) AS n FROM Entreno E JOIN Series S ON S.UserId = E.UserId AND S.EntrenoId = E.EntrenoId WHERE E.UserId = ? AND E.Data >= ?').bind(userId, nowSec - 28 * 86400).first<{ n: number }>();
+        bloques.push(renderPuntoDePartida(cp, cp.sinHistorial ? null : Number(n?.n ?? 0) / 4));
+      } catch (e) { console.warn('No se pudo cargar el punto de partida del plan:', e); }
+      tCtx = Date.now() - t0;
+      const analysis = analyzeTraining({ ...coachData, incrementos: incrementosDeMemoria(memories), conBloque: !!cb.bloque });
+      system = {
+        stable: COACH_PERSONA,
+        volatile: buildVolatileContext({
+          dateLabel, nowSec, modo: 'plan', memories, muscleGroups: coachData.muscleGroups, analysisText: analysis.text, bloques,
+          restTimer: restSettings ? { enabled: !!restSettings.RestTimerEnabled, defaultSec: Number(restSettings.RestTimerDefaultSec) || 90, autoStart: !!restSettings.RestTimerAutoStart } : undefined,
+        }),
+      };
+      toolCtx = {
+        db: c.env.DB, userId, entrenoId: 0, modo: 'plan', jobId, tzOffsetMin, hoy,
+        validExerciseIds: analysis.validExerciseIds, archivedExerciseIds: analysis.archivedExerciseIds,
+        validMuscleGroupIds: new Set(coachData.muscleGroups.map(g => g.GrupMuscularId)),
+        state,
+        deps: {
+          addSerie: () => Promise.reject(new Error('No hay entreno abierto en el chat del plan')),
+          checkPr: () => Promise.reject(new Error('No hay entreno abierto en el chat del plan')),
+          updateCargaTotal: () => Promise.reject(new Error('No hay entreno abierto en el chat del plan')),
+        },
+      };
     } else {
     const [entreno, coachData, seriesCurrentTraining, memories, restSettings] = await Promise.all([
       c.env.DB.prepare('SELECT EntrenoId, Nom FROM Entreno WHERE EntrenoId = ? AND UserId = ?').bind(entrenoId, userId).first<{ EntrenoId: number; Nom: string | null }>(),
@@ -1211,11 +1334,15 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
     if (!entreno) throw new Error('Entreno no encontrado');
     tCtx = Date.now() - t0;
 
-    const analysis = analyzeTraining({ ...coachData, incrementos: incrementosDeMemoria(memories) });
+    const cb = await contextoBloqueSeguro(c.env.DB, userId, { hoy, tzOffsetMin, nowSec, excluirEntrenoId: entrenoId, memorias: memories, ejercicios: coachData.exercises, muscleGroups: coachData.muscleGroups });
+    const analysis = analyzeTraining({ ...coachData, incrementos: incrementosDeMemoria(memories), conBloque: !!cb.bloque });
+    // Sin bloque ni propuesta pendiente el contexto es el de siempre (nada de «PLAN ACTIVO: ninguno»)
+    const bloquesTexto = cb.disponible && (cb.bloque || cb.propuesta) ? [renderPlanActivo(cb, hoy), renderParaHoy(cb)].filter(Boolean) : [];
 
     const volatile = buildVolatileContext({
       dateLabel,
       nowSec,
+      bloques: bloquesTexto,
       entreno: { EntrenoId: entrenoId, Nom: entreno.Nom || '' },
       seriesToday: seriesCurrentTraining,
       memories,
@@ -1233,12 +1360,16 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
       db: c.env.DB,
       userId,
       entrenoId,
+      modo: 'entreno',
+      jobId,
+      tzOffsetMin,
+      hoy,
       validExerciseIds: analysis.validExerciseIds,
       archivedExerciseIds: analysis.archivedExerciseIds,
       validMuscleGroupIds: new Set(coachData.muscleGroups.map(g => g.GrupMuscularId)),
       state,
       deps: {
-        addSerie: (exerciciId, kg, reps, restSec, rir) => addSerieToDb(c, userId, entrenoId, exerciciId, kg, reps, restSec ?? null, { rir }),
+        addSerie: (exerciciId, kg, reps, restSec, rir, plan) => addSerieToDb(c, userId, entrenoId, exerciciId, kg, reps, restSec ?? null, { rir, planKg: plan?.planKg, planReps: plan?.planReps }),
         checkPr: (exerciciId, kg) => checkPr(c, userId, exerciciId, kg),
         updateCargaTotal: (id) => updateCargaTotal(c, userId, id),
       },
@@ -1267,7 +1398,7 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
     const onPhase = (e: LoopPhaseEvent): Promise<void> | void => {
       if (e.type === 'writing') { currentPhase = PHASE_WRITING; return; }
       // suggest_replies no cambia datos: ni cambia la fase ni cuenta como progreso para los reintentos
-      if (e.type === 'tool' && e.call.name === 'suggest_replies') return;
+      if (e.type === 'tool' && (e.call.name === 'suggest_replies' || e.call.name === 'mark_block_session')) return;
       const label = e.type === 'thinking' ? PHASE_THINKING : phaseForTool(e.call.name, e.call.args);
       const toolStarted = e.type === 'tool';
       // En herramientas siempre se escribe: marca WorkoutUpdated antes de tener efectos (ver decideJobRun)
@@ -1277,8 +1408,8 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
       return flushing;
     };
 
-    const result = await runToolLoop({
-      provider,
+    const ejecutar = (prov: LlmProvider) => runToolLoop({
+      provider: prov,
       input: {
         system,
         messages: [...convertHistory(history), { role: 'user', text: message }],
@@ -1292,7 +1423,38 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
       onText,
       onPhase,
       terminalTools: TERMINAL_TOOLS,
+      maxIterations: planMode ? 6 : undefined,
     });
+
+    // Crear un bloque con el modelo barato (DeepSeek V4.1 Flash) puede fallar: se reintenta UNA vez con V4 Pro solo para esta creación
+    const puedeReintentar = planMode && modeloCat?.id === MODELO_BARATO_PLAN && !!findModel(MODELO_REINTENTO_PLAN);
+    // Un error del proveedor solo justifica el reintento si el usuario pedía crear o cambiar un plan (no un «hola»)
+    const pedidoDePlan = /bloque|planific|program|mesociclo|periodiz|semanas|descarga|plan\b/i.test(message);
+    let avisoReintento = '';
+    const reintentarConPro = async () => {
+      const proProvider = crearProveedor(c.env, MODELO_REINTENTO_PLAN);
+      medidorPro = medirProveedor(proProvider);
+      const pro = findModel(MODELO_REINTENTO_PLAN)!;
+      modeloPro = { id: pro.id, provider: proProvider.name };
+      // El texto del primer intento no vale: el usuario solo ve el del segundo
+      fullText = ''; flushedLength = 0;
+      state.propuestasFallidas = 0;
+      state.quickReplies = undefined;
+      avisoReintento = `\n\n_Nota: ${modeloCat?.label ?? 'tu modelo'} no consiguió preparar el bloque, así que he usado ${pro.label} solo para esta propuesta._`;
+      return ejecutar(medidorPro.provider);
+    };
+    let result: Awaited<ReturnType<typeof ejecutar>>;
+    try {
+      result = await ejecutar(provider);
+    } catch (e) {
+      // Error del proveedor sin ningún efecto todavía: segundo intento con el modelo mayor
+      if (!puedeReintentar || state.workoutUpdated || !((state.propuestasFallidas ?? 0) > 0 || pedidoDePlan)) throw e;
+      console.warn('Fallo del proveedor al planificar; se reintenta con el modelo mayor:', (e as any)?.message ?? e);
+      result = await reintentarConPro();
+    }
+    if (puedeReintentar && !medidorPro && (state.propuestasFallidas ?? 0) > 0 && !(state.propuestasCreadas ?? 0)) {
+      result = await reintentarConPro();
+    }
     await flushing;
 
     console.log(formatUsage(provider.name, provider.model, result.usage), `iterations=${result.iterations} stop=${result.stopReason}`);
@@ -1311,6 +1473,7 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
 
     let finalText = result.text.trim();
     if (!finalText) finalText = state.workoutUpdated ? 'Hecho.' : 'No he podido generar una respuesta. Inténtalo de nuevo.';
+    finalText += avisoReintento;
     await finishJob(c.env.DB, jobId, state.workoutUpdated, finalText, state.quickReplies);
 
   } catch (error: any) {
@@ -1322,14 +1485,28 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
     }
   } finally {
     // Nunca lanza: un fallo al registrar el consumo no rompe la respuesta
-    if (medidor && modeloUsado) {
-      const { usage, calls } = medidor.total();
+    const usos = [{ m: medidor, modelo: modeloUsado, sufijo: '' }, { m: medidorPro, modelo: modeloPro, sufijo: ':pro' }];
+    if (usos.some(u => u.m && u.modelo)) {
       let requestId: string | null = null;
       try {
         requestId = (await env.DB.prepare('SELECT RequestId FROM ChatJobs WHERE id = ?').bind(jobId).first<{ RequestId: string | null }>())?.RequestId ?? null;
       } catch { /* sin RequestId */ }
-      await registrarUso(env.DB, { userId, requestId: requestId ?? jobId, modelId: modeloUsado.id, provider: modeloUsado.provider, usage, calls, mode: entrevista ? 'entrevista' : 'coach', nowSec: Math.floor(Date.now() / 1000) });
+      for (const u of usos) {
+        if (!u.m || !u.modelo) continue;
+        const { usage, calls } = u.m.total();
+        await registrarUso(env.DB, { userId, requestId: `${requestId ?? jobId}${u.sufijo}`, modelId: u.modelo.id, provider: u.modelo.provider, usage, calls, mode: entrevista ? 'entrevista' : planMode ? 'plan' : 'coach', nowSec: Math.floor(Date.now() / 1000) });
+      }
     }
+  }
+}
+
+/** Bloque activo con su estado, sin que un fallo rompa el chat: ante cualquier error el coach sigue sin plan */
+async function contextoBloqueSeguro(db: D1Database, userId: number, o: Parameters<typeof cargarContextoBloque>[2]): Promise<ContextoBloque> {
+  try {
+    return await cargarContextoBloque(db, userId, o);
+  } catch (e) {
+    console.warn('No se pudo cargar el bloque activo:', e);
+    return { disponible: false, bloque: null, propuesta: null, estado: null, semanaObjetivo: null, objetivos: new Map(), ejercicios: new Map(), grupos: new Map() };
   }
 }
 

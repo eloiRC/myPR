@@ -124,7 +124,8 @@ describe('herramientas con segundos y metros', () => {
     const { ctx, calls } = mk(filas);
     const ok = await executeTool(ctx, 'add_sets', { sets: [{ exerciseId: 2, kg: 0, reps: 60 }, { exerciseId: 2, kg: 1, reps: 90 }] });
     expect(ok.isError).toBe(false);
-    expect(calls).toEqual([[2, 0, 60, null], [2, 0, 90, null]]);
+    // 5.º argumento: rir (sin él, undefined); 6.º: lo prescrito (PlanKg/PlanReps)
+    expect(calls).toEqual([[2, 0, 60, null, undefined, { planKg: 0, planReps: 60 }], [2, 0, 90, null, undefined, { planKg: 0, planReps: 90 }]]);
   });
 
   it('edit_set solo de reps sobre una serie antigua con Kg 1 de un ejercicio sin peso funciona y guarda kg 0', async () => {

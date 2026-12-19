@@ -52,3 +52,11 @@ export const esquemaCon0019 = () => [
   ...esquemaCon0018(),
   ...readFileSync(new URL('../../../migrations/0019_series_rir.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
 ];
+
+const sentencias = (archivo: string) => readFileSync(new URL(`../../../migrations/${archivo}`, import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean);
+
+/** Esquema con 0014 a 0020 aplicadas (TrainingBlock y BlockProposal). */
+export const esquemaCon0020 = () => [...esquemaCon0019(), ...sentencias('0020_bloques.sql')];
+
+/** Esquema con 0014 a 0021 aplicadas (Entreno.Block* y Series.PlanKg/PlanReps). */
+export const esquemaCon0021 = () => [...esquemaCon0020(), ...sentencias('0021_entreno_bloque.sql')];

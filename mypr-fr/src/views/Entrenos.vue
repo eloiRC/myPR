@@ -23,6 +23,7 @@ import TiraSemanal from '../components/principal/TiraSemanal.vue';
 import CalendarioConstancia from '../components/principal/CalendarioConstancia.vue';
 import BarrasGrupos from '../components/principal/BarrasGrupos.vue';
 import RevisionSemanal from '../components/principal/RevisionSemanal.vue';
+import TarjetaPlanPortada from '../components/plan/TarjetaPlanPortada.vue';
 
 const authStore = useAuthStore();
 // Revisión semanal del entrenador IA: solo con acceso al coach
@@ -311,6 +312,7 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
       <TiraSemanal :hoy="resumen.hoy" :dias="resumen.dias" />
       <CalendarioConstancia :hoy="resumen.hoy" :dias="resumen.dias" />
       <BarrasGrupos :grupos="resumen.grupos" :series-distintas="resumen.seriesDistintas" />
+      <TarjetaPlanPortada v-if="coachHabilitado" />
       <RevisionSemanal v-if="coachHabilitado" />
     </template>
 

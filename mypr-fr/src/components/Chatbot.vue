@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
+import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick, useId } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { RotateCcw, SendHorizontal, TriangleAlert, RefreshCw } from 'lucide-vue-next';
 import BottomSheet from './BottomSheet.vue';
@@ -11,11 +11,21 @@ import { loadPending, savePending, clearPending, createPollGuard, chatErrorMessa
 import { haptico } from '../native/haptico';
 import { esNativo } from '../native';
 import { notificaciones, decidirAvisoCoach, textoAviso } from '../native/notificaciones';
+import { usePlan } from '../composables/usePlan';
+import TarjetaPropuesta from './plan/TarjetaPropuesta.vue';
+import { desplazamientoLocalMin } from '../utils/constancia';
+import { fechaConDia } from '../utils/bloque';
+import {
+  construirPayloadChat, componerEstadoHoy, sugerenciasPlan, propuestaDeEsteJob, mensajeLocalResolucion, hayBloqueActivo,
+  ESTADO_HOY_DEFECTO, OPCIONES_ENERGIA, OPCIONES_TIEMPO, type EstadoHoy,
+} from '../utils/chatPlan';
 
 // Props
 interface Props {
-  /** 'entrevista': conversación guiada para conocer al usuario (sin entreno asociado) */
-  modo?: 'entreno' | 'entrevista';
+  /** 'entrevista': conversación guiada para conocer al usuario (sin entreno asociado) · 'plan': planificar bloques (sin entreno abierto) */
+  modo?: 'entreno' | 'entrevista' | 'plan';
+  /** Solo modo plan: si hay bloque activo (ajusta las sugerencias); undefined = aún no se sabe */
+  hayBloque?: boolean;
   entrenoId?: number;
   entrenoData?: any;
   series?: any[];
@@ -24,6 +34,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   modo: 'entreno',
+  hayBloque: undefined,
   entrenoId: undefined,
   entrenoData: undefined,
   series: () => [],
@@ -31,8 +42,13 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const esEntrevista = computed(() => props.modo === 'entrevista');
-// Clave del historial y del job en curso: uno por entreno y uno aparte para la entrevista
-const scope = computed(() => (esEntrevista.value ? 'entrevista' : props.entrenoId));
+const esPlan = computed(() => props.modo === 'plan');
+// Clave del historial y del job en curso: uno por entreno y uno aparte para la entrevista y para el plan
+const scope = computed(() => (esEntrevista.value ? 'entrevista' : esPlan.value ? 'plan' : props.entrenoId));
+
+// Plan por bloques: estado compartido con la pantalla Plan y la portada
+const plan = usePlan();
+const bloqueActivo = computed(() => !esPlan.value && !esEntrevista.value && hayBloqueActivo(plan.bloque.value));
 
 // Definir emits
 const emit = defineEmits(['refresh']);
@@ -74,6 +90,7 @@ watch(isLoading, (cargando, antes) => {
 
 // Mensaje de bienvenida
 const welcomeMessage = computed(() => {
+  if (esPlan.value) return 'Aquí planificamos tus bloques: crear uno, ajustar semanas o cambiar ejercicios principales.';
   if (esEntrevista.value) return 'Te hago unas preguntas cortas. Si ya tengo cosas apuntadas de ti, primero las repasamos una a una para confirmarlas, corregirlas o borrarlas; luego completo lo que falte: objetivos, experiencia, días, material, lesiones y preferencias.';
   return 'Conozco tu historial, tus récords y qué músculos llevan más tiempo sin trabajar. Pídeme el entreno de hoy o elige una sugerencia.';
 });
@@ -86,7 +103,18 @@ const QUICK_PROMPTS_ENTRENO = [
   '¿En qué ejercicio estoy estancado?',
   'Hoy estoy cansado, algo ligero',
 ];
-const QUICK_PROMPTS = computed(() => (esEntrevista.value ? QUICK_PROMPTS_ENTREVISTA : QUICK_PROMPTS_ENTRENO));
+const QUICK_PROMPTS = computed(() => {
+  if (esEntrevista.value) return QUICK_PROMPTS_ENTREVISTA;
+  if (esPlan.value) return sugerenciasPlan(props.hayBloque);
+  // Con bloque activo, «el entreno de hoy» se pide con el selector de estado (un toque), no con un chip
+  return bloqueActivo.value ? QUICK_PROMPTS_ENTRENO.filter(p => p !== 'Propón el entreno de hoy') : QUICK_PROMPTS_ENTRENO;
+});
+
+// Selector «¿cómo vienes hoy?»: compone el mensaje en el cliente (sin gastar una pregunta del modelo)
+const estadoHoy = reactive<EstadoHoy>({ ...ESTADO_HOY_DEFECTO });
+const idEstadoHoy = `estado-hoy-${useId()}`;
+const mostrarSelectorHoy = computed(() => bloqueActivo.value && !isLoading.value && (route.query.prompt === 'hoy' || !messages.value.some(m => m.isUser)));
+const enviarEstadoHoy = () => { void sendText(componerEstadoHoy(estadoHoy)); };
 
 // Las sugerencias solo se muestran mientras no haya conversación
 const showQuickPrompts = computed(() => !isLoading.value && !messages.value.some(m => m.isUser));
@@ -105,6 +133,8 @@ const autoResize = () => {
 
 // Al abrir: bienvenida si no hay conversación y scroll al final (sin foco en el campo: no se abre el teclado)
 const onOpened = () => {
+  // El plan se lee al abrir (barato): con bloque activo aparece el selector del día
+  if (!esEntrevista.value) void plan.cargar();
   if (messages.value.length === 0) {
     messages.value.push({ id: Date.now(), text: welcomeMessage.value, isUser: false, timestamp: new Date() });
   }
@@ -246,6 +276,8 @@ const pollJob = async (jobId: string, botMessageId: number): Promise<void> => {
         // Siempre se refresca: es barato y evita páginas desfasadas
         emit('refresh');
         avisarRespuesta(status.fullText);
+        // Si el entrenador cambió algo, puede haber una propuesta del plan: se pinta como tarjeta bajo este mensaje
+        if (status.workoutUpdated && !esEntrevista.value) void revisarPropuesta(jobId, botMessageId);
         break;
       }
       if (status.status === 'error') {
@@ -262,16 +294,42 @@ const pollJob = async (jobId: string, botMessageId: number): Promise<void> => {
   }
 };
 
+// ---- Propuestas del plan (tarjeta bajo el mensaje del job que las creó) ----
+const propuestaMsgId = ref<number | null>(null);
+const errorPropuesta = ref('');
+const revisarPropuesta = async (jobId: string, botMessageId: number) => {
+  await plan.cargar(true);
+  if (!mounted.value) return;
+  errorPropuesta.value = '';
+  propuestaMsgId.value = propuestaDeEsteJob(plan.propuesta.value, jobId) ? botMessageId : null;
+};
+const mensajeLocal = (texto: string) => {
+  messages.value.push({ id: Date.now(), text: texto, isUser: false, timestamp: new Date() });
+  anuncio.value = texto;
+};
+const resolverPropuesta = async (aceptar: boolean) => {
+  const p = plan.propuesta.value;
+  if (!p) return;
+  errorPropuesta.value = '';
+  const r = aceptar ? await plan.confirmar(p) : await plan.descartar(p);
+  if (!r.ok) { errorPropuesta.value = r.mensaje; return; }
+  propuestaMsgId.value = null;
+  // El mensaje entra en el historial local: el modelo lo verá en el siguiente turno
+  const inicio = plan.bloque.value?.fechaInicio ? fechaConDia(plan.bloque.value.fechaInicio) : '';
+  mensajeLocal(mensajeLocalResolucion(p.tipo, aceptar ? 'aplicada' : 'descartada', inicio));
+  emit('refresh');
+};
+
 // Respuesta lista: con la app a la vista, un toque háptico suave; oculta (APK), notificación local que abre este chat
 const avisarRespuesta = (texto: string) => {
   const accion = decidirAvisoCoach({ oculta: document.hidden, nativo: esNativo });
   if (accion === 'haptico') haptico.coach();
   else if (accion === 'notificacion') {
     void notificaciones.mostrarCoach({
-      titulo: esEntrevista.value ? 'Entrevista del entrenador' : 'Tu entrenador ha respondido',
+      titulo: esEntrevista.value ? 'Entrevista del entrenador' : esPlan.value ? 'Plan: tu entrenador ha respondido' : 'Tu entrenador ha respondido',
       // La entrevista habla de salud: nunca se manda su texto a la bandeja
       texto: esEntrevista.value ? 'Respuesta lista' : textoAviso(texto),
-      entrenoId: esEntrevista.value ? undefined : props.entrenoId,
+      entrenoId: esEntrevista.value || esPlan.value ? undefined : props.entrenoId,
     });
   }
 };
@@ -319,6 +377,8 @@ const sendText = async (raw: string) => {
 
   // Al enviar cualquier cosa desaparecen las respuestas rápidas anteriores
   messages.value.forEach(m => { if (m.quickReplies) m.quickReplies = undefined; });
+  // Enviado el estado del día (o cualquier mensaje), ?prompt=hoy ya no hace falta
+  if (route.query.prompt) { const { prompt: _p, ...rest } = route.query; void router.replace({ query: rest }); }
   messages.value.push({ id: Date.now(), text: userMessage, isUser: true, timestamp: new Date() });
   newMessage.value = '';
   nextTick(autoResize);
@@ -328,7 +388,7 @@ const sendText = async (raw: string) => {
   messages.value.push({ id: botMessageId, text: '', isUser: false, timestamp: new Date() });
 
   try {
-    if (!esEntrevista.value && !props.entrenoData) {
+    if (!esEntrevista.value && !esPlan.value && !props.entrenoData) {
       throw new Error('Los datos del entrenamiento no están disponibles. Por favor, espera un momento.');
     }
 
@@ -353,9 +413,9 @@ const sendText = async (raw: string) => {
     // APK: primera vez que se pregunta al entrenador se pide el permiso de notificaciones (solo si aún se puede preguntar)
     if (esNativo) void notificaciones.solicitarPermiso();
     const requestId = crypto.randomUUID();
-    const launch = await apiFetch<{ jobId: string }>('/api/coach', esEntrevista.value
-      ? { message: userMessage, mode: 'entrevista', history, requestId }
-      : { message: userMessage, currentTraining, chatId: null, history, requestId }, { timeoutMs: 60_000 });
+    const launch = await apiFetch<{ jobId: string }>('/api/coach', construirPayloadChat({
+      modo: props.modo, message: userMessage, history, requestId, tzOffsetMin: desplazamientoLocalMin(), currentTraining,
+    }), { timeoutMs: 60_000 });
 
     // Se guarda el job en curso: si se bloquea la pantalla o se cierra la app, se retoma al volver
     savePending(scope.value, { jobId: launch.jobId, botMessageId, requestId, startedAt: Date.now() });
@@ -448,6 +508,8 @@ watch(messages, () => {
 }, { deep: true });
 
 const resetConversation = () => {
+  propuestaMsgId.value = null;
+  errorPropuesta.value = '';
   messages.value = [];
   isFirstMessage.value = true;
   chatGPTService.clearMessages(scope.value);
@@ -472,6 +534,7 @@ const resetConversation = () => {
         <div class="chat-head">
           <h2 :id="titleId" class="chat-title">{{ esEntrevista ? 'Entrevista' : 'Entrenador' }}</h2>
           <span v-if="esEntrevista" class="chat-subtitle">Con tu entrenador</span>
+          <span v-else-if="esPlan" class="chat-subtitle">Plan</span>
           <span v-else-if="entrenoData?.Nom" class="chat-subtitle">{{ entrenoData.Nom }}</span>
         </div>
         <button type="button" class="chat-icon-btn" aria-label="Nueva conversación" title="Nueva conversación" @click="resetConversation">
@@ -507,6 +570,18 @@ const resetConversation = () => {
               <div v-if="statusLine && !awaitingFirstText && message.id === messages[messages.length - 1]?.id" class="phase-status"><span class="led-dot" aria-hidden="true"></span>{{ statusLine }}</div>
             </div>
           </div>
+          <!-- Propuesta del plan creada en este mensaje: nada cambia hasta pulsar el botón -->
+          <div v-if="message.id === propuestaMsgId && plan.propuesta.value" class="propuesta-chat">
+            <TarjetaPropuesta
+              :propuesta="plan.propuesta.value"
+              :nivel="3"
+              :ocupado="plan.resolviendo.value"
+              :sin-red="plan.sinRed.value"
+              @aplicar="resolverPropuesta(true)"
+              @descartar="resolverPropuesta(false)"
+            />
+            <p v-if="errorPropuesta" class="propuesta-error" role="alert">{{ errorPropuesta }}</p>
+          </div>
         </template>
 
         <!-- Respuestas rápidas del coach: solo bajo el último mensaje del bot -->
@@ -527,6 +602,26 @@ const resetConversation = () => {
             <div class="phase-status"><span class="led-dot" aria-hidden="true"></span>{{ statusLine || 'Pensando…' }}</div>
           </div>
         </div>
+
+        <!-- Con bloque activo: estado del día en un toque (energía, tiempo, molestias) -->
+        <form v-if="mostrarSelectorHoy" class="estado-hoy" :aria-labelledby="idEstadoHoy" @submit.prevent="enviarEstadoHoy">
+          <h3 :id="idEstadoHoy" class="estado-hoy-titulo">¿Cómo vienes hoy?</h3>
+          <fieldset class="eh-grupo">
+            <legend>Energía</legend>
+            <label v-for="o in OPCIONES_ENERGIA" :key="o.valor" class="eh-op"><input v-model="estadoHoy.energia" type="radio" name="eh-energia" :value="o.valor" /><span>{{ o.etiqueta }}</span></label>
+          </fieldset>
+          <fieldset class="eh-grupo">
+            <legend>Tiempo</legend>
+            <label v-for="o in OPCIONES_TIEMPO" :key="o.valor" class="eh-op"><input v-model="estadoHoy.tiempo" type="radio" name="eh-tiempo" :value="o.valor" /><span>{{ o.etiqueta }}</span></label>
+          </fieldset>
+          <fieldset class="eh-grupo">
+            <legend>Molestias</legend>
+            <label class="eh-op"><input v-model="estadoHoy.molestias" type="radio" name="eh-molestias" :value="false" /><span>No</span></label>
+            <label class="eh-op"><input v-model="estadoHoy.molestias" type="radio" name="eh-molestias" :value="true" /><span>Sí</span></label>
+          </fieldset>
+          <input v-if="estadoHoy.molestias" v-model="estadoHoy.detalleMolestias" type="text" class="eh-texto" maxlength="200" placeholder="¿Dónde? (opcional)" aria-label="Dónde te molesta" enterkeyhint="send" />
+          <button type="submit" class="chip chip--primary eh-enviar">Proponer el entreno de hoy</button>
+        </form>
 
         <div v-if="showQuickPrompts" class="chips prompts" role="group" aria-label="Sugerencias">
           <button

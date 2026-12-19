@@ -6,6 +6,14 @@ import { restSegOrNoneSchema, rirSchema, REST_MIN_SEG, REST_MAX_SEG } from './sc
 import { cargaDe, medidaDe, validarSerie, etiquetaUnitat, type Medida } from './medidas';
 import { MEMORY_KINDS, MEMORY_STATUSES, MAX_MEMORY_TEXT, deleteMemory, insertMemory, updateMemory, listActiveMemories } from './coachMemory';
 import { getExerciseHistory, searchExercises, MAX_HISTORY_SESSIONS, MAX_SEARCH_RESULTS } from './coachHistorial';
+import { diaLocal } from './resumen';
+import {
+  proposeBlockInput, proposeBlockChangeInput, normalizarPropuesta, aplicarCambio, resumenPlan, resumenCambio, zodErrores, indiceSemanaDe,
+  OBJETIVOS_BLOQUE, TIPOS_SEMANA, PROGRESIONES, TIPOS_AJUSTE, type BloqueMeta,
+} from './bloques/plan';
+import { cargarBloque, cargarContextoPlan, confirmarPropuesta, crearPropuesta, esErrorSinMigracion, historialCambios, marcarSesion, type BloqueFila } from './bloques/db';
+import { cargarContextoBloque } from './bloques/contexto';
+import { construirVistaBloque } from './bloques/vista';
 
 export const MAX_SETS_PER_CALL = 30;
 export const MAX_ACTIVE_MEMORIES = 50;
@@ -65,6 +73,13 @@ export const searchExercisesInput = z.object({
   query: z.string().trim().min(2).max(80).optional(),
   muscleGroupId: idSchema.optional(),
 }).refine(v => v.query !== undefined || v.muscleGroupId !== undefined, { message: 'Indica query o muscleGroupId' });
+export const getBlockInput = z.object({ incluir: z.enum(['semana', 'todo', 'historial']).optional() });
+export const confirmBlockProposalInput = z.object({ proposalId: idSchema });
+export const markBlockSessionInput = z.object({
+  sesion: z.string().trim().min(1).max(10),
+  ajusteTipo: z.enum(TIPOS_AJUSTE).optional(),
+  ajusteMotivo: z.string().trim().transform(t => t.slice(0, 120)).optional(),
+});
 export const MAX_QUICK_REPLY_LENGTH = 40;
 export const suggestRepliesInput = z.object({
   options: z.array(z.string().trim().min(1).max(MAX_QUICK_REPLY_LENGTH)).min(2).max(4),
@@ -140,12 +155,66 @@ export const TOOL_DEFS: LlmToolDef[] = [
     description: `Muestra al usuario botones de respuesta rápida bajo tu mensaje. Llámala AL FINAL del turno (tras tu texto) cuando propongas algo que necesita su confirmación o una elección. options: de 2 a 4 respuestas cortas en español (máximo ${MAX_QUICK_REPLY_LENGTH} caracteres cada una), tal como las escribiría el usuario; la primera, una confirmación positiva. No cambia ningún dato.`,
     parameters: obj({ options: { type: 'array', items: { type: 'string' } } }, ['options']),
   },
+  {
+    name: 'get_block',
+    description: 'Lee (solo lectura) el BLOQUE ACTIVO con más detalle que el contexto: semanas, ejes, sesiones de esta semana, volumen hecho frente a su objetivo, cumplimiento, señales y, con incluir "historial" o "todo", los cambios aplicados. incluir: "semana" (por defecto), "todo" o "historial". Sin bloque activo lo dice. No cambia ningún dato.',
+    parameters: obj({ incluir: { type: 'string', enum: ['semana', 'todo', 'historial'] } }, []),
+  },
+  {
+    name: 'propose_block',
+    description: 'Propone un BLOQUE NUEVO de entrenamiento (3-8 semanas, hasta 12 con fecha de competición). El código valida, completa semanas, RIR y volumen, y escribe el resumen; la app lo muestra con botones Activar y Descartar. NO se activa solo: el usuario confirma con el botón o en su siguiente mensaje. Si falla, devuelve TODOS los errores con su corrección: corrígelos y vuelve a llamarla. sesiones: sesiones tipo (clave de 1-3 caracteres, nombre, grupos musculares y 2-4 ejercicios EJE con su rango de repeticiones). Omite volumen y semanasPersonalizadas salvo que el usuario pida algo concreto. fechaInicio (lunes YYYY-MM-DD) y hyroxFecha son opcionales (null).',
+    parameters: obj({
+      nombre: { type: 'string' },
+      objetivo: { type: 'string', enum: [...OBJETIVOS_BLOQUE] },
+      semanas: { type: 'integer' },
+      diasSemana: { type: 'integer' },
+      fechaInicio: { type: ['string', 'null'] },
+      hyroxFecha: { type: ['string', 'null'] },
+      hyroxCategoria: { type: ['string', 'null'] },
+      sesiones: { type: 'array', items: obj({
+        clave: { type: 'string' }, nombre: { type: 'string' }, grupos: { type: 'array', items: { type: 'integer' } },
+        ejes: { type: 'array', items: obj({ exerciseId: { type: 'integer' }, repsMin: { type: 'integer' }, repsMax: { type: 'integer' }, progresion: { type: 'string', enum: [...PROGRESIONES] }, incrementoKg: { type: 'number' } }, ['exerciseId', 'repsMin', 'repsMax']) },
+      }, ['clave', 'nombre', 'grupos', 'ejes']) },
+      volumen: { type: 'array', items: obj({ grupoId: { type: 'integer' }, min: { type: 'integer' }, max: { type: 'integer' } }, ['grupoId', 'min', 'max']) },
+      semanasPersonalizadas: { type: 'array', items: obj({ n: { type: 'integer' }, tipo: { type: 'string', enum: [...TIPOS_SEMANA] }, rir: { type: 'integer' }, nota: { type: 'string' } }, ['n']) },
+      notas: { type: 'string' },
+      motivo: { type: 'string' },
+    }, ['nombre', 'objetivo', 'semanas', 'diasSemana', 'sesiones', 'motivo']),
+  },
+  {
+    name: 'propose_block_change',
+    description: 'Propone un CAMBIO del bloque activo (no se aplica hasta que el usuario lo confirme con el botón o en su siguiente mensaje). Campos (además de motivo, al menos uno): semanas (solo la actual y futuras: tipo, rir, factorVolumen, nota), volumen (series por semana de un grupo), ejes (cambiar, anadir o quitar un ejercicio eje), desplazarSemanas (1-3: repite la semana actual o la saltada y retrasa el resto), descargaAhora (mete una descarga), diasSemana, hyroxFecha (null la quita) y hyroxCategoria, extenderSemanas, cerrar (completa el bloque antes de tiempo, solo). Adaptar la sesión de HOY no es un cambio del plan: usa mark_block_session.',
+    parameters: obj({
+      motivo: { type: 'string' },
+      semanas: { type: 'array', items: obj({ n: { type: 'integer' }, tipo: { type: 'string', enum: [...TIPOS_SEMANA] }, rir: { type: 'integer' }, factorVolumen: { type: 'number' }, nota: { type: 'string' } }, ['n']) },
+      volumen: { type: 'array', items: obj({ grupoId: { type: 'integer' }, min: { type: 'integer' }, max: { type: 'integer' } }, ['grupoId', 'min', 'max']) },
+      ejes: { type: 'array', items: obj({ accion: { type: 'string', enum: ['cambiar', 'anadir', 'quitar'] }, exerciseId: { type: 'integer' }, nuevoExerciseId: { type: 'integer' }, sesion: { type: 'string' }, repsMin: { type: 'integer' }, repsMax: { type: 'integer' } }, ['accion', 'exerciseId']) },
+      desplazarSemanas: { type: 'integer' },
+      descargaAhora: { type: 'boolean' },
+      diasSemana: { type: 'integer' },
+      hyroxFecha: { type: ['string', 'null'] },
+      hyroxCategoria: { type: ['string', 'null'] },
+      extenderSemanas: { type: 'integer' },
+      cerrar: { type: 'boolean' },
+    }, ['motivo']),
+  },
+  {
+    name: 'confirm_block_proposal',
+    description: 'Aplica una propuesta de bloque (PROPUESTA PENDIENTE del contexto) que el usuario acepta con un mensaje ("sí, actívalo"). Solo funciona con propuestas creadas en una respuesta ANTERIOR: nunca la llames en la misma respuesta en la que propones. Si el usuario toca el botón de la tarjeta, no hace falta llamarla.',
+    parameters: obj({ proposalId: { type: 'integer' } }, ['proposalId']),
+  },
+  {
+    name: 'mark_block_session',
+    description: 'Con un bloque activo, enlaza el entreno actual con su sesión tipo y guarda cómo lo adaptaste hoy. Llámala en el MISMO turno que add_sets. sesion: clave de la sesión tipo, o "libre" si no encaja. ajusteTipo: ninguno, menos_volumen, menos_tiempo, cambio_sesion, sustitucion, dolor, mas_carga u otro; ajusteMotivo: máximo 120 caracteres. Adaptar el día NO es cambiar el plan y no pide confirmación.',
+    parameters: obj({ sesion: { type: 'string' }, ajusteTipo: { type: 'string', enum: [...TIPOS_AJUSTE] }, ajusteMotivo: { type: 'string' } }, ['sesion']),
+  },
 ];
 
 // ---------- Contexto y ejecución ----------
 
 export interface ToolDeps {
-  addSerie(exerciciId: number, kg: number, reps: number, restSec?: number | null, rir?: number | null): Promise<{ serieId: number; newPr: boolean; cargaTotal: number }>;
+  /** plan: kg y cantidad con que el coach crea la serie (Series.PlanKg/PlanReps, para comparar lo prescrito con lo hecho) */
+  addSerie(exerciciId: number, kg: number, reps: number, restSec?: number | null, rir?: number | null, plan?: { planKg: number; planReps: number }): Promise<{ serieId: number; newPr: boolean; cargaTotal: number }>;
   checkPr(exerciciId: number, kg: number): Promise<unknown>;
   updateCargaTotal(entrenoId: number): Promise<{ results?: any[] }>;
 }
@@ -159,7 +228,22 @@ export interface ToolContext {
   archivedExerciseIds?: Set<number>;
   validMuscleGroupIds: Set<number>;
   deps: ToolDeps;
-  state: { workoutUpdated: boolean; /** respuestas rápidas sugeridas (la última llamada gana) */ quickReplies?: string[] };
+  state: {
+    workoutUpdated: boolean;
+    /** respuestas rápidas sugeridas (la última llamada gana) */
+    quickReplies?: string[];
+    /** propose_block / propose_block_change rechazadas por validación en este job y propuestas creadas (para decidir el reintento con otro modelo) */
+    propuestasFallidas?: number;
+    propuestasCreadas?: number;
+  };
+  /** Job del chat en curso: confirm_block_proposal rechaza las propuestas creadas en el mismo job */
+  jobId?: string;
+  /** 'plan': chat de planificación, sin entreno abierto */
+  modo?: 'entreno' | 'plan';
+  /** Desplazamiento UTC del cliente en minutos (día local del usuario) */
+  tzOffsetMin?: number;
+  /** Día local de hoy (YYYY-MM-DD); por defecto se calcula con tzOffsetMin */
+  hoy?: string;
 }
 
 export interface ToolResult { content: string; isError: boolean }
@@ -293,8 +377,20 @@ async function getOwnSet(ctx: ToolContext, serieId: number) {
     .bind(serieId, ctx.userId, ctx.entrenoId).first<any>();
 }
 
+/** Herramientas que necesitan un entreno abierto: en el chat del plan se rechazan (siguen en TOOL_DEFS para no romper la caché) */
+const SOLO_CON_ENTRENO: ReadonlySet<string> = new Set(['add_sets', 'edit_set', 'delete_set', 'update_workout', 'set_exercise_rest', 'mark_block_session']);
+const SIGUIENTE_PASO = 'La app muestra la propuesta con botones. En tu texto explica en 2-4 líneas lo esencial y por qué. NO llames a confirm_block_proposal ahora: el usuario confirma con el botón o en su próximo mensaje.';
+export const MENSAJE_SIN_ENTRENO = 'No hay entreno abierto en el chat del plan. Para entrenar, abre el entreno de hoy desde la pantalla Plan.';
+
+const BLOQUES_NO_DISPONIBLES = 'Los bloques todavía no están disponibles (falta aplicar la migración 0020 o 0021). Dilo al usuario.';
+const SIN_BLOQUE_ACTIVO = 'No hay bloque activo: usa propose_block para crear uno.';
+const diaDe = (ctx: ToolContext) => ctx.hoy ?? diaLocal(Math.floor(Date.now() / 1000), ctx.tzOffsetMin ?? 0);
+const bloqueAMeta = (b: BloqueFila): BloqueMeta => ({ nombre: b.nombre, objetivo: b.objetivo, fechaInicio: b.fechaInicio, fechaFin: b.fechaFin, diasSemana: b.diasSemana, fechaCompeticion: b.fechaCompeticion, categoriaCompeticion: b.categoriaCompeticion });
+const erroresPropuesta = (errores: string[]) => `Errores en la propuesta (corrige TODOS y vuelve a llamar a la herramienta):\n${errores.map(e => `- ${e}`).join('\n')}`;
+
 export async function executeTool(ctx: ToolContext, name: string, rawArgs: unknown): Promise<ToolResult> {
   try {
+    if (ctx.modo === 'plan' && SOLO_CON_ENTRENO.has(name)) return fail(MENSAJE_SIN_ENTRENO);
     switch (name) {
       case 'add_sets': {
         const p = addSetsInput.safeParse(rawArgs);
@@ -316,7 +412,7 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
             // Sin peso: kg 0 aunque el modelo (o el historial antiguo con un 1 kg de relleno) mande otro valor
             const kg = (medidas.get(s.exerciseId) ?? medidaDe(null)).usaPes ? round1(s.kg) : 0;
             const restSec = s.restSec ?? null;
-            const r = await ctx.deps.addSerie(s.exerciseId, kg, s.reps, restSec, ...(s.rir !== undefined ? [s.rir] : []));
+            const r = await ctx.deps.addSerie(s.exerciseId, kg, s.reps, restSec, s.rir, { planKg: kg, planReps: s.reps });
             ctx.state.workoutUpdated = true;
             cargaTotal = r.cargaTotal;
             added.push({ serieId: r.serieId, exerciseId: s.exerciseId, kg, reps: s.reps, restSec, newPr: r.newPr });
@@ -357,7 +453,7 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
         if (exerciseId !== row.ExerciciId) await ctx.deps.checkPr(row.ExerciciId, 0);
         const ct = await ctx.deps.updateCargaTotal(ctx.entrenoId);
         ctx.state.workoutUpdated = true;
-        return ok({ serieId: row.SerieId, exerciseId, kg, reps, restSec, newPr: pr?.serieId === row.SerieId, cargaTotal: ct.results?.[0]?.CargaTotal ?? 0 });
+        return ok({ serieId: row.SerieId, exerciseId, kg, reps, restSec, rir: p.data.rir !== undefined ? p.data.rir : (row.Rir ?? null), newPr: pr?.serieId === row.SerieId, cargaTotal: ct.results?.[0]?.CargaTotal ?? 0 });
       }
 
       case 'set_exercise_rest': {
@@ -465,6 +561,112 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
         return ok(await searchExercises(ctx.db as any, ctx.userId, p.data));
       }
 
+      case 'get_block': {
+        const p = getBlockInput.safeParse(rawArgs);
+        if (!p.success) return fail(zodMessage(p.error));
+        const nowSec = Math.floor(Date.now() / 1000);
+        const memorias = await listActiveMemories(ctx.db, ctx.userId).catch(() => []);
+        const c = await cargarContextoBloque(ctx.db, ctx.userId, { hoy: diaDe(ctx), tzOffsetMin: ctx.tzOffsetMin ?? 0, nowSec, excluirEntrenoId: ctx.entrenoId || null, memorias });
+        if (!c.disponible) return ok({ bloque: null, nota: 'Los bloques todavía no están disponibles.' });
+        if (!c.bloque) return ok({ bloque: null, nota: 'No hay bloque activo. Si el usuario quiere uno, usa propose_block.', propuestaPendiente: c.propuesta ? { proposalId: c.propuesta.proposalId, tipo: c.propuesta.tipo, resumen: c.propuesta.resumen } : null });
+        const cambios = p.data.incluir === 'historial' || p.data.incluir === 'todo' ? await historialCambios(ctx.db, ctx.userId, c.bloque.blockId) : [];
+        return ok(construirVistaBloque(c, { cambios, compacto: true, todasLasSemanas: p.data.incluir === 'todo' }));
+      }
+
+      case 'propose_block': {
+        const p = proposeBlockInput.safeParse(rawArgs);
+        if (!p.success) { ctx.state.propuestasFallidas = (ctx.state.propuestasFallidas ?? 0) + 1; return fail(erroresPropuesta(zodErrores(p.error))); }
+        const nowSec = Math.floor(Date.now() / 1000);
+        let cp;
+        try { cp = await cargarContextoPlan(ctx.db, ctx.userId, diaDe(ctx), nowSec); } catch (e) { if (esErrorSinMigracion(e)) return fail(BLOQUES_NO_DISPONIBLES); throw e; }
+        const r = normalizarPropuesta(p.data, cp);
+        if (!r.ok) { ctx.state.propuestasFallidas = (ctx.state.propuestasFallidas ?? 0) + 1; return fail(erroresPropuesta(r.errores)); }
+        const resumen = resumenPlan(r.plan, r.meta, cp.catalogo, cp.grupos);
+        const avisos = [...r.avisos];
+        try {
+          const activo = (await cargarBloque(ctx.db, ctx.userId, diaDe(ctx), nowSec)).bloque;
+          if (activo) avisos.push(`Ya hay un bloque activo («${activo.nombre}»): al activar este se cerrará el actual.`);
+          const c = await crearPropuesta(ctx.db, { userId: ctx.userId, blockId: null, tipo: 'crear', baseVersion: null, propuesta: { meta: r.meta, plan: r.plan }, resumen, motivo: p.data.motivo, avisos, jobId: ctx.jobId ?? null, nowSec });
+          if (!c.ok) return fail(c.error);
+          ctx.state.workoutUpdated = true; // el cliente consulta GET /api/block y pinta la tarjeta
+          ctx.state.propuestasCreadas = (ctx.state.propuestasCreadas ?? 0) + 1;
+          return ok({ proposalId: c.proposalId, tipo: 'crear', resumen, avisos, siguientePaso: SIGUIENTE_PASO });
+        } catch (e) { if (esErrorSinMigracion(e)) return fail(BLOQUES_NO_DISPONIBLES); throw e; }
+      }
+
+      case 'propose_block_change': {
+        const p = proposeBlockChangeInput.safeParse(rawArgs);
+        if (!p.success) { ctx.state.propuestasFallidas = (ctx.state.propuestasFallidas ?? 0) + 1; return fail(erroresPropuesta(zodErrores(p.error))); }
+        const nowSec = Math.floor(Date.now() / 1000);
+        try {
+          const memorias = await listActiveMemories(ctx.db, ctx.userId).catch(() => []);
+          const c = await cargarContextoBloque(ctx.db, ctx.userId, { hoy: diaDe(ctx), tzOffsetMin: ctx.tzOffsetMin ?? 0, nowSec, excluirEntrenoId: ctx.entrenoId || null, memorias });
+          if (!c.disponible) return fail(BLOQUES_NO_DISPONIBLES);
+          if (!c.bloque || !c.estado) return fail(SIN_BLOQUE_ACTIVO);
+          const cp = await cargarContextoPlan(ctx.db, ctx.userId, diaDe(ctx), nowSec);
+          const plan = c.bloque.plan;
+          const previa = c.estado.idx > 0 ? plan.semanas[c.estado.idx - 1] : undefined;
+          const meta = bloqueAMeta(c.bloque);
+          const r = aplicarCambio({ plan, meta }, p.data, {
+            ...cp, entrenosEstaSemana: c.estado.sesionesHechas,
+            ...(previa && c.estado.semanasSinEntrenos.includes(previa.n) ? { tipoRepetir: previa.tipo } : {}),
+          });
+          if (!r.ok) { ctx.state.propuestasFallidas = (ctx.state.propuestasFallidas ?? 0) + 1; return fail(erroresPropuesta(r.errores)); }
+          const resumen = r.tipo === 'cerrar'
+            ? `Cerrar el bloque «${meta.nombre}» antes de tiempo${c.estado.semana ? ` (semana ${c.estado.semana.n} de ${c.estado.total})` : ''}.`
+            : resumenCambio({ plan, meta }, { plan: r.plan, meta: r.meta }, cp.catalogo, cp.grupos);
+          const g = await crearPropuesta(ctx.db, { userId: ctx.userId, blockId: c.bloque.blockId, tipo: r.tipo, baseVersion: c.bloque.version, propuesta: r.tipo === 'cerrar' ? null : { meta: r.meta, plan: r.plan }, resumen, motivo: p.data.motivo, avisos: r.avisos, jobId: ctx.jobId ?? null, nowSec });
+          if (!g.ok) return fail(g.error);
+          ctx.state.workoutUpdated = true;
+          ctx.state.propuestasCreadas = (ctx.state.propuestasCreadas ?? 0) + 1;
+          return ok({ proposalId: g.proposalId, tipo: r.tipo, resumen, avisos: r.avisos, siguientePaso: SIGUIENTE_PASO });
+        } catch (e) { if (esErrorSinMigracion(e)) return fail(BLOQUES_NO_DISPONIBLES); throw e; }
+      }
+
+      case 'confirm_block_proposal': {
+        const p = confirmBlockProposalInput.safeParse(rawArgs);
+        if (!p.success) return fail(zodMessage(p.error));
+        try {
+          const r = await confirmarPropuesta(ctx.db, { userId: ctx.userId, proposalId: p.data.proposalId, via: { jobId: ctx.jobId ?? '' }, nowSec: Math.floor(Date.now() / 1000) });
+          if (!r.ok) return fail(r.error);
+          ctx.state.workoutUpdated = true;
+          return ok({ aplicada: true, yaAplicada: r.yaAplicada, tipo: r.tipo, resumen: r.resumen });
+        } catch (e) { if (esErrorSinMigracion(e)) return fail(BLOQUES_NO_DISPONIBLES); throw e; }
+      }
+
+      case 'mark_block_session': {
+        const p = markBlockSessionInput.safeParse(rawArgs);
+        if (!p.success) return fail(zodMessage(p.error));
+        if (!ctx.entrenoId) return fail(MENSAJE_SIN_ENTRENO);
+        const hoy = diaDe(ctx);
+        try {
+          const { bloque } = await cargarBloque(ctx.db, ctx.userId, hoy, Math.floor(Date.now() / 1000));
+          if (!bloque) return fail('No hay bloque activo: no hace falta llamarla.');
+          const claves = bloque.plan.sesiones.map(x => x.clave);
+          if (p.data.sesion !== 'libre' && !claves.includes(p.data.sesion)) return fail(`sesion "${p.data.sesion}" no existe. Claves del bloque: ${claves.join(', ')} o "libre".`);
+          const idx = indiceSemanaDe(bloque.plan, hoy);
+          const semana = idx >= 0 ? bloque.plan.semanas[idx].n : 0;
+          const tipo = p.data.ajusteTipo ?? 'ninguno';
+          const ajuste = tipo === 'ninguno' && !p.data.ajusteMotivo ? null : { tipo, ...(p.data.ajusteMotivo ? { motivo: p.data.ajusteMotivo } : {}) };
+          const hecho = await marcarSesion(ctx.db, { userId: ctx.userId, entrenoId: ctx.entrenoId, blockId: bloque.blockId, semana, sesion: p.data.sesion, ajuste });
+          if (!hecho) return fail('Entreno no encontrado.');
+          ctx.state.workoutUpdated = true;
+          // Entrenos de la semana con series (el actual cuenta aunque aún no tenga series hechas)
+          let hechas = 1;
+          if (idx >= 0) {
+            const lunes = bloque.plan.semanas[idx].lunes;
+            const off = (ctx.tzOffsetMin ?? 0) * 60;
+            const ini = Math.floor(Date.parse(lunes + 'T00:00:00Z') / 1000) - off;
+            const { results } = await ctx.db.prepare('SELECT DISTINCT E.EntrenoId AS id FROM Entreno E JOIN Series S ON S.UserId = E.UserId AND S.EntrenoId = E.EntrenoId WHERE E.UserId = ? AND E.Data >= ? AND E.Data < ?')
+              .bind(ctx.userId, ini, ini + 7 * 86400).all<{ id: number }>();
+            const ids = new Set((results ?? []).map(r => Number(r.id)));
+            ids.add(ctx.entrenoId);
+            hechas = ids.size;
+          }
+          return ok({ semana, sesion: p.data.sesion, sesionesSemana: `${hechas} de ${bloque.diasSemana}` });
+        } catch (e) { if (esErrorSinMigracion(e)) return fail(BLOQUES_NO_DISPONIBLES); throw e; }
+      }
+
       case 'suggest_replies': {
         const p = suggestRepliesInput.safeParse(rawArgs);
         if (!p.success) return fail(zodMessage(p.error));
@@ -491,4 +693,6 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
 export const TERMINAL_TOOLS: ReadonlySet<string> = new Set([
   'add_sets', 'edit_set', 'delete_set', 'update_workout', 'set_exercise_rest',
   'save_memory', 'update_memory', 'delete_memory', 'suggest_replies',
+  // Bloques: tras una propuesta la app pinta la tarjeta; get_block NO es terminal (el modelo debe usar lo que lee)
+  'propose_block', 'propose_block_change', 'confirm_block_proposal', 'mark_block_session',
 ]);

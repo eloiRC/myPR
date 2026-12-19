@@ -78,6 +78,10 @@ export function phaseForTool(name: string, args: unknown): string {
     case 'update_memory':
     case 'delete_memory': return 'Actualizando memoria…';
     case 'set_exercise_rest': return 'Ajustando descanso…';
+    case 'get_block': return 'Consultando el plan…';
+    case 'propose_block': return 'Preparando el bloque…';
+    case 'propose_block_change': return 'Preparando el cambio…';
+    case 'confirm_block_proposal': return 'Aplicando el plan…';
     default: return 'Trabajando…';
   }
 }

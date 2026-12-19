@@ -760,3 +760,74 @@ B2, B3 y B4 son puras y pueden ir en paralelo una vez fijados los tipos de B2 (B
 4. **Pestaña «Plan»** en la barra inferior (cuarta pestaña) o solo una tarjeta en la portada que lleve a la pantalla.
 5. **Si DeepSeek Flash falla a menudo al crear bloques** en la evaluación (más de 1 de cada 3 intentos con error), ¿aceptas que el modo plan use DeepSeek V4 Pro solo para la llamada de `propose_block` (~2-3 ¢ por bloque), o prefieres mantener siempre tu modelo aunque tarde más en corregirse?
 6. **Hyrox**: ¿la categoría (Open, Pro, dobles) cambia algo en tu plan (pesos de estación que nos darías tú) o basta con la fecha? ¿Te vale que la puesta a punto se presente como opinión práctica mientras no haya una ficha de evidencia `knowledge/hyrox.md`?
+
+---
+
+## 10. Desviaciones del backend (implementación B1-B9)
+
+Contrato real que implementa el Worker. Lo que no aparece aquí se hizo tal cual el diseño.
+
+### 10.1 Contratos HTTP (para el front)
+
+Todos con `requireCoach` y JWT. Los errores salen como `{ error: true, message }` con su estado.
+
+**`GET /api/block?tzOffsetMin=<min>`** (por defecto 0; el día «de hoy» es el local del cliente). Respuesta `200`:
+
+- Sin migración 0020/0021: `{ disponible: false, bloque: null, estaSemana: null, hoyToca: null, cumplimiento: null, cambios: [], propuestaPendiente: null, hoy }`.
+- Sin bloque activo: igual con `disponible: true` y `propuestaPendiente` si hay una.
+- Con bloque activo:
+  ```
+  { disponible: true,
+    bloque: { id, nombre, objetivo, estado, fechaInicio, fechaFin, diasSemana, hyrox: { fecha, categoria } | null, version, notas,
+              fase: 'previo'|'en_curso'|'terminado', semanaActual: n | null, totalSemanas,
+              sesiones: [{ clave, nombre, grupos: [{ id, nombre }], ejes: [{ exerciseId, nombre, repsMin, repsMax, progresion, incrementoKg, disponible }] }],
+              semanas: [{ n, lunes, tipo, rir, factorVolumen, nota, volumen: [{ grupoId, grupo, min, max }] }] },
+    estaSemana: { fase, semana, tipo, diasQuedan, sesionesHechas, sesionesPrevistas, hechas: [{ entrenoId, fecha, sesion, nombre, inferida, ajuste }],
+                  pendientes: [clave], omitidas: [clave], volumen: [{ grupoId, grupo, hecho, min, max }], senales: [texto], diasSinEntrenar },
+    hoyToca: { sesion, nombre, motivo, extra, semana, rir, ejes: [{ exerciseId, nombre, objetivo (texto), series: [{ kg, reps }], cansado: [...], rirObjetivo, tipo }],
+               presupuesto: [{ grupoId, grupo, min, max }], alternativas: [{ sesion, nombre, motivo }], noRecomendables: [...] } | null,
+    cumplimiento: { semanas: [...], sesionesPct, volumenPct, ejes: { evaluados, cumplen, progresan, total, detalle } },
+    cambios: [{ proposalId, fecha, tipo, resumen, motivo }],
+    propuestaPendiente: { proposalId, tipo: 'crear'|'cambiar'|'cerrar', resumen, avisos: [texto], motivo, jobId, createdAt } | null,
+    hoy }
+  ```
+  `semanas` trae todas las del bloque. `propuestaPendiente.jobId` es el job del chat que la creó (el cliente la pinta bajo ese mensaje).
+
+**`POST /api/block/proposal/confirm`** `{ proposalId }` → `200 { ok: true, estado: 'aplicada', aplicada: true, yaAplicada, tipo, resumen, mensaje }`. Idempotente (repetir devuelve `yaAplicada: true`). `404` si no existe o no es del usuario; `409` si ya no está pendiente (descartada, superada, caducada), si caducó (más de 7 días) o si el bloque cambió desde la propuesta («El bloque cambió desde la propuesta; vuelve a proponer el cambio.»). `400` si el cuerpo no es válido.
+
+**`POST /api/block/proposal/discard`** `{ proposalId }` → `200 { ok: true, estado, descartada, aplicada, mensaje }`. Idempotente; si la propuesta ya estaba resuelta devuelve su estado real sin cambiarla. `404` si no existe o no es del usuario.
+
+**`POST /api/coach`** (chat): `mode` admite `'plan'` (sin `currentTraining`) y llega `tzOffsetMin` opcional (entero, ±840). En modo plan el `entrenoId` del payload es `null`. `GET /api/block` se llama al terminar el job si `workoutUpdated`.
+
+### 10.2 Desviaciones respecto al diseño
+
+1. **`BlockProposal.PlanJson` guarda `{ meta, plan }`**, no solo el `PlanJson` del §2: el nombre, objetivo, fechas, días y competición viven en columnas de `TrainingBlock`, así que la propuesta lleva su `meta` (`BloqueMeta`) junto al plan. Al aplicar, `meta` se copia a las columnas y `plan` a `TrainingBlock.PlanJson`. Para `cerrar`, `PlanJson` es `NULL`.
+2. **Respuesta de `GET /api/block`, confirm y discard**: el §3 no fijaba la forma exacta; es la de §10.1.
+3. **Grupos principales de una sesión** = los 2 primeros de `grupos` (viabilidad de «hoy» y descanso entre sesiones que comparten grupos principales).
+4. **Una competición dentro del bloque lo acorta**: si `hyroxFecha` cae antes del final, se recortan las semanas posteriores, la semana de la fecha pasa a competición y la anterior a puesta a punto (salvo que haya menos de 2 semanas). Se avisa en `avisos`.
+5. **La propuesta se aplica con guardas de estado**: `confirmarPropuesta` hace todo en un `batch` con `EXISTS (propuesta pendiente)`, y los cambios con `Version = BaseVersion`; dos clics a la vez no duplican el bloque.
+6. **`mark_block_session`** devuelve `{ semana, sesion, sesionesSemana: "n de m" }` y, fuera de la duración del bloque, guarda `BlockSemana = 0`.
+7. **Reintento con DeepSeek V4 Pro (decisión 5 del usuario)**: solo en modo plan y solo si el modelo del usuario es `deepseek-v4.1-flash`; una única vez, cuando el proveedor falla sin efectos previos (ningún `workoutUpdated`) o el modelo intentó `propose_block`/`propose_block_change` y todos los intentos fallaron la validación. El texto del primer intento se descarta, se añade una nota al final de la respuesta y `CoachUsage` guarda dos filas (`RequestId` y `RequestId:pro`, `Mode = 'plan'`).
+8. **Incrementos de carga**: salen de la memoria del coach (`incrementosDeMemoria`, decisión 3); además cada eje puede traer `incrementoKg` propio y manda sobre la memoria.
+9. **Con bloque activo el coach propone primero y añade series tras el sí** (decisión 1): el guion está en `COACH_PERSONA`; el código no añade series por su cuenta.
+10. **Volumen por grupo**: exactamente el recuento de la portada y la revisión semanal (`seriesPorGrupo`, no ponderado; decisión 2). `analizarSemana` usa ahora esa misma función exportada, sin cambiar su resultado.
+11. **`PUNTO DE PARTIDA`** (modo plan) lleva sesiones por semana (media de 4 semanas), volumen medio por grupo y los 25 ejercicios más recientes con su id y grupos; no incluye la tendencia por ejercicio ni sesiones tipo detectadas (el modelo las propone y el código valida).
+12. **`progresion.ts`**: `objetivoHoy` acepta un 5.º argumento opcional `{ rango, incrementoKg, rirObjetivo }`. Sin él el comportamiento es idéntico (test de regresión). `addSerie` de `ToolDeps` recibe un 6.º argumento `{ planKg, planReps }`; `edit_set` no toca `PlanKg/PlanReps` y su respuesta ya devuelve `rir`.
+13. **Errores de herramientas**: se devuelven como el resto, `{"error": "..."}` con `isError: true`; los de validación de propuestas llevan todos los fallos, uno por línea.
+14. **Fechas**: el contexto del coach usa el día local (`tzOffsetMin`) y la etiqueta `d/m/aaaa`; sin `tzOffsetMin` en modo entreno se mantiene `toLocaleDateString('es-ES')` como antes.
+
+### 10.3 Cómo se verificó y qué no
+
+- Pruebas con SQLite local (`node:sqlite`) y un proveedor LLM simulado: `bloquesPlan`, `bloquesEstado`, `progresionBloque`, `bloquesDb` (migraciones 0020 aplicada dos veces y 0021 sobre filas existentes), `coachToolsBloques`, `bloquesApi` (incluye el reintento con Pro y la ausencia de migraciones) y ampliaciones de `coachPrompt`, `coachResumen`, `coachTools` y `medidas`.
+- **No verificado**: ningún modelo real (la fiabilidad de DeepSeek con `propose_block` es la hipótesis E1 de la evaluación), ni D1 remoto, ni despliegue. Las migraciones 0020 y 0021 **no están aplicadas** en producción. Aplicarlas ANTES de desplegar el Worker (el Worker se degrada sin ellas: `disponible: false` y el chat de entreno sigue igual).
+
+### 10.4 Cambios tras la revisión (contrato del front)
+
+- **`POST /api/coach`**: `mode: 'plan'` se acepta sin `currentTraining` (antes daba 400). El modo entreno lo sigue exigiendo.
+- **`GET /api/block` → `estaSemana.senales`**: ahora son textos PARA EL USUARIO (sin «SEÑAL:», sin nombres de herramientas ni instrucciones al modelo). Las del modelo solo van en `get_block` (`senalesParaCoach`).
+- **`GET /api/block` → `hoyToca.ejes[]`**: desaparece `objetivo` (la línea del contexto del LLM). Ahora cada eje trae `{ exerciseId, nombre, rango: { min, max }, series: [{ kg, reps }], cansado: [{ kg, reps }], rirObjetivo, tipo }`. `series` vacío = sin historial (calibrar). El texto lo construye el front.
+- **`POST /api/block/proposal/confirm`**: un cambio o cierre solo se marca aplicado si el bloque pasó de verdad a la versión siguiente; si no, `409` («El bloque cambió desde la propuesta; vuelve a proponer el cambio.») y la propuesta sigue pendiente.
+- **`POST /api/coach/resumen-entreno`** acepta `tzOffsetMin` opcional (día local de los objetivos del bloque).
+- **Chat de entreno**: sin bloque activo ni propuesta pendiente el contexto del modelo es idéntico al de antes (no se añade «PLAN ACTIVO: ninguno»). `cargarBloque` ya no escribe en D1 salvo que haya una propuesta caducada o un bloque que cerrar.
+- **Reintento con Pro**: solo si el modo plan intentó proponer y falló la validación, o si el proveedor falló en una petición de plan (palabras como bloque, planificar, semanas, descarga); no en un «hola». Se vacían las respuestas rápidas del primer intento.
+- Otros: `descargaAhora` respeta el tope de semanas; aviso propio cuando la competición cae antes del inicio del bloque; un bloque sustituido el mismo lunes no queda con `FechaFin < FechaInicio`; el prompt dice 3-8 semanas (12 con competición) y aclara adaptar vs. proponer.

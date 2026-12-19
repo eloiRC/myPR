@@ -169,13 +169,23 @@ const rirMedioDe = (e: Exposicion): number | null => {
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 };
 
+/** Parámetros opcionales que un bloque impone a la doble progresión (sin ellos, el comportamiento es el de siempre) */
+export interface OpcionesObjetivo {
+  /** Rango de repeticiones impuesto (el del eje del bloque) en lugar de deducirlo del historial */
+  rango?: { min: number; max: number };
+  /** Incremento de carga fijo (kg del valor que anota el usuario) en lugar del que sale del tipo de equipo */
+  incrementoKg?: number;
+  /** RIR objetivo: con RIR medio por encima de este +1 el aviso dice que iba sobrado (por defecto RIR_POR_DEFECTO) */
+  rirObjetivo?: number;
+}
+
 /**
  * Objetivo de hoy de un ejercicio con doble progresión.
  * @param exposiciones sesiones del ejercicio, la más reciente primero
  */
-export function objetivoHoy(exposiciones: Exposicion[], medida: Medida, nombre: string, inc: Incrementos = {}): ObjetivoHoy {
+export function objetivoHoy(exposiciones: Exposicion[], medida: Medida, nombre: string, inc: Incrementos = {}, opts: OpcionesObjetivo = {}): ObjetivoHoy {
   const vacias = exposiciones.filter(e => e.sets.length > 0);
-  const incremento = medida.usaPes ? incrementoDe(nombre, inc) : 0;
+  const incremento = medida.usaPes ? (opts.incrementoKg !== undefined && opts.incrementoKg > 0 ? opts.incrementoKg : incrementoDe(nombre, inc)) : 0;
   if (!vacias.length) return { tipo: 'sin_historial', rango: null, objetivo: [], incremento, estancadoSemanas: null, aviso: null, ultima: null, rirMedio: null };
 
   const ultima = vacias[0];
@@ -201,7 +211,7 @@ export function objetivoHoy(exposiciones: Exposicion[], medida: Medida, nombre: 
     return { ...base, tipo: 'subir_cantidad', rango: null, objetivo, aviso: avisoEstanc };
   }
 
-  const rango = rangoEstable(vacias);
+  const rango = opts.rango ? { ...opts.rango } : rangoEstable(vacias);
   const topSets = seriesTop(ultima);
   const conCarga = medida.usaPes && topKg > 0;
 
@@ -210,7 +220,7 @@ export function objetivoHoy(exposiciones: Exposicion[], medida: Medida, nombre: 
   const tres = vacias.slice(0, 3);
   if (conCarga && tres.length === 3 && tres.every(e => maxKg(e) === topKg)) {
     const [m0, m1, m2] = tres.map(repsTop);
-    const refAntiguo = rangoDe(vacias.slice(2, 5));
+    const refAntiguo = opts.rango ? rango : rangoDe(vacias.slice(2, 5));
     const ref = refAntiguo.min > rango.min ? refAntiguo : rango;
     if (m0 <= m1 && m0 < m2 && m0 < ref.min && m1 < ref.min) {
       const kgNuevo = redondeaKg(topKg * 0.95, incremento, topKg);
@@ -237,8 +247,9 @@ export function objetivoHoy(exposiciones: Exposicion[], medida: Medida, nombre: 
 
   // Mismas cargas y +1 rep en las series que no llegaron al techo (con tope en el techo)
   const objetivo = sets.map(s => ({ kg: s.kg, reps: s.reps >= rango.max && (s.kg === topKg || !medida.usaPes) ? s.reps : Math.min(rango.max, s.reps + 1) }));
-  const sobrado = rirMedio !== null && rirMedio >= 3
-    ? `RIR medio ${Math.round(rirMedio * 10) / 10} (≥3): iba sobrado; si hoy sale fácil, +2 reps o sube ${incremento || 'la'} kg`
+  const umbralSobrado = (opts.rirObjetivo ?? RIR_POR_DEFECTO) + 1;
+  const sobrado = rirMedio !== null && rirMedio >= umbralSobrado
+    ? `RIR medio ${Math.round(rirMedio * 10) / 10} (≥${umbralSobrado}): iba sobrado; si hoy sale fácil, +2 reps o sube ${incremento || 'la'} kg`
     : null;
   return { ...base, tipo: 'subir_reps', rango, objetivo, aviso: [sobrado, avisoEstanc].filter(Boolean).join('; ') || null };
 }

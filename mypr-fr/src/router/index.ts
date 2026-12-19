@@ -6,6 +6,7 @@ import DetalleEntreno from '../views/DetalleEntreno.vue';
 import Ejercicios from '../views/Ejercicios.vue';
 import DetalleEjercicio from '../views/DetalleEjercicio.vue';
 import User from '../views/User.vue';
+import Plan from '../views/Plan.vue';
 import NoEncontrado from '../views/NoEncontrado.vue';
 import { tituloDocumento } from '../utils/titulo';
 import { useAuthStore } from '../stores/auth'; // Importar el store
@@ -72,6 +73,14 @@ const router = createRouter({
             name: 'detalleEjercicio',
             meta: { title: 'Ejercicio' },
             component: DetalleEjercicio,
+            beforeEnter: requireAuth
+        },
+        {
+            // Sin entrada en la barra inferior: se llega desde la tarjeta «Plan» de la portada (solo con el entrenador activado)
+            path: '/plan',
+            name: 'plan',
+            meta: { title: 'Plan' },
+            component: Plan,
             beforeEnter: requireAuth
         },
         {

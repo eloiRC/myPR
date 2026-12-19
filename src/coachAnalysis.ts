@@ -152,6 +152,8 @@ export function analyzeTraining(opts: {
   now?: number; // unix seconds
   /** Incrementos de carga guardados por el usuario en la memoria del coach */
   incrementos?: Incrementos;
+  /** Hay un bloque activo: el volumen y el esquema los fija el plan, así que se omite el «ENFOQUE ORIENTATIVO» */
+  conBloque?: boolean;
 }): CoachAnalysis {
   const now = opts.now ?? Math.floor(Date.now() / 1000);
   const sessions = buildSessions(opts.rows);
@@ -263,9 +265,9 @@ export function analyzeTraining(opts: {
     `### ${title}\n${lines.length ? lines.join('\n') : empty}`;
 
   const text = [
-    section('ENFOQUE ORIENTATIVO PARA HOY (solo para ejercicios sin rango propio; los demás mantienen el suyo)', [
+    ...(opts.conBloque ? [] : [section('ENFOQUE ORIENTATIVO PARA HOY (solo para ejercicios sin rango propio; los demás mantienen el suyo)', [
       `${focus.nom}: ${focus.reps}, descanso ${focus.descanso}, ${focus.rir}. ${focus.nota}`,
-    ]),
+    ])]),
     section('PROGRESIÓN POR EJERCICIO (calculada: doble progresión)', progresionText.split('\n')),
     section('FRESCURA POR GRUPO MUSCULAR (más descansado primero)', gmLines),
     section('ÚLTIMAS SESIONES (las 3 primeras con series de trabajo; las anteriores solo ejercicios; el último resultado de cada ejercicio está en PROGRESIÓN)', recent),
