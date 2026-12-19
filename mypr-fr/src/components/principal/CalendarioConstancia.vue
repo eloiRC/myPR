@@ -142,7 +142,7 @@ const leyenda = [0, 1, 2, 3, 4] as const;
 .ver-tabla:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; }
 
 /* Rejilla compacta: las celdas son cuadradas y salen del ancho, así que limitarlo la hace más pequeña (≈ 16 px por celda) */
-.rejilla { display: flex; flex-direction: column; gap: 3px; max-width: 15rem; margin-inline: auto; }
+.rejilla { display: flex; flex-direction: column; gap: 3px; }
 .fila, .meses { display: grid; grid-template-columns: 1.1rem repeat(12, minmax(0, 1fr)); gap: 3px; align-items: center; }
 .celda { display: block; min-width: 0; }
 .letra { font-family: var(--font-display); font-size: 0.8rem; font-weight: 700; color: var(--n6); text-align: left; line-height: 1; }
@@ -150,7 +150,7 @@ const leyenda = [0, 1, 2, 3, 4] as const;
 .meses { margin-top: 0.1rem; }
 
 /* Celda: cuadrada; en «Solo color» se rellena con la rampa; en «Detallada» es un pozo con barras */
-.cel { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 1px solid var(--n3); border-radius: 3px; background: var(--cal-0); cursor: pointer; box-sizing: border-box; }
+.cel { position: relative; display: block; width: 100%; aspect-ratio: 2; padding: 0; border: 1px solid var(--n3); border-radius: 3px; background: var(--cal-0); cursor: pointer; box-sizing: border-box; }
 button.cel { touch-action: manipulation; }
 .cel[data-nivel='1'] { --c: var(--cal-1); } .cel[data-nivel='2'] { --c: var(--cal-2); }
 .cel[data-nivel='3'] { --c: var(--cal-3); } .cel[data-nivel='4'] { --c: var(--cal-4); }
