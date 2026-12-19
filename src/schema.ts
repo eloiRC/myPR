@@ -271,3 +271,8 @@ export const memoryDelete = z.object({
 export const getResumenEntrenos = z.object({
   tzOffsetMin: z.number().int().min(-840).max(840).optional()
 })
+
+// Consumo del coach IA: ?meses=N (1..60, por defecto 12)
+export const coachUsageQuery = z.object({
+  meses: z.coerce.number().int().min(1).max(60).default(12)
+})

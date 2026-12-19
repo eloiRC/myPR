@@ -54,6 +54,8 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 
 interface ApiOptions {
   skipAuth?: boolean;
+  /** Método HTTP (por defecto POST; GET sin cuerpo). */
+  method?: 'GET' | 'POST';
   headers?: Record<string, string>;
   /** Tiempo máximo en ms (por defecto 20 s). */
   timeoutMs?: number;
@@ -78,9 +80,9 @@ async function enviar(path: string, body: any, options: ApiOptions): Promise<{ r
 
   try {
     const res = await fetch(API_URL + path, {
-      method: 'POST',
+      method: options.method ?? 'POST',
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body !== undefined && (options.method ?? 'POST') !== 'GET' ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_POR_DEFECTO_MS),
     });
     if (conToken) guardarTokenRenovado(res);

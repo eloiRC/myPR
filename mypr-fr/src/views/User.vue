@@ -13,6 +13,7 @@ import { useCoachAcceso } from '../composables/useCoachAcceso';
 import { confirmarSalida, destruirOffline } from '../composables/useOffline';
 import Chatbot from '../components/Chatbot.vue';
 import ModeloEntrenador from '../components/perfil/ModeloEntrenador.vue';
+import ConsumoEntrenador from '../components/perfil/ConsumoEntrenador.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -119,6 +120,8 @@ onMounted(() => {
     <AjustesWidget />
 
     <ModeloEntrenador v-if="coachHabilitado" />
+
+    <ConsumoEntrenador v-if="coachHabilitado" />
 
     <MemoriaEntrenador v-if="coachHabilitado" ref="memoria" @entrevista="abrirEntrevista" />
 

@@ -28,3 +28,9 @@ export const esquemaCon0015 = () => [
   ...esquemaCon0014(),
   ...readFileSync(new URL('../../../migrations/0015_indices_resumen.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
 ];
+
+/** Esquema con las migraciones 0014, 0015 y 0016 (CoachUsage) aplicadas. */
+export const esquemaCon0016 = () => [
+  ...esquemaCon0015(),
+  ...readFileSync(new URL('../../../migrations/0016_coach_usage.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
+];

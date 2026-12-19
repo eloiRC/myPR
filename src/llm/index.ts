@@ -6,6 +6,7 @@ import { resolveModelConfig, type LlmEnv } from './config';
 export * from './types';
 export * from './config';
 export * from './models';
+export * from './cost';
 
 export function createProvider(env: LlmEnv, modelId?: string | null): LlmProvider {
   const cfg = resolveModelConfig(env, modelId);

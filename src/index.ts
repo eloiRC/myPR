@@ -3,7 +3,7 @@ import { logger } from 'hono/logger'
 import { zValidator } from '@hono/zod-validator'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
-import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete, getResumenEntrenos } from './schema'
+import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete, getResumenEntrenos, coachUsageQuery } from './schema'
 import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie'
 import { COOKIE_SESION, CABECERA_RENOVADO, EMITIR_COOKIE_WEB } from './sesion'
@@ -18,6 +18,7 @@ import { runToolLoop, type LoopPhaseEvent } from './llm/loop'
 import { convertHistory } from './llm/history'
 import { executeTool, TOOL_DEFS, TERMINAL_TOOLS, type ToolContext } from './coachTools'
 import { COACH_PERSONA, buildVolatileContext } from './coachPrompt'
+import { medirProveedor, registrarUso, leerUso } from './coachUsage'
 import { listActiveMemories, listAllMemories, insertMemory, updateMemory as updateCoachMemory, deleteMemory as deleteCoachMemory } from './coachMemory'
 import { createOrGetJob, getJob, updateJobText, setJobPhase, finishJob, failJob, normalizeRequestId, shouldFlush, phaseForTool, effectiveJobView, decideJobRun, PHASE_THINKING, PHASE_WRITING, RETRY_ABORT_MESSAGE } from './chatJobs'
 import { analyzeTraining, formatSeriesHoy, type HistoryRow, type ExerciseRow, type SerieHoyRow } from './coachAnalysis'
@@ -1050,6 +1051,19 @@ const coachHandler = async (c: any) => {
 app.post('/api/coach', zValidator('json', chatGPT), coachHandler);
 app.post('/api/gemini', zValidator('json', chatGPT), coachHandler);
 
+// Consumo propio del entrenador IA por mes y modelo (USD ESTIMADO). Solo las filas del usuario autenticado.
+app.get('/api/coach/usage', zValidator('query', coachUsageQuery), async (c) => {
+  const userId = Number(c.get('jwtPayload').UserId);
+  requireCoach(c.env, userId);
+  const { meses } = c.req.valid('query');
+  try {
+    return c.json(await leerUso(c.env.DB, userId, meses, Math.floor(Date.now() / 1000)));
+  } catch (error) {
+    console.error('Error al leer el consumo del coach:', error);
+    throw new HTTPException(500, { message: 'error sql query' });
+  }
+});
+
 /**
  * Consumidor de la cola: una entrega por mensaje (max_batch_size 1).
  * procesarChatJob captura sus propios errores y deja el job en 'error', así que solo se llega a una
@@ -1077,10 +1091,19 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
   // Tiempos para diagnosticar la latencia percibida (se registran al final del job)
   const t0 = Date.now();
   let tCtx = 0, tFirstText = 0;
+  // Uso acumulado del trabajo (todas las vueltas del bucle) para registrarlo al final, también si falla a mitad
+  let medidor: ReturnType<typeof medirProveedor> | undefined;
+  let modeloUsado: { id: string; provider: string } | undefined;
   try {
     // Falla pronto (y en español) si falta la clave del proveedor seleccionado
     const userModel = await c.env.DB.prepare('SELECT LlmModel FROM Users WHERE UserId = ?').bind(userId).first<{ LlmModel: string | null }>();
-    const provider = createProvider(c.env, userModel?.LlmModel);
+    const provider0 = createProvider(c.env, userModel?.LlmModel);
+    medidor = medirProveedor(provider0);
+    const provider = medidor.provider;
+    // Mismo criterio que resolveModelConfig: un modelo desconocido cae al por defecto
+    const modeloCat = findModel(userModel?.LlmModel) ?? findModel(DEFAULT_MODEL_ID);
+    if (!modeloCat) console.warn(`[coach-usage] modelo fuera del catálogo: ${provider0.model}`);
+    modeloUsado = { id: modeloCat?.id ?? provider0.model, provider: provider0.name };
 
     let system: { stable: string; volatile: string };
     let tools = TOOL_DEFS;
@@ -1211,7 +1234,7 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
       const ttft = tFirstText ? Math.max(0, tFirstText - tCtx) : 0;
       const genMs = totalMs - tCtx - ttft;
       const speed = result.usage.outputTokens >= 30 && genMs > 300 ? result.usage.outputTokens / (genMs / 1000) : 0;
-      await recordLlmStats(c.env.DB, findModel(userModel?.LlmModel)?.id ?? provider.model, ttft, speed);
+      await recordLlmStats(c.env.DB, modeloUsado?.id ?? provider.model, ttft, speed);
     } catch (e) {
       console.error('No se pudo guardar la velocidad del modelo:', e);
     }
@@ -1226,6 +1249,16 @@ async function procesarChatJob(jobId: string, userId: number, payload: CoachPayl
       await failJob(c.env.DB, jobId, error.message || 'Error desconocido', state.workoutUpdated);
     } catch (e) {
       console.error('No se pudo marcar el job como fallido:', e);
+    }
+  } finally {
+    // Nunca lanza: un fallo al registrar el consumo no rompe la respuesta
+    if (medidor && modeloUsado) {
+      const { usage, calls } = medidor.total();
+      let requestId: string | null = null;
+      try {
+        requestId = (await env.DB.prepare('SELECT RequestId FROM ChatJobs WHERE id = ?').bind(jobId).first<{ RequestId: string | null }>())?.RequestId ?? null;
+      } catch { /* sin RequestId */ }
+      await registrarUso(env.DB, { userId, requestId: requestId ?? jobId, modelId: modeloUsado.id, provider: modeloUsado.provider, usage, calls, mode: entrevista ? 'entrevista' : 'coach', nowSec: Math.floor(Date.now() / 1000) });
     }
   }
 }
