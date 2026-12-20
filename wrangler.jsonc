@@ -16,7 +16,7 @@
   "vars": {
     "LLM_PROVIDER": "anthropic",
     // Usuarios con acceso al entrenador IA (ids separados por comas). Por ahora solo el 13.
-    "COACH_USER_IDS": "13",
+    "COACH_USER_IDS": "13,17",
     // "off" = sin razonamiento previo (respuesta más rápida). Bórralo o pon "adaptive" para que piense antes.
     "LLM_THINKING": "off"
   },
