@@ -27,6 +27,24 @@ const textoCelda = computed(() => (visible.value ? texto.value : '00:00'));
 const tono = computed(() => (!visible.value || pausado.value ? 'muted' : 'amber') as 'muted' | 'amber');
 const fraccionRestante = computed(() => (terminado.value ? 0 : 1 - progreso.value));
 
+// iOS Safari solo deja sonar el audio web si el AudioContext se creó/reanudó dentro de un toque del usuario:
+// al terminar el descanso ya no hay gesto, así que se desbloquea con el primer toque en la app.
+const desbloquearAudio = () => {
+  try {
+    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!Ctx) return;
+    audioCtx = audioCtx ?? new Ctx();
+    if (audioCtx.state === 'suspended') void audioCtx.resume();
+    const buf = audioCtx.createBuffer(1, 1, 22050);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(audioCtx.destination);
+    src.start(0);
+  } catch {
+    // Audio no disponible: se ignora
+  }
+};
+
 const pitar = () => {
   try {
     const Ctx = window.AudioContext || (window as any).webkitAudioContext;
@@ -105,10 +123,14 @@ const onVisibilidad = () => { if (!document.hidden) tick(); };
 
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilidad);
+  document.addEventListener('pointerdown', desbloquearAudio, { passive: true });
+  document.addEventListener('touchend', desbloquearAudio, { passive: true });
   if (estado.value) { arrancar(); tick(); }
 });
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', onVisibilidad);
+  document.removeEventListener('pointerdown', desbloquearAudio);
+  document.removeEventListener('touchend', desbloquearAudio);
   parar();
   if (tOcultar) clearTimeout(tOcultar);
   if (audioCtx) { void audioCtx.close().catch(() => {}); audioCtx = null; }
