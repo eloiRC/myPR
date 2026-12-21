@@ -51,3 +51,13 @@ describe('stripInternalBlocks', () => {
     expect(renderChatMarkdown('Añado\n```json_plan\n[{"Exer')).toBe('<p>Añado</p>');
   });
 });
+
+describe('listas de ejercicios del coach (viñetas)', () => {
+  it('«• Nombre — 4×8 @ 80 kg» se pinta como lista, sin tabla', () => {
+    const html = renderChatMarkdown('Hoy:\n• Press militar — 4×8 @ 40 kg\n• Remo con barra — 3×10 @ 60–65 kg\n• Plancha — 3×45 s');
+    expect(html).toContain('<ul>');
+    expect(html.match(/<li>/g)).toHaveLength(3);
+    expect(html).toContain('<li>Press militar — 4×8 @ 40 kg</li>');
+    expect(html).not.toContain('<table');
+  });
+});

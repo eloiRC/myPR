@@ -141,13 +141,13 @@ watch(sinAcceso, async (v) => { if (v) { await nextTick(); raiz.value?.querySele
         </section>
 
         <HoyToca :hoy="bloque.hoy" :fase="bloque.fase" :preparando="preparando" :sin-red="sinConexion" @preparar="prepararEntreno" />
-        <SemanaPlan v-if="bloque.estaSemana && bloque.fase === 'en_curso'" :semana="bloque.estaSemana" />
-        <CumplimientoPlan v-if="bloque.cumplimiento" :cumplimiento="bloque.cumplimiento" />
-        <CambiosPlan v-if="bloque.cambios.length" :cambios="bloque.cambios" />
-
+        <!-- Acceso al chat arriba (con el progreso desplegable, abajo quedaría muy lejos); el seguimiento se pide con «¿Cómo va el plan?» -->
         <button type="button" class="btn btn-secondary hablar" :disabled="sinConexion" @click="abrirChat">
           <MessageCircle :size="18" aria-hidden="true" /> Hablar con el coach sobre el plan
         </button>
+        <SemanaPlan v-if="bloque.estaSemana && bloque.fase === 'en_curso'" :semana="bloque.estaSemana" />
+        <CumplimientoPlan v-if="bloque.cumplimiento" :cumplimiento="bloque.cumplimiento" />
+        <CambiosPlan v-if="bloque.cambios.length" :cambios="bloque.cambios" />
       </template>
     </template>
 
@@ -175,7 +175,7 @@ watch(sinAcceso, async (v) => { if (v) { await nextTick(); raiz.value?.querySele
 .terminado { margin-bottom: 1rem; }
 .terminado h2 { margin: 0 0 0.4rem; font-family: var(--font-display); font-size: 0.85rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--n6); }
 .terminado p { margin: 0 0 0.6rem; color: var(--n8); }
-.hablar { width: 100%; min-height: var(--touch-min); }
+.hablar { width: 100%; min-height: var(--touch-min); margin-bottom: 1rem; }
 .btn:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 2px; }
 .sk { background: var(--n1); border: 1px solid var(--n3); border-radius: var(--radius-lg); animation: pulso 1.4s ease-in-out infinite; }
 .sk-cab { height: 7rem; margin-bottom: 0.75rem; }

@@ -13,7 +13,7 @@ import { calcularResumen, diaLocal } from './resumen'
 import { COACH_EXERCISES_SQL } from './coachSql'
 import { cargaDe, columnaMarca, medidaDe, validarSerie, sqlCarga, MEDIDA_DEFECTO, type Medida } from './medidas'
 import { INTERVIEW_PERSONA, INTERVIEW_TOOLS, INTERVIEW_TOOL_DEFS, buildInterviewContext } from './coachInterview'
-import { createProvider, formatUsage, MODEL_CATALOG, DEFAULT_MODEL_ID, findModel, modelAvailable } from './llm'
+import { createProvider, formatUsage, MODEL_CATALOG, DEFAULT_MODEL_ID, findModel, modelAvailable, modeloParaPlan, modeloRespaldoPlan } from './llm'
 import { runToolLoop, type LoopPhaseEvent } from './llm/loop'
 import { convertHistory } from './llm/history'
 import { executeTool, TOOL_DEFS, TERMINAL_TOOLS, type ToolContext } from './coachTools'
@@ -25,7 +25,7 @@ import type { LlmProvider } from './llm/types'
 import { medirProveedor, registrarUso, leerUso } from './coachUsage'
 import { resumenEntreno as generarResumenEntreno, revisionSemanal as generarRevisionSemanal, lunesDe, ErrorResumen } from './coachResumen'
 import { listActiveMemories, listAllMemories, insertMemory, updateMemory as updateCoachMemory, deleteMemory as deleteCoachMemory } from './coachMemory'
-import { createOrGetJob, getJob, updateJobText, setJobPhase, finishJob, failJob, normalizeRequestId, shouldFlush, respuestasRapidasRespaldo, phaseForTool, effectiveJobView, decideJobRun, PHASE_THINKING, PHASE_WRITING, RETRY_ABORT_MESSAGE } from './chatJobs'
+import { createOrGetJob, getJob, updateJobText, setJobPhase, finishJob, failJob, normalizeRequestId, shouldFlush, respuestasRapidasRespaldo, phaseForTool, phaseThinkingPlan, touchJob, effectiveJobView, decideJobRun, PHASE_THINKING, PHASE_WRITING, RETRY_ABORT_MESSAGE } from './chatJobs'
 import { incrementosDeMemoria } from './progresion'
 import { SERIE_VALIDA_SQL } from './coachResumen'
 import { analyzeTraining, formatSeriesHoy, type HistoryRow, type ExerciseRow, type SerieHoyRow } from './coachAnalysis'
@@ -48,6 +48,8 @@ type Bindings = {
   OPENROUTER_API_KEY?: string;
   /** Ids de usuario con acceso al entrenador IA, separados por comas (por ahora solo el 13) */
   COACH_USER_IDS?: string;
+  /** "off" desactiva el modelo Pro con razonamiento alto para crear planes (ver PLAN_PRO) */
+  COACH_PLAN_PRO?: string;
   LLM_PROVIDER: string;
   LLM_MODEL?: string;
 }
@@ -139,6 +141,20 @@ const sinColumnaRir = (e: unknown) => /no such column:?\s*(Series\.)?Rir|no colu
 /** Opciones de la creación de una serie desde una cola offline (todas opcionales: sin ellas el comportamiento es el de siempre). */
 type OpcionesSerie = { clientId?: string; data?: unknown; rir?: number | null; planKg?: number | null; planReps?: number | null }
 /** Columna opcional que falta en el esquema (migración 0019 o 0021 sin aplicar), según el mensaje de SQLite */
+/** La columna Users.LlmModelPlan aún no existe (Worker desplegado antes de la migración 0022) */
+export const sinColumnaModeloPlan = (e: unknown) => /no such column:?\s*(Users\.)?LlmModelPlan|no column named LlmModelPlan|has no column named LlmModelPlan/i.test(String((e as any)?.message ?? e))
+
+/** Modelo elegido para crear el plan (null = automático); sin la columna se trata como automático */
+export async function leerModeloPlan(db: D1Database, userId: number): Promise<string | null> {
+  try {
+    const r = await db.prepare('SELECT LlmModelPlan FROM Users WHERE UserId = ?').bind(userId).first<{ LlmModelPlan: string | null }>();
+    return r?.LlmModelPlan ?? null;
+  } catch (e) {
+    if (!sinColumnaModeloPlan(e)) throw e;
+    return null;
+  }
+}
+
 const columnaFaltante = (e: unknown): 'Rir' | 'PlanKg' | 'PlanReps' | null => {
   const m = /(?:no such column:?\s*(?:Series\.)?|no column named\s+)(Rir|PlanKg|PlanReps)/i.exec(String((e as any)?.message ?? e))
   if (!m) return null
@@ -983,6 +999,7 @@ app.post('/api/getLlmModels', zValidator('json', getUser), async (c) => {
   requireCoach(c.env, userId);
   const row = await c.env.DB.prepare('SELECT LlmModel FROM Users WHERE UserId = ?').bind(userId).first<{ LlmModel: string | null }>();
   const elegido = findModel(row?.LlmModel)?.id ?? DEFAULT_MODEL_ID;
+  const planElegido = findModel(await leerModeloPlan(c.env.DB, userId))?.id ?? null;
   const stats = new Map<string, { Jobs: number; TtftMsSum: number; SpeedSum: number; SpeedN: number }>();
   try {
     const { results } = await c.env.DB.prepare('SELECT Model, Jobs, TtftMsSum, SpeedSum, SpeedN FROM LlmStats').all<any>();
@@ -990,6 +1007,7 @@ app.post('/api/getLlmModels', zValidator('json', getUser), async (c) => {
   } catch { /* la tabla aún no existe: sin datos de velocidad */ }
   return c.json({
     selected: elegido,
+    selectedPlan: planElegido,
     models: MODEL_CATALOG.map(m => ({
       ttftMs: stats.get(m.id)?.Jobs ? Math.round(stats.get(m.id)!.TtftMsSum / stats.get(m.id)!.Jobs) : null,
       tokPerSec: stats.get(m.id)?.SpeedN ? Math.round(stats.get(m.id)!.SpeedSum / stats.get(m.id)!.SpeedN) : null,
@@ -1001,13 +1019,29 @@ app.post('/api/getLlmModels', zValidator('json', getUser), async (c) => {
 });
 
 app.post('/api/updateLlmModel', zValidator('json', updateLlmModel), async (c) => {
-  const { modelId } = await c.req.json()
+  const { modelId, planModelId } = await c.req.json()
   const userId = await c.get('jwtPayload').UserId
   requireCoach(c.env, userId)
-  if (!findModel(modelId)) throw new HTTPException(400, { message: 'Modelo no válido' })
-  if (!modelAvailable(c.env, modelId)) throw new HTTPException(400, { message: 'Ese modelo no está disponible todavía (falta la clave del proveedor).' })
-  await c.env.DB.prepare('UPDATE Users SET LlmModel = ? WHERE UserId = ?').bind(modelId, userId).run()
-  return c.json({ selected: modelId })
+  // Se valida todo antes de escribir nada: o se guardan los dos cambios pedidos o ninguno
+  const validar = (id: string) => {
+    if (!findModel(id)) throw new HTTPException(400, { message: 'Modelo no válido' })
+    if (!modelAvailable(c.env, id)) throw new HTTPException(400, { message: 'Ese modelo no está disponible todavía (falta la clave del proveedor).' })
+  }
+  if (modelId !== undefined) validar(modelId)
+  // null o 'auto' = Automático (NULL en la columna)
+  const planId: string | null | undefined = planModelId === undefined ? undefined : (planModelId === null || planModelId === 'auto' ? null : planModelId)
+  if (typeof planId === 'string') validar(planId)
+  if (planId !== undefined) {
+    // Sin la columna (migración 0022 sin aplicar) se avisa sin tocar el modelo del chat
+    try { await c.env.DB.prepare('UPDATE Users SET LlmModelPlan = ? WHERE UserId = ?').bind(planId, userId).run() }
+    catch (e) {
+      if (!sinColumnaModeloPlan(e)) throw e
+      console.warn('Users.LlmModelPlan no existe: aplica la migracion 0022')
+      throw new HTTPException(503, { message: 'El modelo para crear el plan aún no está disponible. Inténtalo más tarde.' })
+    }
+  }
+  if (modelId !== undefined) await c.env.DB.prepare('UPDATE Users SET LlmModel = ? WHERE UserId = ?').bind(modelId, userId).run()
+  return c.json({ selected: modelId, selectedPlan: planId })
 });
 
 // ---- Memoria del entrenador IA (JWT, siempre filtrada por usuario) ----
@@ -1070,6 +1104,19 @@ const coachAllowed = (env: Bindings, userId: number | string) =>
 const requireCoach = (env: Bindings, userId: number | string) => {
   if (!coachAllowed(env, userId)) throw new HTTPException(403, { message: 'El entrenador IA aún no está disponible para tu cuenta.' });
 };
+
+// Precalentamiento al abrir el chat: despierta el Worker y la conexión con D1 para que el primer mensaje no pague el arranque.
+// NO llama a ningún LLM (no gasta tokens ni devuelve respuesta de IA). Sin acceso al coach responde 403 (el front lo ignora).
+app.get('/api/coach/warmup', async (c) => {
+  const userId = await c.get('jwtPayload').UserId;
+  requireCoach(c.env, userId);
+  try {
+    await c.env.DB.prepare('SELECT LlmModel FROM Users WHERE UserId = ?').bind(userId).first();
+  } catch (e) {
+    console.warn('warmup: no se pudo tocar D1:', e);
+  }
+  return c.json({ ok: true });
+});
 
 const coachHandler = async (c: any) => {
   const { message, currentTraining, history, requestId: rawRequestId, mode, tzOffsetMin } = await c.req.json();
@@ -1229,7 +1276,7 @@ async function procesarMensajeCola(env: Bindings, body: CoachQueueMessage) {
 const MODELO_BARATO_PLAN = 'deepseek-v4.1-flash'
 const MODELO_REINTENTO_PLAN = 'deepseek-v4-pro'
 
-export async function procesarChatJob(jobId: string, userId: number, payload: CoachPayload, env: Bindings, opts: { crearProveedor?: (env: Bindings, modelId?: string | null) => LlmProvider } = {}) {
+export async function procesarChatJob(jobId: string, userId: number, payload: CoachPayload, env: Bindings, opts: { crearProveedor?: (env: Bindings, modelId?: string | null, overrides?: { effort?: 'low' | 'medium' | 'high' }) => LlmProvider } = {}) {
   const { message, history } = payload;
   const entrevista = payload.mode === 'entrevista';
   const planMode = payload.mode === 'plan';
@@ -1249,14 +1296,21 @@ export async function procesarChatJob(jobId: string, userId: number, payload: Co
   // Segundo intento con otro modelo (solo al crear bloques): su consumo se registra aparte
   let medidorPro: ReturnType<typeof medirProveedor> | undefined;
   let modeloPro: { id: string; provider: string } | undefined;
+  let sufijoSegundo = ':pro';
+  // Latido: un turno largo del modelo (razonamiento alto) no escribe en D1 y el job se daría por interrumpido (STALE_JOB_MS)
+  let latido: ReturnType<typeof setInterval> | undefined;
+  let plazo: ReturnType<typeof setTimeout> | undefined;
   try {
     // Falla pronto (y en español) si falta la clave del proveedor seleccionado
     const userModel = await c.env.DB.prepare('SELECT LlmModel FROM Users WHERE UserId = ?').bind(userId).first<{ LlmModel: string | null }>();
-    const provider0 = crearProveedor(c.env, userModel?.LlmModel);
+    // Modo plan con modelo DeepSeek: Pro con razonamiento alto (ver PLAN_PRO); si no, el modelo del usuario
+    const planElegido = planMode ? await leerModeloPlan(c.env.DB, userId) : null;
+    const sel = planMode ? modeloParaPlan(userModel?.LlmModel, env.COACH_PLAN_PRO, planElegido, (id) => modelAvailable(c.env, id)) : { modelId: userModel?.LlmModel, forzado: false as const, effort: undefined, maxTokens: undefined, plazoMs: undefined };
+    const provider0 = crearProveedor(c.env, sel.modelId, sel.effort ? { effort: sel.effort } : undefined);
     medidor = medirProveedor(provider0);
     const provider = medidor.provider;
     // Mismo criterio que resolveModelConfig: un modelo desconocido cae al por defecto
-    const modeloCat = findModel(userModel?.LlmModel) ?? findModel(DEFAULT_MODEL_ID);
+    const modeloCat = findModel(sel.modelId) ?? findModel(DEFAULT_MODEL_ID);
     if (!modeloCat) console.warn(`[coach-usage] modelo fuera del catálogo: ${provider0.model}`);
     modeloUsado = { id: modeloCat?.id ?? provider0.model, provider: provider0.name };
 
@@ -1395,12 +1449,14 @@ export async function procesarChatJob(jobId: string, userId: number, payload: Co
 
     // Fase visible: solo se escribe en D1 cuando cambia (el texto ya vuelca 'Escribiendo…' con su propio flush)
     let currentPhase = PHASE_THINKING;
+    let ultimaHerramienta: string | undefined;
     const onPhase = (e: LoopPhaseEvent): Promise<void> | void => {
       if (e.type === 'writing') { currentPhase = PHASE_WRITING; return; }
       // suggest_replies no cambia datos: ni cambia la fase ni cuenta como progreso para los reintentos
       if (e.type === 'tool' && (e.call.name === 'suggest_replies' || e.call.name === 'mark_block_session')) return;
-      const label = e.type === 'thinking' ? PHASE_THINKING : phaseForTool(e.call.name, e.call.args);
+      const label = e.type === 'thinking' ? (planMode ? phaseThinkingPlan(ultimaHerramienta) : PHASE_THINKING) : phaseForTool(e.call.name, e.call.args, planMode);
       const toolStarted = e.type === 'tool';
+      if (e.type === 'tool') ultimaHerramienta = e.call.name;
       // En herramientas siempre se escribe: marca WorkoutUpdated antes de tener efectos (ver decideJobRun)
       if (label === currentPhase && !toolStarted) return;
       currentPhase = label;
@@ -1408,13 +1464,22 @@ export async function procesarChatJob(jobId: string, userId: number, payload: Co
       return flushing;
     };
 
-    const ejecutar = (prov: LlmProvider) => runToolLoop({
+    // Solo con el modelo forzado del plan (turnos largos con razonamiento alto): latido y plazo total con cancelación
+    const cancelar = sel.forzado ? new AbortController() : undefined;
+    if (sel.forzado) {
+      latido = setInterval(() => { void touchJob(c.env.DB, jobId).catch(() => {}); }, 30_000);
+      plazo = setTimeout(() => cancelar!.abort(), sel.plazoMs ?? 8 * 60_000);
+    }
+
+    // `limitar`: solo el primer intento con el modelo forzado lleva el plazo; el respaldo no
+    const ejecutar = (prov: LlmProvider, limitar = false) => runToolLoop({
       provider: prov,
       input: {
         system,
         messages: [...convertHistory(history), { role: 'user', text: message }],
         tools,
-        maxTokens: 8000,
+        maxTokens: limitar ? (sel.maxTokens ?? 8000) : 8000,
+        ...(limitar && cancelar ? { signal: cancelar.signal } : {}),
       },
       // En la entrevista solo se ejecutan las herramientas ofrecidas (memoria y respuestas rápidas)
       exec: call => entrevista && !INTERVIEW_TOOLS.has(call.name)
@@ -1427,25 +1492,29 @@ export async function procesarChatJob(jobId: string, userId: number, payload: Co
     });
 
     // Crear un bloque con el modelo barato (DeepSeek V4.1 Flash) puede fallar: se reintenta UNA vez con V4 Pro solo para esta creación
-    const puedeReintentar = planMode && modeloCat?.id === MODELO_BARATO_PLAN && !!findModel(MODELO_REINTENTO_PLAN);
+    // Con el modelo forzado del plan (Pro, alto) el respaldo es el modelo que eligió el usuario; sin forzar, Flash -> Pro como antes
+    const idRespaldo = sel.forzado ? (modeloRespaldoPlan(modeloCat?.id, userModel?.LlmModel, (id) => modelAvailable(c.env, id)) ?? MODELO_REINTENTO_PLAN) : MODELO_REINTENTO_PLAN;
+    const modeloRespaldo = findModel(idRespaldo);
+    const puedeReintentar = planMode && !!modeloRespaldo && (sel.forzado ? modeloRespaldo.id !== modeloCat?.id : modeloCat?.id === MODELO_BARATO_PLAN);
     // Un error del proveedor solo justifica el reintento si el usuario pedía crear o cambiar un plan (no un «hola»)
     const pedidoDePlan = /bloque|planific|program|mesociclo|periodiz|semanas|descarga|plan\b/i.test(message);
     let avisoReintento = '';
     const reintentarConPro = async () => {
-      const proProvider = crearProveedor(c.env, MODELO_REINTENTO_PLAN);
+      const proProvider = crearProveedor(c.env, idRespaldo);
       medidorPro = medirProveedor(proProvider);
-      const pro = findModel(MODELO_REINTENTO_PLAN)!;
+      const pro = modeloRespaldo!;
+      if (sel.forzado) sufijoSegundo = ':respaldo';
       modeloPro = { id: pro.id, provider: proProvider.name };
       // El texto del primer intento no vale: el usuario solo ve el del segundo
       fullText = ''; flushedLength = 0;
       state.propuestasFallidas = 0;
       state.quickReplies = undefined;
-      avisoReintento = `\n\n_Nota: ${modeloCat?.label ?? 'tu modelo'} no consiguió preparar el bloque, así que he usado ${pro.label} solo para esta propuesta._`;
+      avisoReintento = `\n\n_Nota: ${modeloCat?.label ?? 'el modelo del plan'} no consiguió preparar el bloque, así que he usado ${pro.label} solo para esta propuesta._`;
       return ejecutar(medidorPro.provider);
     };
     let result: Awaited<ReturnType<typeof ejecutar>>;
     try {
-      result = await ejecutar(provider);
+      result = await ejecutar(provider, true);
     } catch (e) {
       // Error del proveedor sin ningún efecto todavía: segundo intento con el modelo mayor
       if (!puedeReintentar || state.workoutUpdated || !((state.propuestasFallidas ?? 0) > 0 || pedidoDePlan)) throw e;
@@ -1479,13 +1548,15 @@ export async function procesarChatJob(jobId: string, userId: number, payload: Co
   } catch (error: any) {
     console.error('❌ Error coach IA:', error);
     try {
-      await failJob(c.env.DB, jobId, error.message || 'Error desconocido', state.workoutUpdated);
+      await failJob(c.env.DB, jobId, mensajeErrorJob(error), state.workoutUpdated);
     } catch (e) {
       console.error('No se pudo marcar el job como fallido:', e);
     }
   } finally {
+    if (latido) clearInterval(latido);
+    if (plazo) clearTimeout(plazo);
     // Nunca lanza: un fallo al registrar el consumo no rompe la respuesta
-    const usos = [{ m: medidor, modelo: modeloUsado, sufijo: '' }, { m: medidorPro, modelo: modeloPro, sufijo: ':pro' }];
+    const usos = [{ m: medidor, modelo: modeloUsado, sufijo: '' }, { m: medidorPro, modelo: modeloPro, sufijo: sufijoSegundo }];
     if (usos.some(u => u.m && u.modelo)) {
       let requestId: string | null = null;
       try {
@@ -1501,6 +1572,13 @@ export async function procesarChatJob(jobId: string, userId: number, payload: Co
 }
 
 /** Bloque activo con su estado, sin que un fallo rompa el chat: ante cualquier error el coach sigue sin plan */
+/** Mensaje de error del job en español: el plazo vencido del plan llega como «Request was aborted.» */
+export function mensajeErrorJob(error: any): string {
+  const msg = String(error?.message ?? '');
+  if (error?.name === 'AbortError' || /abort/i.test(msg)) return 'El modelo tardó demasiado en preparar el plan. Inténtalo de nuevo o elige otro modelo en el perfil.';
+  return msg || 'Error desconocido';
+}
+
 async function contextoBloqueSeguro(db: D1Database, userId: number, o: Parameters<typeof cargarContextoBloque>[2]): Promise<ContextoBloque> {
   try {
     return await cargarContextoBloque(db, userId, o);

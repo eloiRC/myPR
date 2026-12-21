@@ -66,6 +66,25 @@ describe('estadoBloque', () => {
     expect(e.sugerida?.clave).toBe('P');
     expect(e.noRecomendables.map(n => n.clave)).toContain('T');
   });
+  it('hoyEntrenado: true si ya hay un entreno hoy (la sugerida es «el siguiente»), false si fue ayer', () => {
+    const t = entrenoDe('2027-01-05', [1, 2], { blockSesion: 'T', blockId: 7 });
+    expect(estado('2027-01-05', [t]).hoyEntrenado).toBe(true);
+    expect(estado('2027-01-05', [t]).sugerida?.clave).toBe('P');
+    expect(estado('2027-01-06', [t]).hoyEntrenado).toBe(false);
+    expect(estado('2027-01-05').hoyEntrenado).toBe(false);
+  });
+  it('hoyEntrenado con zona horaria: el día es el local (entreno a medianoche local y a un segundo de ella)', () => {
+    // Entreno de Torso con la marca a una hora UTC concreta; «hoy» es el 2027-01-05 local
+    const a = (utc: string) => { const t = entrenoDe('2027-01-05', [1, 2], { blockSesion: 'T', blockId: 7 }); const data = Date.parse(utc) / 1000; t.filas.forEach(f => { f.data = data; }); t.entreno.data = data; return t; };
+    // UTC+2: 00:00 local del 5 = 22:00 UTC del 4
+    expect(estado('2027-01-05', [a('2027-01-04T22:00:00Z')], bloque(), { tzOffsetMin: 120 }).hoyEntrenado).toBe(true);
+    expect(estado('2027-01-05', [a('2027-01-04T21:59:59Z')], bloque(), { tzOffsetMin: 120 }).hoyEntrenado).toBe(false);
+    // Sin zona, esa misma marca es del día 4 UTC
+    expect(estado('2027-01-05', [a('2027-01-04T22:00:00Z')], bloque(), { tzOffsetMin: 0 }).hoyEntrenado).toBe(false);
+    // UTC-5: 23:59 local del 5 = 04:59 UTC del 6; la medianoche local del 6 ya es otro día
+    expect(estado('2027-01-05', [a('2027-01-06T04:59:00Z')], bloque(), { tzOffsetMin: -300 }).hoyEntrenado).toBe(true);
+    expect(estado('2027-01-05', [a('2027-01-06T05:00:00Z')], bloque(), { tzOffsetMin: -300 }).hoyEntrenado).toBe(false);
+  });
   it('infiere la sesión por solape de grupos cuando no está marcada', () => {
     expect(sesionDeEntreno({ entrenoId: 1, data: 0 }, new Set([1, 3]), bloque().plan.sesiones).clave).toBe('T');
     expect(sesionDeEntreno({ entrenoId: 1, data: 0 }, new Set([9]), bloque().plan.sesiones).clave).toBe('libre');

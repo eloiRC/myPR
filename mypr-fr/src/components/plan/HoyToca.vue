@@ -3,7 +3,7 @@
 // No crea series: las propone el entrenador y las añade el usuario con su visto bueno.
 import { computed, useId } from 'vue';
 import { Sparkles } from 'lucide-vue-next';
-import type { HoyToca } from '../../utils/bloque';
+import { rotuloSesionSugerida, type HoyToca } from '../../utils/bloque';
 import { TEXTO_NECESITA_CONEXION } from '../../offline/glue';
 
 const props = defineProps<{ hoy: HoyToca | null; fase: 'proximo' | 'en_curso' | 'terminado'; preparando: boolean; sinRed: boolean }>();
@@ -14,7 +14,7 @@ const texto = computed(() => (props.fase === 'proximo' ? 'El bloque aún no ha e
 
 <template>
   <section class="panel hoy" :aria-labelledby="idTitulo">
-    <h2 :id="idTitulo">Hoy toca</h2>
+    <h2 :id="idTitulo">{{ rotuloSesionSugerida(hoy) }}</h2>
     <template v-if="hoy && fase === 'en_curso'">
       <p class="sesion">{{ hoy.nombre }}</p>
       <p v-if="hoy.motivo" class="motivo">{{ hoy.motivo }}</p>
@@ -23,8 +23,10 @@ const texto = computed(() => (props.fase === 'proximo' ? 'El bloque aún no ha e
       </ul>
       <p v-if="hoy.alternativa" class="alt">Alternativa viable: {{ hoy.alternativa.nombre }}</p>
     </template>
-    <p v-else class="motivo">{{ texto || 'Sin sesión sugerida para hoy. Pídele al entrenador el entreno de hoy.' }}</p>
-    <button type="button" class="btn btn-primary" :disabled="preparando || sinRed" @click="emit('preparar')">
+    <p v-else class="motivo">{{ texto || 'Sin sesión sugerida. Pídele al entrenador el siguiente entreno.' }}</p>
+    <!-- Ya entrenado hoy: el botón abriría el entreno de hoy (el terminado) y el coach repetiría la sesión; se prepara el día que toque -->
+    <p v-if="hoy?.yaEntrenadoHoy" class="nota">Podrás prepararlo con el coach el día que entrenes.</p>
+    <button v-else type="button" class="btn btn-primary" :disabled="preparando || sinRed" @click="emit('preparar')">
       <Sparkles :size="18" aria-hidden="true" /> {{ preparando ? 'Abriendo…' : 'Preparar el entreno con el coach' }}
     </button>
     <p v-if="sinRed" class="nota">{{ TEXTO_NECESITA_CONEXION }} para hablar con el entrenador.</p>

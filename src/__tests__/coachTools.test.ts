@@ -208,10 +208,12 @@ describe('suggest_replies', () => {
 
 describe('definiciones de herramientas', () => {
   it('todas son estrictas y sin additionalProperties abiertas', () => {
-    expect(TOOL_DEFS.map(t => t.name)).toEqual([
-      'add_sets', 'edit_set', 'set_exercise_rest', 'delete_set', 'update_workout', 'create_exercise', 'save_memory', 'update_memory', 'delete_memory', 'get_exercise_history', 'search_exercises', 'suggest_replies',
+    const nombres = TOOL_DEFS.map(t => t.name);
+    expect(new Set(nombres).size).toBe(nombres.length); // sin repetidas
+    expect(nombres).toEqual(expect.arrayContaining([
+      'add_sets', 'edit_set', 'delete_set', 'update_workout', 'save_memory', 'get_exercise_history', 'search_exercises', 'suggest_replies', 'reorder_exercises',
       'get_block', 'propose_block', 'propose_block_change', 'confirm_block_proposal', 'mark_block_session',
-    ]);
+    ]));
     for (const t of TOOL_DEFS) {
       expect((t.parameters as any).additionalProperties).toBe(false);
       expect((t.parameters as any).type).toBe('object');

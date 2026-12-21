@@ -40,6 +40,9 @@ export const editSetInput = z.object({
   rir: rirSchema.nullable().optional(),
 }).refine(v => v.exerciseId !== undefined || v.kg !== undefined || v.reps !== undefined || v.restSec !== undefined || v.rir !== undefined, { message: 'Indica al menos un campo a cambiar' });
 export const setExerciseRestInput = z.object({ exerciseId: idSchema, restSec: restSchema.nullable() });
+export const reorderExercisesInput = z.object({
+  exerciseIds: z.array(idSchema).min(1).max(30),
+});
 export const deleteSetInput = z.object({ serieId: idSchema });
 export const updateWorkoutInput = z.object({
   name: z.string().trim().min(1).max(80).optional(),
@@ -154,6 +157,11 @@ export const TOOL_DEFS: LlmToolDef[] = [
     name: 'suggest_replies',
     description: `Muestra al usuario botones de respuesta rápida bajo tu mensaje. Llámala AL FINAL del turno (tras tu texto) cuando propongas algo que necesita su confirmación o una elección. options: de 2 a 4 respuestas cortas en español (máximo ${MAX_QUICK_REPLY_LENGTH} caracteres cada una), tal como las escribiría el usuario; la primera, una confirmación positiva. No cambia ningún dato.`,
     parameters: obj({ options: { type: 'array', items: { type: 'string' } } }, ['options']),
+  },
+  {
+    name: 'reorder_exercises',
+    description: 'Reordena los EJERCICIOS del entreno actual (solo con entreno abierto). exerciseIds: los ejercicios que el usuario quiere colocar primero, en el orden deseado (ids del entreno de "Series ya realizadas hoy"); los que no listes conservan su orden relativo detrás. Las series de cada ejercicio siguen juntas y en su orden. No cambia kg, reps ni nada más. Úsala cuando el usuario pida cambiar el orden («pon las sentadillas primero»).',
+    parameters: obj({ exerciseIds: { type: 'array', items: { type: 'integer' } } }, ['exerciseIds']),
   },
   {
     name: 'get_block',
@@ -378,7 +386,7 @@ async function getOwnSet(ctx: ToolContext, serieId: number) {
 }
 
 /** Herramientas que necesitan un entreno abierto: en el chat del plan se rechazan (siguen en TOOL_DEFS para no romper la caché) */
-const SOLO_CON_ENTRENO: ReadonlySet<string> = new Set(['add_sets', 'edit_set', 'delete_set', 'update_workout', 'set_exercise_rest', 'mark_block_session']);
+const SOLO_CON_ENTRENO: ReadonlySet<string> = new Set(['add_sets', 'edit_set', 'delete_set', 'update_workout', 'set_exercise_rest', 'reorder_exercises', 'mark_block_session']);
 const SIGUIENTE_PASO = 'La app muestra la propuesta con botones. En tu texto explica en 2-4 líneas lo esencial y por qué. NO llames a confirm_block_proposal ahora: el usuario confirma con el botón o en su próximo mensaje.';
 export const MENSAJE_SIN_ENTRENO = 'No hay entreno abierto en el chat del plan. Para entrenar, abre el entreno de hoy desde la pantalla Plan.';
 
@@ -465,6 +473,31 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
         if (!(res.meta.changes ?? 0)) return fail('Ejercicio no encontrado.');
         ctx.state.workoutUpdated = true; // el front recarga el catálogo y recoge el nuevo descanso
         return ok({ exerciseId: p.data.exerciseId, restSec: p.data.restSec });
+      }
+
+      case 'reorder_exercises': {
+        const p = reorderExercisesInput.safeParse(rawArgs);
+        if (!p.success) return fail(zodMessage(p.error));
+        const { results } = await ctx.db.prepare('SELECT SerieId, ExerciciId FROM Series WHERE EntrenoId = ? AND UserId = ? ORDER BY COALESCE(Orden, SerieId) ASC, SerieId ASC')
+          .bind(ctx.entrenoId, ctx.userId).all<{ SerieId: number; ExerciciId: number }>();
+        const filas = results ?? [];
+        const enEntreno = new Set(filas.map(f => f.ExerciciId));
+        const ajenos = [...new Set(p.data.exerciseIds)].filter(id => !enEntreno.has(id));
+        if (ajenos.length) return fail(`Estos exerciseId no están en el entreno actual: ${ajenos.join(', ')}. No se ha cambiado el orden.`);
+        const pedidos = [...new Set(p.data.exerciseIds)];
+        const sonPedidos = new Set(pedidos);
+        // Los pedidos pasan delante como bloque (cada uno con sus series en su orden); el resto conserva su secuencia EXACTA
+        // (incluida la intercalación de series entre ejercicios, p. ej. trineo empuje/arrastre)
+        const nuevo = [
+          ...pedidos.flatMap(ej => filas.filter(f => f.ExerciciId === ej).map(f => f.SerieId)),
+          ...filas.filter(f => !sonPedidos.has(f.ExerciciId)).map(f => f.SerieId),
+        ];
+        const orden = [...new Set([...pedidos, ...filas.map(f => f.ExerciciId)])];
+        // Con el orden ya igual al pedido no se escribe nada
+        if (nuevo.every((id, i) => id === filas[i].SerieId)) return ok({ reordered: false, orden });
+        await ctx.db.batch(nuevo.map((id, i) => ctx.db.prepare('UPDATE Series SET Orden = ? WHERE SerieId = ? AND UserId = ? AND EntrenoId = ?').bind(i + 1, id, ctx.userId, ctx.entrenoId)));
+        ctx.state.workoutUpdated = true;
+        return ok({ reordered: true, orden });
       }
 
       case 'delete_set': {
@@ -691,7 +724,7 @@ export async function executeTool(ctx: ToolContext, name: string, rawArgs: unkno
  * (ver runToolLoop.terminalTools). create_exercise NO: suele ir seguida de add_sets.
  */
 export const TERMINAL_TOOLS: ReadonlySet<string> = new Set([
-  'add_sets', 'edit_set', 'delete_set', 'update_workout', 'set_exercise_rest',
+  'add_sets', 'edit_set', 'delete_set', 'update_workout', 'set_exercise_rest', 'reorder_exercises',
   'save_memory', 'update_memory', 'delete_memory', 'suggest_replies',
   // Bloques: tras una propuesta la app pinta la tarjeta; get_block NO es terminal (el modelo debe usar lo que lee)
   'propose_block', 'propose_block_change', 'confirm_block_proposal', 'mark_block_session',

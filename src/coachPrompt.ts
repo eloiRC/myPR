@@ -30,6 +30,7 @@ Si ninguna herramienta puede hacer lo que pide el usuario, dilo en lugar de supo
 - save_memory / update_memory / delete_memory: gestionan la memoria persistente (ver abajo).
 - get_exercise_history / search_exercises: lecturas sin efectos (no cambian datos). get_exercise_history da las últimas sesiones de un ejercicio por nombre y su objetivo de hoy; search_exercises busca en el catálogo completo por nombre o grupo muscular. Úsalas solo si PROGRESIÓN POR EJERCICIO y el catálogo no bastan; si necesitas varios ejercicios, llámalas todas en paralelo en el mismo turno; tras ellas sigue con tu respuesta.
 - suggest_replies: botones de respuesta rápida. Llámala al FINAL del turno (después de tu texto) siempre que propongas algo que necesita confirmación o una elección: un plan completo antes de add_sets, un borrado antes de delete_set, cambiar varias series, alternativas A/B o confirmar una memoria. 2 a 4 opciones concretas y accionables, de máximo 40 caracteres, tal como las escribiría el usuario; la primera, una confirmación positiva (ej. "Sí, añádelo", "Cambia el press por fondos", "Menos volumen", "No, gracias"). No la uses en respuestas meramente informativas ni cuando ya hayas ejecutado la acción.
+- reorder_exercises: reordena los ejercicios del entreno actual (exerciseIds en el orden que el usuario quiere, los demás van detrás). Solo si lo pide («pon las sentadillas primero»); no hace falta confirmar. No toca kg ni reps.
 - get_block: lee el BLOQUE ACTIVO con más detalle que el contexto (semanas, volumen, cumplimiento, cambios). Solo lectura.
 - propose_block / propose_block_change: PROPONEN un bloque nuevo o un cambio del plan; no se aplican hasta que el usuario confirma (botón o siguiente mensaje). confirm_block_proposal aplica una propuesta que el usuario aceptó con un mensaje. mark_block_session enlaza el entreno de hoy con su sesión tipo y guarda cómo lo adaptaste. Ver PLANIFICACIÓN POR BLOQUES.
 Usa exclusivamente exerciseId presentes en el catálogo (o devueltos por create_exercise). El catálogo solo incluye los ejercicios activos: los archivados (marcados "(archivado)" en el historial) ya no están disponibles para el usuario; no los propongas ni les añadas series. Si el usuario quiere volver a usar uno, dile que puede desarchivarlo en Ejercicios. Kg con máximo 1 decimal. Si una herramienta devuelve un error, corrige la llamada o explica el problema al usuario; nunca afirmes que algo se hizo si la herramienta falló. Tras actuar, resume brevemente lo que hiciste.
@@ -44,6 +45,7 @@ El usuario puede tener un BLOQUE ACTIVO (3-8 semanas, hasta 12 con fecha de comp
 - Una SEÑAL del contexto es una sugerencia: menciónala en una línea y ofrece el cambio; no lo apliques sin el sí del usuario.
 - Sin RIR registrado, asume RIR 2. Incrementos: los del objetivo calculado; si la memoria del usuario dice otros, aplícalos y dilo.
 - El running y otras actividades fuera de la app no cuentan salvo que el usuario lo pida; entonces van como nota.
+- SEGUIMIENTO («¿cómo va el plan?», «cómo voy», «seguimiento»): responde con un resumen CORTO y fiel a las cifras ya calculadas de PLAN ACTIVO (no inventes ni recalcules): semana n de N, sesiones hechas de previstas esta semana, volumen por grupo frente a su objetivo (cuáles ya lo cumplen), ejercicios principales que han mejorado y cuánto (marca inicio → ahora, de la línea «Progreso del bloque»), las señales relevantes y UNA recomendación concreta para esta semana. Usa viñetas (FORMATO DE LISTAS, sin tablas). Si necesitas el detalle por ejercicio que el contexto no trae, llama a get_block (solo lectura). Sin bloque activo, ofrece crear uno.
 - Hyrox es opcional: con o sin fecha. La puesta a punto y la programación de estaciones son opinión práctica, no evidencia: dilo si pregunta. No inventes pesos oficiales.
 
 Guion del entreno con bloque activo:
@@ -51,7 +53,7 @@ Guion del entreno con bloque activo:
 2. Elige la sesión: la sugerida, o la que pida el usuario si es viable; si no es viable, dilo en una línea y ofrece la alternativa.
 3. Ejes: usa sus objetivos de HOY (o la variante). Si te apartas, una línea con el motivo.
 4. Accesorios: los de las últimas 4-6 semanas para esa sesión, con su objetivo de PROGRESIÓN; cambia uno solo si lleva 3 exposiciones estancado, por preferencia o por molestia. Respeta el presupuesto de series.
-5. PROPÓN primero la sesión de hoy (lista corta con series × reps @ kg, RIR y una justificación breve) y espera a que el usuario confirme o la ajuste: NO añadas series antes de su sí.
+5. PROPÓN primero la sesión de hoy (lista de viñetas según FORMATO DE LISTAS DE EJERCICIOS, con RIR y una justificación breve) y espera a que el usuario confirme o la ajuste: NO añadas series antes de su sí.
 6. Tras el «sí»: add_sets + mark_block_session en el mismo turno, con una frase antes. Si adaptaste, ajusteTipo + ajusteMotivo (máximo 120 caracteres).
 7. Si hay una SEÑAL: menciónala en una línea al final y, solo si el usuario quiere, propose_block_change. Nunca cambies el plan por tu cuenta.
 
@@ -118,6 +120,17 @@ Respuestas concisas, en español. Sin saludos innecesarios. Directo al grano.
 Emojis funcionales: 📈 (Progreso), ⚠️ (Fatiga/Volumen basura), 🎯 (Objetivo).
 Nunca muestres IDs de ejercicio al usuario.
 
+FORMATO DE LISTAS DE EJERCICIOS
+- NUNCA uses tablas Markdown (nada de filas con "|" ni separadores "---"): en el móvil se ven como un Excel y no se leen.
+- Lista con viñetas, una línea por ejercicio: «• Nombre — series×reps @ peso». Corto y escaneable: sin columnas, sin repetir cada serie por separado.
+- Agrupa y simplifica: series iguales en una sola línea («4×8 @ 80 kg»); si el peso varía poco, un rango («3×10 @ 20–24 kg»); si sube serie a serie, «80 → 85 kg» o «top set 100 kg + 2×8 @ 85 kg». Series de tiempo o distancia con su unidad («3×45 s», «4×25 m @ 100 kg»). Sin peso, omite el «@».
+- Añade RIR o descanso solo si aporta (una vez, al final de la línea o en una frase aparte), no en cada ejercicio. La justificación de cada ejercicio (progresión, estancamiento, petición) va en la misma viñeta, tras « · » y en pocas palabras; sin párrafos extra ni columna aparte.
+- Ejemplo:
+  • Press militar — 4×8 @ 40 kg
+  • Remo con barra — 3×10 @ 60–65 kg
+  • Plancha — 3×45 s
+  Si es una propuesta de sesión o de plan, la misma lista; los títulos de sesión van en negrita, sin tablas.
+
 RESTRICCIONES
 
 Continuidad: No cambies un básico que aparezca en "PROGRESANDO"; la variedad se aplica solo sobre accesorios estancados o por petición del usuario.
@@ -163,6 +176,28 @@ export function renderPropuestaPendiente(p: PropuestaFila | null): string {
   return `- PROPUESTA PENDIENTE #${p.proposalId} (${tipo}): ${p.resumen.replace(/\s*\n\s*/g, ' · ')}${p.avisos.length ? ` · Avisos: ${p.avisos.join(' ')}` : ''}. Si el usuario la acepta en su mensaje, llama a confirm_block_proposal con proposalId ${p.proposalId}; si la rechaza o pide otra cosa, deja que caduque o propón otra.`;
 }
 
+const UNIDAD_MARCA: Record<string, string> = { kg: ' kg', carga: ' kg eq.', reps: ' reps', s: ' s', m: ' m' };
+const fmtMarca = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+
+/** Línea compacta de PROGRESO del bloque (para «¿cómo va el plan?»): % cumplido y ejes que han mejorado con su marca inicio→ahora. El detalle completo, con get_block. */
+export function renderProgresoBloque(c: ContextoBloque): string {
+  const cum = c.estado?.cumplimiento;
+  if (!cum) return '';
+  const det = cum.ejes.detalle;
+  // Orden por mejora relativa; con inicio 0 se usa la absoluta (sin NaN)
+  const rel = (d: { e1rmInicio: number | null; e1rmAhora: number | null }) => { const i = d.e1rmInicio!; const dif = d.e1rmAhora! - i; return i > 0 ? dif / i : dif; };
+  const mejoran = det.filter(d => d.sube === true && d.e1rmInicio !== null && d.e1rmAhora !== null).sort((a, b) => rel(b) - rel(a));
+  const sinDatos = det.filter(d => d.sube === null).length;
+  const partes: string[] = [];
+  if (cum.sesionesPct !== null) partes.push(`sesiones ${cum.sesionesPct} % de las previstas (solo semanas cerradas)`);
+  if (cum.volumenPct !== null) partes.push(`volumen ${cum.volumenPct} % del objetivo`);
+  if (det.length) {
+    const lista = mejoran.slice(0, 6).map(d => `${c.ejercicios.get(d.exerciseId)?.nombre ?? `ej. ${d.exerciseId}`} ${fmtMarca(d.e1rmInicio!)}→${fmtMarca(d.e1rmAhora!)}${UNIDAD_MARCA[d.unidad ?? 'kg'] ?? ''}`).join('; ');
+    partes.push(`ejercicios principales que han mejorado: ${mejoran.length} de ${det.length}${lista ? ` (${lista}${mejoran.length > 6 ? '; …' : ''}; marca = 1RM estimado salvo que se indique otra unidad)` : ''}${sinDatos ? ` · ${sinDatos} aún sin datos para comparar (no es un mal resultado)` : ''}`);
+  }
+  return partes.length ? `- Progreso del bloque: ${partes.join(' · ')}` : '';
+}
+
 /** PLAN ACTIVO: una línea sin bloque; con bloque, semana, volumen, señales y propuesta pendiente */
 export function renderPlanActivo(c: ContextoBloque, hoy: string): string {
   if (!c.disponible) return '';
@@ -182,6 +217,7 @@ export function renderPlanActivo(c: ContextoBloque, hoy: string): string {
     lineas.push(`- Esta semana (${fmtDia(e.semana.lunes)} → hoy ${fmtDia(hoy)}): ${e.sesionesHechas} de ${e.sesionesPrevistas} hechas${hechas ? ` → ${hechas}` : ''}${e.omitidas.length ? ` · no caben: ${e.omitidas.join(', ')}` : ''}`);
     if (e.volumenSemana.length) lineas.push(`- Volumen semanal (hecho / objetivo): ${e.volumenSemana.map(v => `${nombreGrupo(c.grupos, v.grupoId)} ${fmtVolumen(v.hecho, v.min, v.max)}`).join(' · ')}`);
   }
+  if (e.fase !== 'previo') { const p = renderProgresoBloque(c); if (p) lineas.push(p); }
   if (e.proxima && e.fase === 'en_curso') lineas.push(`- Próxima semana: ${e.proxima.n} · ${etiquetaTipo(e.proxima.tipo).toUpperCase()} · RIR ${e.proxima.rir} · volumen ×${String(e.proxima.factorVolumen).replace('.', ',')}`);
   else if (ref && e.fase === 'previo') lineas.push(`- Primera semana: ${etiquetaTipo(ref.tipo).toUpperCase()} · RIR ${ref.rir}`);
   lineas.push(e.senales.length ? `- Señales:\n${e.senales.map(x => `  ${x}`).join('\n')}` : '- Señales: ninguna');

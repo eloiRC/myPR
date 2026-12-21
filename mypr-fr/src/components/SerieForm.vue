@@ -3,7 +3,7 @@
 import { ref, computed, watch } from 'vue';
 import { Plus, Minus, Timer, Trash2 } from 'lucide-vue-next';
 import BuscadorSelect from './BuscadorSelect.vue';
-import { RIR_OPCIONES } from '../composables/useRir';
+import { RIR_OPCIONES, admiteRirUnitat } from '../composables/useRir';
 import { formatKgInput } from '../utils/pesoFormula';
 import { DURACIONES_PRESET, DURACION_MIN_SEG, DURACION_MAX_SEG, descansoAceptable, textoDescanso } from '../composables/useRestTimer';
 import { parseKgEscrito, resolverKgAlSalir, sumarKg, sumarReps, PASO_KG } from '../utils/kgInput';
@@ -90,6 +90,8 @@ const opcionesEjercicio = computed(() => ejerciciosSeleccionables(props.ejercici
 
 // Cómo se mide el ejercicio elegido: define si hay campo de peso y qué significa la cantidad
 const medida = computed<Medida>(() => medidaDe(props.ejercicios.find((e: any) => e.ExerciciId === ejercicioIdLocal.value)));
+// En segundos o metros el RIR no está claro: no se muestra ni se pregunta (el coach asume el habitual)
+const admiteRir = computed(() => admiteRirUnitat(medida.value.unitat));
 const pasoCant = computed(() => pasoCantidad(medida.value.unitat));
 const nombreCant = computed(() => nombreUnitat(medida.value.unitat));
 const kgEfectivo = computed(() => (medida.value.usaPes ? kgLocal.value : 0));
@@ -156,7 +158,7 @@ const enviar = () => {
     return;
   }
   errorLocal.value = '';
-  emit('submit', { ejercicioId: ejercicioIdLocal.value, kg: kgEfectivo.value, reps: repsLocal.value, descansoSeg: d, rir: props.mode === 'editar' ? rirLocal.value : null });
+  emit('submit', { ejercicioId: ejercicioIdLocal.value, kg: kgEfectivo.value, reps: repsLocal.value, descansoSeg: d, rir: props.mode === 'editar' ? (admiteRir.value ? rirLocal.value : (ejercicioIdLocal.value !== props.ejercicioId ? null : (props.rir ?? null))) : null });
 };
 </script>
 
@@ -191,7 +193,7 @@ const enviar = () => {
       </div>
     </div>
     <div v-if="medida.usaPes && kgLocal > 0 && repsLocal > 0" class="total"><span class="rotulo">Total</span><span class="total-valor">{{ cargaCalculada }} kg</span></div>
-    <div v-if="mode === 'editar'" class="campo">
+    <div v-if="mode === 'editar' && admiteRir" class="campo">
       <span class="rotulo" :id="`${uid}-rir`">RIR (opcional)</span>
       <div class="descanso-presets" role="group" :aria-labelledby="`${uid}-rir`">
         <button v-for="o in RIR_OPCIONES" :key="o.valor" type="button" class="descanso-chip rir-chip" :class="{ active: rirActivo(o.valor) }" :aria-pressed="rirActivo(o.valor)" :aria-label="o.aria" @click="elegirRir(o.valor)">{{ o.etiqueta }}</button>

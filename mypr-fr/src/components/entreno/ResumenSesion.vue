@@ -26,9 +26,9 @@ defineProps<{ resumen: ResumenSesion }>();
         <dt class="rotulo">Ejercicios</dt>
         <dd><span class="num">{{ resumen.ejercicios }}</span></dd>
       </div>
-      <div class="celda">
+      <div v-if="resumen.duracionSeg !== null" class="celda">
         <dt class="rotulo">Tiempo</dt>
-        <dd><span class="num">{{ formatoSesion(resumen.duracionSeg) }}</span></dd>
+        <dd><span class="num">{{ formatoSesion(resumen.duracionSeg ?? 0) }}</span></dd>
       </div>
       <div class="celda">
         <dt class="rotulo">Récords</dt>

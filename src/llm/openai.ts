@@ -67,7 +67,7 @@ export function createOpenAiProvider(apiKey: string, model = OPENAI_DEFAULT_MODE
         ...(opts.baseURL ? { provider: openRouterProvider(opts.routing) } : {}),
         // OpenRouter: razonamiento corto cuando se pide respuesta rápida (los modelos sin razonamiento lo ignoran)
         ...(input.effort ? { reasoning: { effort: input.effort } } : opts.effort === 'auto' ? {} : opts.effort ? { reasoning: { effort: opts.effort } } : opts.thinking === 'off' ? { reasoning: { effort: 'low' } } : {}),
-      } as OpenAI.Chat.ChatCompletionCreateParamsStreaming);
+      } as OpenAI.Chat.ChatCompletionCreateParamsStreaming, input.signal ? { signal: input.signal } : undefined);
 
       let text = '';
       let finishReason: string | null = null;

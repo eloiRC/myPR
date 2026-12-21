@@ -264,23 +264,5 @@
     }
 }
 
-/* ---- RIR opcional tras marcar: superpuesto, no mueve nada ---- */
-.detalle-entreno .rir-ancla {
-    position: relative;
-    height: 0;
-    z-index: 20;
-}
-/* Tarjetas: sobre la parte alta de la tarjeta (nombre y músculos), lejos de Hecha */
-.detalle-entreno .rir-ancla > * {
-    position: absolute;
-    top: 0.9rem;
-    left: 1.25rem;
-    right: 1.25rem;
-    width: auto;
-    max-width: 26rem;
-    margin: 0 auto;
-}
-/* Lista: fija sobre la barra inferior, siempre a la vista */
-.detalle-entreno .rir-ancla--lista { position: fixed; height: auto; left: 0; right: 0; bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 0.5rem); z-index: 3000; }
-.detalle-entreno .rir-ancla--lista > * { position: static; margin: 0 auto; width: calc(100% - 1.5rem); }
+/* El selector de RIR vive dentro de la tarjeta o bajo la fila de la serie (ver RirRapido.vue): no hay capa flotante */
 .detalle-entreno .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

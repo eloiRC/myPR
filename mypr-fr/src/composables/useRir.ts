@@ -13,8 +13,11 @@ export const RIR_OPCIONES: readonly { valor: number; etiqueta: string; aria: str
   { valor: 4, etiqueta: '4+', aria: 'RIR 4 o más' },
 ];
 
-/** Cuánto tiempo se ofrece el selector tras marcar la serie (ms) */
-export const RIR_VISIBLE_MS = 7000;
+/**
+ * El RIR solo tiene sentido en ejercicios de repeticiones. En segundos ('s') o metros ('m') no está claro qué contar:
+ * ni se muestra el selector ni se pregunta (la serie queda sin dato y el entrenador asume el RIR habitual).
+ */
+export const admiteRirUnitat = (unitat: string | null | undefined): boolean => unitat !== 's' && unitat !== 'm';
 
 const leer = (): boolean => {
   try { return localStorage.getItem(CLAVE_PREGUNTAR_RIR) !== '0'; } catch { return true; }

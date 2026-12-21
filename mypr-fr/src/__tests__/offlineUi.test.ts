@@ -6,7 +6,7 @@ import { crearBloqueo } from '../offline/bloqueo';
 import { indicadorDe, textoOperacion, motivoConflicto, refrescarLectura, coachDisponible, normalizarEdicionEntreno, esFalloDeRed } from '../offline/glue';
 import { asegurarOffline, SIN_ID, destruirOffline, confirmarSalida, avisoDeSalida, useOffline, colaRequerida, _reiniciarOffline } from '../composables/useOffline';
 import type { EstadoCola, Operacion } from '../offline/tipos';
-import { entorno, ServidorFalso, sinRed, sinAutorizar, http, usuarioNuevo, turno, hasta } from './offlineHelpers';
+import { entorno, ServidorFalso, sinRed, sinAutorizar, http, usuarioNuevo, turno, hasta, vigilarAvisosOffline } from './offlineHelpers';
 
 const estadoBase = (p: Partial<EstadoCola> = {}): EstadoCola => ({ status: 'idle', pendingCount: 0, conflicts: [], lastSync: null, modo: 'offline', pausaMotivo: null, descartadas: 0, avisoDb: null, ...p });
 const opConflicto = (p: Partial<Operacion> = {}) => ({ id: 'x', kind: 'borrarSerie', serieId: 1, entrenoId: 1, createdAt: 1, attempts: 1, state: 'conflict', ...p }) as Operacion;
@@ -177,8 +177,9 @@ describe('servicio useOffline', () => {
     persistencia: async () => true,
   });
 
-  beforeEach(() => _reiniciarOffline());
-  afterEach(() => _reiniciarOffline());
+  let revisarAvisos: () => void;
+  beforeEach(() => { revisarAvisos = vigilarAvisosOffline(); return _reiniciarOffline(); });
+  afterEach(async () => { await _reiniciarOffline(); revisarAvisos(); });
 
   it('crea una sola cola por usuario y la reutiliza', async () => {
     const s = new ServidorFalso();
@@ -328,6 +329,10 @@ describe('servicio useOffline', () => {
 });
 
 describe('modo solo-linea (sin IndexedDB)', () => {
+  let revisarAvisos: () => void;
+  beforeEach(() => { revisarAvisos = vigilarAvisosOffline(); });
+  afterEach(() => revisarAvisos());
+
   it('sin red no queda un alta huérfana: el entreno de hoy falla con aviso y la cola queda vacía', async () => {
     const s = new ServidorFalso();
     s.fallo = () => sinRed();

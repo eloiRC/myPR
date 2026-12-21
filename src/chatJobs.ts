@@ -45,6 +45,24 @@ export const RETRY_ABORT_MESSAGE = 'La respuesta se interrumpió a medias y no s
 
 export const PHASE_THINKING = 'Pensando…';
 export const PHASE_WRITING = 'Escribiendo…';
+export const PHASE_PROGRESO_PLAN = 'Analizando tu historial y tu plan…';
+
+/**
+ * Etiqueta mientras el modelo piensa en el modo plan, según la última herramienta REAL que acabó (nada de pasos
+ * inventados): la primera vuelta analiza el contexto; tras consultar el historial o el catálogo se eligen ejercicios;
+ * tras una propuesta (suele volver con errores de validación) se comprueba y corrige.
+ */
+export function phaseThinkingPlan(ultimaHerramienta?: string): string {
+  switch (ultimaHerramienta) {
+    case undefined: return PHASE_PROGRESO_PLAN;
+    case 'propose_block':
+    case 'propose_block_change': return 'Comprobando el plan…';
+    case 'get_exercise_history':
+    case 'search_exercises':
+    case 'get_block': return 'Eligiendo ejercicios…';
+    default: return PHASE_THINKING;
+  }
+}
 
 // ---- Lógica pura (testeable sin D1) ----
 
@@ -62,7 +80,7 @@ export function shouldFlush(now: number, lastFlush: number, pendingChars: number
 }
 
 /** Etiqueta de fase mientras se ejecuta una herramienta (a partir de su nombre y argumentos). */
-export function phaseForTool(name: string, args: unknown): string {
+export function phaseForTool(name: string, args: unknown, planMode = false): string {
   switch (name) {
     case 'add_sets': {
       const sets = (args as any)?.sets;
@@ -79,7 +97,10 @@ export function phaseForTool(name: string, args: unknown): string {
     case 'delete_memory': return 'Actualizando memoria…';
     case 'set_exercise_rest': return 'Ajustando descanso…';
     case 'get_block': return 'Consultando el plan…';
-    case 'propose_block': return 'Preparando el bloque…';
+    case 'get_exercise_history': return 'Revisando tu historial…';
+    case 'search_exercises': return planMode ? 'Eligiendo ejercicios…' : 'Buscando ejercicios…';
+    case 'reorder_exercises': return 'Reordenando ejercicios…';
+    case 'propose_block': return planMode ? 'Armando las semanas…' : 'Preparando el bloque…';
     case 'propose_block_change': return 'Preparando el cambio…';
     case 'confirm_block_proposal': return 'Aplicando el plan…';
     default: return 'Trabajando…';
@@ -187,6 +208,11 @@ export async function updateJobText(db: D1Database, id: string, fullText: string
 export async function setJobPhase(db: D1Database, id: string, phase: string, toolStarted = false) {
   await db.prepare(`UPDATE ChatJobs SET Phase = ?, UpdatedAt = ?, WorkoutUpdated = CASE WHEN ? = 1 THEN 1 ELSE WorkoutUpdated END WHERE id = ? AND Status IN ('pending', 'streaming')`)
     .bind(phase, Date.now(), toolStarted ? 1 : 0, id).run();
+}
+
+/** Marca actividad sin cambiar nada más: evita que un turno largo del modelo (razonamiento alto) se dé por interrumpido. */
+export async function touchJob(db: D1Database, id: string) {
+  await db.prepare(`UPDATE ChatJobs SET UpdatedAt = ? WHERE id = ? AND Status IN ('pending', 'streaming')`).bind(Date.now(), id).run();
 }
 
 export async function finishJob(db: D1Database, id: string, workoutUpdated: boolean, finalText?: string, quickReplies?: string[]) {

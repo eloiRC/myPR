@@ -5,7 +5,7 @@ vi.mock('../services/datos', () => ({ guardarAjustesTemporizador: vi.fn().mockRe
 
 import {
   useRestTimer, empujarProxima, comandosNativos, estadoDesdeNativo, activarAvisoNativo, avisoNativoActivo,
-  iniciarEstado, pausarEstado, ajustarEstado, reanudarEstado,
+  iniciarEstado, pausarEstado, ajustarEstado, reanudarEstado, QUITAR_FIN_VISIBLE_MS,
 } from '../composables/useRestTimer';
 import { ESTADO_NATIVO_VACIO, crearAvisoNativo, avisoDescansoWeb, limpiarUsuarioNativo, type AvisoDescanso, type EstadoNativo } from '../native/descanso';
 import { textoSerieSiguiente, siguienteTrasSerie } from '../utils/entreno';
@@ -332,6 +332,8 @@ describe('useRestTimer con plugin nativo falso', () => {
     await nextTick();
     expect(rt.estado.value).toBeNull();
     expect(fake.llamadas.some((l) => l[0] === 'cerrar')).toBe(false);
+    // Con la app a la vista el aviso de fin no se retira al instante (se programa a los QUITAR_FIN_VISIBLE_MS)
+    expect(fake.llamadas.some((l) => l[0] === 'quitarAvisoFin')).toBe(false);
   });
 
   it('el cierre del usuario tras el fin nativo sí retira el aviso de fin, sin cerrar ni cancelar la alarma', async () => {
@@ -345,6 +347,59 @@ describe('useRestTimer con plugin nativo falso', () => {
     rt.cerrar();
     await nextTick();
     expect(fake.llamadas).toEqual([['quitarAvisoFin']]);
+  });
+
+  describe('retirada del aviso de fin con la app a la vista (QUITAR_FIN_VISIBLE_MS)', () => {
+    /** Termina el descanso en JS (sin que nativo haya avisado) con los temporizadores bajo control */
+    const terminarEnJs = async () => {
+      vi.useRealTimers(); // el beforeEach solo falsea Date: se reinstala con los temporizadores
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      vi.setSystemTime(T0);
+      rt.iniciar(15);
+      await nextTick();
+      fake.llamadas.length = 0;
+      vi.setSystemTime(T0 + 15_100);
+      rt.ocultarTrasFin();
+    };
+    const quitadas = () => fake.llamadas.filter((l) => l[0] === 'quitarAvisoFin').length;
+
+    it('se envía quitarAvisoFin a los 15 s, ni antes ni dos veces', async () => {
+      await terminarEnJs();
+      vi.advanceTimersByTime(QUITAR_FIN_VISIBLE_MS - 1);
+      expect(quitadas()).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(quitadas()).toBe(1);
+      vi.advanceTimersByTime(60_000);
+      expect(quitadas()).toBe(1);
+    });
+
+    it('iniciar un descanso nuevo cancela la retirada pendiente', async () => {
+      await terminarEnJs();
+      vi.advanceTimersByTime(5_000);
+      rt.iniciar(60);
+      await nextTick();
+      vi.advanceTimersByTime(QUITAR_FIN_VISIBLE_MS * 2);
+      expect(quitadas()).toBe(0);
+    });
+
+    it('cerrar retira el aviso una sola vez (la retirada diferida se cancela)', async () => {
+      await terminarEnJs();
+      vi.advanceTimersByTime(5_000);
+      rt.cerrar();
+      await nextTick();
+      expect(quitadas()).toBe(1);
+      vi.advanceTimersByTime(QUITAR_FIN_VISIBLE_MS * 2);
+      expect(quitadas()).toBe(1);
+    });
+
+    it('con la app oculta no se programa la retirada (el aviso se queda)', async () => {
+      vi.stubGlobal('document', { visibilityState: 'hidden' });
+      try {
+        await terminarEnJs();
+        vi.advanceTimersByTime(QUITAR_FIN_VISIBLE_MS * 4);
+        expect(quitadas()).toBe(0);
+      } finally { vi.unstubAllGlobals(); }
+    });
   });
 
   it('con notificaciones denegadas la web conserva su propio aviso; al concederlas lo cede al nativo', async () => {
@@ -370,25 +425,20 @@ describe('useRestTimer con plugin nativo falso', () => {
     await vi.waitFor(() => expect(avisoNativoActivo()).toBe(true));
   });
 
-  it('si el plugin falla al iniciar, la web vuelve a avisar por su cuenta', async () => {
-    const roto = crearFake();
-    roto.aviso.iniciar = async () => { throw new Error('boom'); };
-    await activarAvisoNativo(roto.aviso);
-    rt.iniciar(60);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(avisoNativoActivo()).toBe(false);
-  });
-
-  it('si el plugin falla al iniciar, el temporizador web no se cierra por «no hay nada nativo»', async () => {
-    const roto = crearFake();
-    roto.aviso.iniciar = async () => { throw new Error('boom'); };
-    await activarAvisoNativo(roto.aviso);
-    rt.iniciar(60);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 0));
-    roto.volverAPrimerPlano();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(rt.estado.value).not.toBeNull();
+  it('si el plugin falla al iniciar, la web vuelve a avisar por su cuenta y el temporizador no se cierra por «no hay nada nativo»', async () => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {}); // el fallo es el esperado: se comprueba en vez de ensuciar la salida
+    try {
+      const roto = crearFake();
+      roto.aviso.iniciar = async () => { throw new Error('boom'); };
+      await activarAvisoNativo(roto.aviso);
+      rt.iniciar(60);
+      await nextTick();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(avisoNativoActivo()).toBe(false);
+      expect(aviso).toHaveBeenCalledWith(expect.stringContaining('falló iniciar'), expect.objectContaining({ message: 'boom' }));
+      roto.volverAPrimerPlano();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(rt.estado.value).not.toBeNull();
+    } finally { aviso.mockRestore(); }
   });
 });

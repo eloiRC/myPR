@@ -56,6 +56,8 @@ export interface LlmInput {
   effort?: 'low' | 'medium' | 'high';
   /** Solo resúmenes de un turno: tope DURO de tokens de salida (razonamiento incluido), sin el mínimo de 16000 de Anthropic. El chat no lo usa */
   maxTokensDuro?: number;
+  /** Cancela la llamada al modelo (plazo máximo del plan con Pro). Solo lo respeta el proveedor OpenAI/OpenRouter */
+  signal?: AbortSignal;
 }
 
 export interface LlmTurn {

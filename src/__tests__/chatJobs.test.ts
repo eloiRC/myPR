@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeRequestId, shouldFlush, rowToJob, phaseForTool, isJobStale, effectiveJobView, decideJobRun, parseQuickReplies, STALE_JOB_MS } from '../chatJobs';
+import { normalizeRequestId, shouldFlush, rowToJob, phaseForTool, phaseThinkingPlan, isJobStale, effectiveJobView, decideJobRun, parseQuickReplies, STALE_JOB_MS } from '../chatJobs';
 import { chatGPT } from '../schema';
 
 describe('normalizeRequestId', () => {
@@ -114,5 +114,21 @@ describe('chatGPT schema: modo entrevista', () => {
     expect(chatGPT.safeParse({ message: 'hola', mode: 'entrevista' }).success).toBe(true);
     expect(chatGPT.safeParse({ message: 'hola' }).success).toBe(false);
     expect(chatGPT.safeParse({ message: 'hola', mode: 'otro' }).success).toBe(false);
+  });
+});
+
+describe('progreso real del plan y latido', () => {
+  it('etiquetas de herramienta según el modo', () => {
+    expect(phaseForTool('propose_block', {}, true)).toBe('Armando las semanas…');
+    expect(phaseForTool('propose_block', {})).toBe('Preparando el bloque…');
+    expect(phaseForTool('get_exercise_history', {})).toBe('Revisando tu historial…');
+    expect(phaseForTool('search_exercises', {}, true)).toBe('Eligiendo ejercicios…');
+    expect(phaseForTool('reorder_exercises', {})).toBe('Reordenando ejercicios…');
+  });
+  it('fase de pensamiento en el plan según la última herramienta real', () => {
+    expect(phaseThinkingPlan()).toBe('Analizando tu historial y tu plan…');
+    expect(phaseThinkingPlan('get_exercise_history')).toBe('Eligiendo ejercicios…');
+    expect(phaseThinkingPlan('propose_block')).toBe('Comprobando el plan…');
+    expect(phaseThinkingPlan('save_memory')).toBe('Pensando…');
   });
 });

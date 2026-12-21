@@ -50,7 +50,7 @@ export function modelAvailable(env: LlmEnv, modelId: string): boolean {
  * Configuración para el modelo elegido por el usuario. Si no eligió ninguno (o ya no existe en el catálogo)
  * se usa el del entorno (LLM_PROVIDER / LLM_MODEL), como antes.
  */
-export function resolveModelConfig(env: LlmEnv, modelId?: string | null): ProviderConfig {
+export function resolveModelConfig(env: LlmEnv, modelId?: string | null, overrides: { effort?: 'low' | 'medium' | 'high' } = {}): ProviderConfig {
   // Sin elección, o un modelo que ya no está en el catálogo: el por defecto (lo mismo que muestra el selector)
   const m = findModel(modelId) ?? findModel(DEFAULT_MODEL_ID);
   if (!m) return resolveProviderConfig(env);
@@ -59,7 +59,8 @@ export function resolveModelConfig(env: LlmEnv, modelId?: string | null): Provid
   if (!key) {
     throw new Error(`El modelo ${m.label} no está disponible: falta ${m.route === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'OPENROUTER_API_KEY'}.`);
   }
-  return { provider: m.route, model: m.model, apiKey: key, thinking, ...(m.effort ? { effort: m.effort } : m.route === 'openrouter' ? { effort: 'auto' as const } : {}), ...(m.routing ? { routing: m.routing } : {}) };
+  const effort = overrides.effort ?? m.effort ?? (m.route === 'openrouter' ? 'auto' as const : undefined);
+  return { provider: m.route, model: m.model, apiKey: key, thinking, ...(effort ? { effort } : {}), ...(m.routing ? { routing: m.routing } : {}) };
 }
 
 export { DEFAULT_MODEL_ID };

@@ -82,10 +82,11 @@ export interface ResumenSesion {
   ejercicios: number;
   /** Series hechas que son récord personal */
   prs: number;
-  duracionSeg: number;
+  /** Primera → última serie hecha; null si no hay series hechas (no se muestra) */
+  duracionSeg: number | null;
 }
 
-export function resumenSesion<S extends SerieBase>(series: S[], esHecha: EsHecha, duracionSeg: number): ResumenSesion {
+export function resumenSesion<S extends SerieBase>(series: S[], esHecha: EsHecha, duracionSeg: number | null): ResumenSesion {
   const hechas = series.filter(s => esHecha(s.SerieId));
   const kg = hechas.reduce((acc, s) => acc + (s.Carga ?? s.Kg * s.Reps), 0);
   return {
@@ -94,7 +95,7 @@ export function resumenSesion<S extends SerieBase>(series: S[], esHecha: EsHecha
     total: series.length,
     ejercicios: new Set(hechas.map(s => s.ExerciciId)).size,
     prs: hechas.filter(s => s.PR).length,
-    duracionSeg: Math.max(0, Math.round(duracionSeg)),
+    duracionSeg: duracionSeg === null ? null : Math.max(0, Math.round(duracionSeg)),
   };
 }
 

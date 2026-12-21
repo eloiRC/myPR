@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// «Esta semana»: sesiones hechas y pendientes (sin día fijo) y volumen por grupo frente al objetivo. Sin rojo: bajo = gris, en rango = acento,
+// «Esta semana»: sesiones hechas y pendientes (sin día fijo) y volumen por músculo frente al objetivo. Sin rojo: bajo = gris, en rango = acento,
 // exceso = aviso con texto. El número siempre está visible y cada barra lleva su etiqueta completa.
 import { useId } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -30,7 +30,7 @@ const idTitulo = `plan-sem-${useId()}`;
     </ul>
 
     <template v-if="semana.volumen.length">
-      <h3>Volumen por grupo (series hechas / objetivo)</h3>
+      <h3>Volumen por músculo (series hechas / objetivo)</h3>
       <ul class="volumen">
         <li v-for="v in semana.volumen" :key="v.grupoId || v.nombre">
           <div class="fila">

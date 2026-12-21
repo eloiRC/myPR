@@ -2,8 +2,9 @@
 // Modo tarjetas: una serie por pantalla, dígitos ámbar enormes, deslizar para cambiar de serie.
 // El estado (índice actual, posición recordada) vive en el padre; aquí solo el gesto y el dibujo.
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { Check, Pencil, Timer, Undo2 } from 'lucide-vue-next';
+import { Check, ChevronRight, Pencil, Timer, Undo2 } from 'lucide-vue-next';
 import SegDisplay from '../SegDisplay.vue';
+import RirRapido from './RirRapido.vue';
 import { textoDescanso } from '../../composables/useRestTimer';
 import { kgDisplay } from '../../utils/segmentos';
 import { hojasAbiertas } from '../../utils/sheetStack';
@@ -19,9 +20,13 @@ interface Props {
   gruposDe: (serie: any) => string[];
   /** Cómo se mide el ejercicio de la serie (reps/segundos/metros, con o sin peso); por defecto reps con peso */
   medidaDe?: (serie: any) => Medida;
+  /** Serie a la que se ofrece el RIR (null = ninguna) */
+  rirSerieId?: number | null;
 }
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { medidaDe: undefined, rirSerieId: null });
 const emit = defineEmits<{
+  (e: 'elegirRir', rir: number): void;
+  (e: 'omitirRir'): void;
   (e: 'update:indice', i: number): void;
   (e: 'toggle', serieId: number): void;
   (e: 'editar', serie: any): void;
@@ -42,6 +47,9 @@ const anchoEm = computed(() => {
   const texto = `${medida.value.usaPes ? kgDisplay(serie.value.Kg) : ''}${cantidad.value}`;
   return [...texto].reduce((a, c) => a + (c === '.' || c === ':' ? 0.35 : 0.72), 0);
 });
+
+/** Número de la serie dentro de su ejercicio (para la etiqueta accesible del RIR) */
+const numeroEnEjercicio = (s: any): number => props.series.filter(x => x.ExerciciId === s.ExerciciId).findIndex(x => x.SerieId === s.SerieId) + 1;
 
 const direccion = ref<'next' | 'prev'>('next');
 // Un tick muy ligero cada vez que cambia la tarjeta activa (deslizar, flechas o avance tras marcar hecha); haptico.tick() ya limita la frecuencia
@@ -123,6 +131,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
             </div>
           </div>
 
+          <!-- RIR opcional de la serie recién marcada: en flujo bajo las cifras, dentro de la tarjeta (las cifras ceden el alto) -->
+          <RirRapido v-if="rirSerieId === serie.SerieId" class="rir-en-tarjeta" :n="numeroEnEjercicio(serie)" @elegir="(r: number) => emit('elegirRir', r)" @cerrar="emit('omitirRir')" />
+
           <p class="carga">
             <span v-if="hecha(serie.SerieId)" class="hecha-tag"><Check :size="14" :stroke-width="3.25" aria-hidden="true" />HECHA</span>
             <span v-if="serie.PR" class="pr-tag">PR</span>
@@ -135,7 +146,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
           </div>
 
           <div class="acciones">
-            <button type="button" class="btn hecha" :class="hecha(serie.SerieId) ? 'btn-secondary' : 'btn-primary'" @click.stop="emit('toggle', serie.SerieId)">
+            <!-- Mientras se ofrece el RIR el botón es «Siguiente» (omite el RIR y avanza), no «Desmarcar» -->
+            <button v-if="rirSerieId === serie.SerieId" type="button" class="btn hecha btn-primary" @click.stop="emit('omitirRir')">
+              <ChevronRight :size="24" :stroke-width="2.75" aria-hidden="true" />
+              Siguiente
+            </button>
+            <button v-else type="button" class="btn hecha" :class="hecha(serie.SerieId) ? 'btn-secondary' : 'btn-primary'" @click.stop="emit('toggle', serie.SerieId)">
               <component :is="hecha(serie.SerieId) ? Undo2 : Check" :size="24" :stroke-width="2.75" aria-hidden="true" />
               {{ hecha(serie.SerieId) ? 'Desmarcar' : 'Hecha' }}
             </button>
@@ -259,6 +275,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
 .seg-enorme { font-size: max(2.5rem, min(10rem, calc((100cqw - 4.5rem) / var(--ancho-em, 3)), calc(100cqh - 2.2rem))); }
 .unidad { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--n7); }
 .por { font-family: var(--font-display); font-size: clamp(1.6rem, 7vw, 2.4rem); font-weight: 600; color: var(--n6); margin-bottom: 1.4rem; }
+.rir-en-tarjeta { max-width: 26rem; margin: 0 0 0.4rem; }
 .carga { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.2rem 0.9rem; margin: 0 0 0.4rem; flex: 0 0 auto; color: var(--n7); font-variant-numeric: tabular-nums; }
 .descanso { display: inline-flex; align-items: center; gap: 0.3rem; }
 .acciones { flex: 0 0 auto; display: grid; grid-template-columns: 1fr var(--touch-min); gap: 0.6rem; width: 100%; max-width: 24rem; margin-top: 0.4rem; }

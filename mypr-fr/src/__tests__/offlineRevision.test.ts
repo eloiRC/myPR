@@ -1,5 +1,5 @@
 // Pruebas de la revisión de P5a (docs/research/revision-P5a.md): fallos «tras un fallo» y varias pestañas.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import './offlineHelpers';
 import { abrirDb, SNAPSHOT_VACIO } from '../offline/db';
 import { crearBloqueo, TTL_RESERVA_MS, type BloqueoSync } from '../offline/bloqueo';
@@ -8,7 +8,7 @@ import { aplicarCola, aplicarOpConfirmada, idServidorValido } from '../offline/l
 import { clasificarError, crearCola, elegirSiguiente, MAX_DESCARTES_SEGUIDOS, REINTENTO_CERROJO_MS } from '../offline/sync';
 import { transporteApi } from '../offline/transporte';
 import type { EntrenoRow, MapaIds, NuevaOperacion, Operacion, SerieRow } from '../offline/tipos';
-import { EJERCICIOS, entorno, http, httpAjeno, hasta, ServidorFalso, sinRed, turno, usuarioNuevo } from './offlineHelpers';
+import { EJERCICIOS, entorno, http, httpAjeno, hasta, ServidorFalso, sinRed, turno, usuarioNuevo, vigilarAvisosOffline } from './offlineHelpers';
 
 const MAPA: MapaIds = { entrenos: {}, series: {} };
 const T0 = 1_000_000;
@@ -434,7 +434,9 @@ describe('M5: versionado y conexiones de IndexedDB', () => {
 
 // ---------------------------------------------------------------- M6
 describe('M6: sin IndexedDB, modo solo-linea', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  let revisarAvisos: () => void;
+  beforeEach(() => { revisarAvisos = vigilarAvisosOffline(); });
+  afterEach(() => { vi.unstubAllGlobals(); revisarAvisos(); });
   const opciones = (userId: string, servidor: ServidorFalso) => ({ userId, transporte: servidor, disparadores: [], canal: null, bloqueo: crearBloqueo(userId, { locks: null, almacen: null }) });
 
   it('si abrir la base falla, crearCola no lanza y envía directo', async () => {

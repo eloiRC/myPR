@@ -1,7 +1,6 @@
 // Datos de ejemplo para las pruebas de bloques: usuarios, ejercicios, grupos y propuestas válidas.
-import { readFileSync } from 'node:fs';
 import { crearD1 } from './d1Fake';
-import { esquemaCon0021 } from './esquema';
+import { esquemaCon0021, sentenciasMigracion } from './esquema';
 import { normalizarPropuesta, proposeBlockInput, type ContextoPlan, type PropuestaGuardada } from '../../bloques/plan';
 import { cargarContextoPlan } from '../../bloques/db';
 
@@ -19,7 +18,7 @@ export const crearBd = (esquema: string[] = esquemaCon0021()) => {
   return db;
 };
 
-export const sentenciasMigracion = (archivo: string) => readFileSync(new URL(`../../../migrations/${archivo}`, import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean);
+export { sentenciasMigracion };
 
 export const entradaBloque = (extra: Record<string, unknown> = {}) => proposeBlockInput.parse({
   nombre: 'Base', objetivo: 'hipertrofia', semanas: 4, diasSemana: 2, motivo: 'Probar', fechaInicio: '2027-01-04',

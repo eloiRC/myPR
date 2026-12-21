@@ -1,6 +1,9 @@
 // Esquema de producción (copiado de sqlite_master de mypr-eu) más las migraciones que lo amplían, para pruebas de integración.
 import { readFileSync } from 'node:fs';
 
+/** Sentencias de un fichero de migraciones (sin comentarios `--`), listas para ejecutarlas una a una */
+export const sentenciasMigracion = (archivo: string): string[] => readFileSync(new URL(`../../../migrations/${archivo}`, import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean);
+
 export const ESQUEMA_BASE_SQL = [
   `CREATE TABLE Users (UserId INTEGER PRIMARY KEY AUTOINCREMENT, Email TEXT UNIQUE, Password TEXT, ChatbotPrompt TEXT,
     RestTimerEnabled INTEGER NOT NULL DEFAULT 0, RestTimerDefaultSec INTEGER NOT NULL DEFAULT 90, RestTimerAutoStart INTEGER NOT NULL DEFAULT 1, LlmModel TEXT)`,
@@ -26,37 +29,38 @@ export const esquemaCon0014 = () => [
 /** Esquema con las migraciones 0014 y 0015 (índices del resumen) aplicadas. */
 export const esquemaCon0015 = () => [
   ...esquemaCon0014(),
-  ...readFileSync(new URL('../../../migrations/0015_indices_resumen.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
+  ...sentenciasMigracion('0015_indices_resumen.sql'),
 ];
 
 /** Esquema con las migraciones 0014, 0015 y 0016 (CoachUsage) aplicadas. */
 export const esquemaCon0016 = () => [
   ...esquemaCon0015(),
-  ...readFileSync(new URL('../../../migrations/0016_coach_usage.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
+  ...sentenciasMigracion('0016_coach_usage.sql'),
 ];
 
 /** Esquema con 0014 a 0017 aplicadas (CostReal en CoachUsage). */
 export const esquemaCon0017 = () => [
   ...esquemaCon0016(),
-  ...readFileSync(new URL('../../../migrations/0017_coach_usage_real.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
+  ...sentenciasMigracion('0017_coach_usage_real.sql'),
 ];
 
 /** Esquema con 0014 a 0018 aplicadas (CoachSummary). */
 export const esquemaCon0018 = () => [
   ...esquemaCon0017(),
-  ...readFileSync(new URL('../../../migrations/0018_coach_resumenes.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
+  ...sentenciasMigracion('0018_coach_resumenes.sql'),
 ];
 
 /** Esquema con 0014 a 0019 aplicadas (Rir en Series). */
 export const esquemaCon0019 = () => [
   ...esquemaCon0018(),
-  ...readFileSync(new URL('../../../migrations/0019_series_rir.sql', import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean),
+  ...sentenciasMigracion('0019_series_rir.sql'),
 ];
 
-const sentencias = (archivo: string) => readFileSync(new URL(`../../../migrations/${archivo}`, import.meta.url), 'utf8').split(';').map((t) => t.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean);
-
 /** Esquema con 0014 a 0020 aplicadas (TrainingBlock y BlockProposal). */
-export const esquemaCon0020 = () => [...esquemaCon0019(), ...sentencias('0020_bloques.sql')];
+export const esquemaCon0020 = () => [...esquemaCon0019(), ...sentenciasMigracion('0020_bloques.sql')];
 
 /** Esquema con 0014 a 0021 aplicadas (Entreno.Block* y Series.PlanKg/PlanReps). */
-export const esquemaCon0021 = () => [...esquemaCon0020(), ...sentencias('0021_entreno_bloque.sql')];
+export const esquemaCon0021 = () => [...esquemaCon0020(), ...sentenciasMigracion('0021_entreno_bloque.sql')];
+
+/** Esquema con 0014 a 0022 aplicadas (Users.LlmModelPlan). */
+export const esquemaCon0022 = () => [...esquemaCon0021(), ...sentenciasMigracion('0022_users_llm_model_plan.sql')];

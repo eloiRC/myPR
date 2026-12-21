@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  construirPayloadChat, componerEstadoHoy, ESTADO_HOY_DEFECTO, sugerenciasPlan, propuestaDeEsteJob, mensajeLocalResolucion, hayBloqueActivo,
+  construirPayloadChat, componerEstadoHoy, ESTADO_HOY_DEFECTO, sugerenciasPlan, sugerenciasEntreno, PREGUNTA_SEGUIMIENTO, propuestaDeEsteJob, mensajeLocalResolucion, hayBloqueActivo,
 } from '../utils/chatPlan';
 import type { Propuesta } from '../utils/bloque';
 
@@ -45,7 +45,7 @@ describe('sugerencias del modo plan', () => {
     expect(sugerenciasPlan(false)).toEqual(['Planificar un bloque', 'Tengo una competición']);
     expect(sugerenciasPlan(true)).toHaveLength(4);
     expect(sugerenciasPlan(undefined)).toContain('Mete una semana de descarga');
-    expect(sugerenciasPlan(true)[0]).toBe('Planificar un bloque');
+    expect(sugerenciasPlan(true)[1]).toBe('Planificar un bloque');
   });
 });
 
@@ -70,5 +70,26 @@ describe('tarjeta de propuesta en el chat', () => {
     expect(hayBloqueActivo({ fase: 'proximo' })).toBe(true);
     expect(hayBloqueActivo({ fase: 'terminado' })).toBe(false);
     expect(hayBloqueActivo(null)).toBe(false);
+  });
+});
+
+describe('seguimiento del plan en los chips', () => {
+  it('el modo plan ofrece «¿Cómo va el plan?» en lugar de «¿Cómo va el bloque?»', () => {
+    expect(sugerenciasPlan(true)).toContain('¿Cómo va el plan?');
+    expect(sugerenciasPlan(undefined)).not.toContain('¿Cómo va el bloque?');
+    expect(sugerenciasPlan(false)).not.toContain(PREGUNTA_SEGUIMIENTO);
+  });
+  it('el chat de entreno con bloque activo añade el seguimiento y quita «Propón el entreno de hoy»', () => {
+    const base = ['Propón el entreno de hoy', 'Dame 2 opciones distintas'];
+    expect(sugerenciasEntreno(base, true)).toEqual(['¿Cómo va el plan?', 'Dame 2 opciones distintas']);
+    expect(sugerenciasEntreno(base, false)).toEqual(base);
+    expect(sugerenciasEntreno(['¿Cómo va el plan?'], true)).toEqual(['¿Cómo va el plan?']);
+  });
+});
+
+describe('chips del plan según el estado de carga', () => {
+  it('con bloque, el seguimiento va primero; mientras carga no aparece', () => {
+    expect(sugerenciasPlan(true)[0]).toBe(PREGUNTA_SEGUIMIENTO);
+    expect(sugerenciasPlan(undefined)).not.toContain(PREGUNTA_SEGUIMIENTO);
   });
 });

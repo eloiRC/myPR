@@ -43,13 +43,19 @@ export interface HoyToca {
   motivo: string;
   alternativa: { clave: string; nombre: string } | null;
   ejes: EjeHoy[];
+  /** Ya se entrenó hoy: la sesión sugerida es «Siguiente entreno», no «Hoy toca» */
+  yaEntrenadoHoy: boolean;
 }
 export interface Cumplimiento {
   /** Porcentajes 0-100 (null = sin dato todavía) */
   sesiones: number | null;
   volumen: number | null;
-  ejes: { suben: number; total: number } | null;
+  ejes: { suben: number; total: number; /** Ausente si el Worker es anterior a este campo */ detalle?: EjeMejora[] } | null;
 }
+/** kg = 1RM estimado · carga = carga equivalente (tiempo o distancia con peso) · reps/s/m = cantidad sin peso */
+export type UnidadMarca = 'kg' | 'carga' | 'reps' | 's' | 'm';
+/** Marca de un ejercicio principal al inicio del bloque y ahora (sube: null = sin datos suficientes para comparar) */
+export interface EjeMejora { exerciseId: number; nombre: string; inicio: number | null; ahora: number | null; sube: boolean | null; unidad: UnidadMarca }
 export interface CambioPlan { fecha: string; resumen: string; motivo: string }
 export interface Propuesta {
   proposalId: number;
@@ -201,7 +207,18 @@ function normalizarHoy(raw: unknown, nombres: Map<string, string>): HoyToca | nu
     // Sin series (sin historial) no hay RIR que mostrar
     return [{ nombre: n, objetivo: lista(e.series).length && rir !== null ? `${obj} · RIR ${rir}` : obj }];
   });
-  return { clave, nombre, motivo: texto(raw.motivo, 240), alternativa: alt ? { clave: texto(alt.sesion, 4), nombre: texto(alt.nombre, 60) } : null, ejes };
+  return { clave, nombre, motivo: texto(raw.motivo, 240), alternativa: alt ? { clave: texto(alt.sesion, 4), nombre: texto(alt.nombre, 60) } : null, ejes, yaEntrenadoHoy: raw.yaEntrenadoHoy === true };
+}
+
+/** AAAA-MM-DD de hoy en la zona horaria del dispositivo (la del usuario) */
+export function fechaLocalHoy(ahora: Date = new Date()): string {
+  const p = (x: number) => String(x).padStart(2, '0');
+  return `${ahora.getFullYear()}-${p(ahora.getMonth() + 1)}-${p(ahora.getDate())}`;
+}
+
+/** Rótulo de la tarjeta de la sesión sugerida: «Hoy toca», o «Siguiente entreno» si hoy ya se entrenó */
+export function rotuloSesionSugerida(hoy: Pick<HoyToca, 'yaEntrenadoHoy'> | null): string {
+  return hoy?.yaEntrenadoHoy ? 'Siguiente entreno' : 'Hoy toca';
 }
 
 const porcentaje = (v: unknown): number | null => {
@@ -209,10 +226,27 @@ const porcentaje = (v: unknown): number | null => {
   return n === null ? null : Math.max(0, Math.min(100, Math.round(n)));
 };
 
+const UNIDADES_MARCA: readonly UnidadMarca[] = ['kg', 'carga', 'reps', 's', 'm'];
+
+/** Detalle por eje; nombre y unidad son campos nuevos del Worker: sin ellos, «Ejercicio N» y kg (retrocompatible) */
+function normalizarDetalleEjes(raw: unknown): EjeMejora[] {
+  return lista(raw).flatMap((d) => {
+    if (!esObj(d)) return [];
+    const id = numero(d.exerciseId);
+    if (id === null) return [];
+    const inicio = numero(d.e1rmInicio); const ahora = numero(d.e1rmAhora);
+    const unidad = UNIDADES_MARCA.find((u) => u === d.unidad) ?? 'kg';
+    // Sin las dos marcas no hay mejora que enseñar, aunque el servidor diga otra cosa
+    const sube = inicio === null || ahora === null ? null : typeof d.sube === 'boolean' ? d.sube : null;
+    return [{ exerciseId: id, nombre: texto(d.nombre, 80) || `Ejercicio ${id}`, inicio, ahora, sube, unidad }];
+  });
+}
+
 function normalizarCumplimiento(raw: unknown): Cumplimiento | null {
   if (!esObj(raw)) return null;
   const e = esObj(raw.ejes) ? raw.ejes : null;
-  const ejes = e && entero(e.total) > 0 ? { suben: Math.max(0, entero(e.progresan)), total: Math.max(0, entero(e.total)) } : null;
+  const detalle = e ? normalizarDetalleEjes(e.detalle) : [];
+  const ejes = e && entero(e.total) > 0 ? { suben: Math.max(0, entero(e.progresan)), total: Math.max(0, entero(e.total)), ...(detalle.length ? { detalle } : {}) } : null;
   const c: Cumplimiento = { sesiones: porcentaje(raw.sesionesPct), volumen: porcentaje(raw.volumenPct), ejes };
   return c.sesiones === null && c.volumen === null && c.ejes === null ? null : c;
 }
@@ -243,6 +277,14 @@ function normalizarBloque(raw: Obj, resto: Obj): Bloque | null {
   const totalSemanas = Math.max(semanas.length, entero(raw.totalSemanas));
   const nombres = new Map<string, string>();
   for (const s of lista(raw.sesiones)) if (esObj(s) && texto(s.clave, 4)) nombres.set(texto(s.clave, 4), texto(s.nombre, 60));
+  const estaSemana = normalizarEstaSemana(resto.estaSemana, nombres, semanas);
+  const hoyCrudo = normalizarHoy(resto.hoyToca, nombres);
+  // Servidor sin el campo `yaEntrenadoHoy` (Worker anterior): se deduce de las sesiones hechas con fecha de hoy
+  const hoyLocal = fechaLocalHoy();
+  const hoyToca = hoyCrudo && !hoyCrudo.yaEntrenadoHoy && !('yaEntrenadoHoy' in (esObj(resto.hoyToca) ? resto.hoyToca : {}))
+    && !!estaSemana?.sesiones.some((s) => s.hecha && s.fecha === hoyLocal)
+    ? { ...hoyCrudo, yaEntrenadoHoy: true }
+    : hoyCrudo;
   const hy = esObj(raw.hyrox) ? raw.hyrox : null;
   const fechaHy = fechaIso(hy?.fecha);
   const faseCruda = raw.fase;
@@ -259,8 +301,8 @@ function normalizarBloque(raw: Obj, resto: Obj): Bloque | null {
     totalSemanas,
     hyrox: fechaHy ? { fecha: fechaHy, categoria: texto(hy?.categoria, 60), semanasRestantes: semanasHasta(fechaHy) } : null,
     semanas,
-    estaSemana: normalizarEstaSemana(resto.estaSemana, nombres, semanas),
-    hoy: normalizarHoy(resto.hoyToca, nombres),
+    estaSemana,
+    hoy: hoyToca,
     cumplimiento: normalizarCumplimiento(resto.cumplimiento),
     cambios: lista(resto.cambios).flatMap((c) => {
       if (!esObj(c)) return [];
@@ -461,3 +503,43 @@ export const lineas = (t: string): string[] => t.split('\n').map((l) => l.trim()
 export const ETIQUETA_APLICAR: Record<TipoPropuesta, string> = { crear: 'Activar bloque', cambiar: 'Aplicar cambio', cerrar: 'Cerrar bloque' };
 export const ETIQUETA_DESCARTAR: Record<TipoPropuesta, string> = { crear: 'Descartar', cambiar: 'Seguir como estaba', cerrar: 'Seguir con el bloque' };
 export const TITULO_PROPUESTA: Record<TipoPropuesta, string> = { crear: 'Propuesta de bloque', cambiar: 'Propuesta de cambio', cerrar: 'Propuesta para cerrar el bloque' };
+
+// ---------- Ejercicios principales: mejora desde el inicio del bloque ----------
+
+const ROTULO_UNIDAD: Record<UnidadMarca, string> = { kg: 'kg', carga: 'kg eq.', reps: 'reps', s: 's', m: 'm' };
+const decimal = (n: number): string => String(Math.round(n * 10) / 10).replace('.', ',');
+
+/** «100 kg», «45 s», «60 kg eq.»: la marca con su unidad (1 decimal como máximo) */
+export const textoMarca = (v: number, u: UnidadMarca): string => `${decimal(v)} ${ROTULO_UNIDAD[u]}`;
+
+/** Mejora absoluta (1 decimal) y relativa (% redondeado); null sin las dos marcas o con inicio 0 para el %. */
+export function mejoraEje(e: Pick<EjeMejora, 'inicio' | 'ahora'>): { abs: number; pct: number | null } | null {
+  if (e.inicio === null || e.ahora === null) return null;
+  const abs = Math.round((e.ahora - e.inicio) * 10) / 10;
+  return { abs, pct: e.inicio > 0 ? Math.round(((e.ahora - e.inicio) / e.inicio) * 100) : null };
+}
+
+export type GrupoEje = 'mejora' | 'sin-mejora' | 'sin-datos';
+export const grupoEje = (e: Pick<EjeMejora, 'sube'>): GrupoEje => (e.sube === true ? 'mejora' : e.sube === false ? 'sin-mejora' : 'sin-datos');
+
+/** Los que han mejorado primero (mayor mejora relativa arriba), luego los que no, al final los que aún no se pueden comparar. Orden estable por nombre. */
+/** Mismo umbral que el Worker (estado.ts): menos de 0,5 de la unidad o de 0,5 % no se enseña como mejora */
+export function ordenarEjesMejora(ejes: readonly EjeMejora[]): EjeMejora[] {
+  const rango: Record<GrupoEje, number> = { mejora: 0, 'sin-mejora': 1, 'sin-datos': 2 };
+  const clave = (e: EjeMejora) => { const m = mejoraEje(e); return m ? (m.pct ?? m.abs) : 0; }; // % relativo; con inicio 0, el absoluto
+  return [...ejes].sort((a, b) => rango[grupoEje(a)] - rango[grupoEje(b)] || (grupoEje(a) === 'mejora' ? clave(b) - clave(a) : 0) || a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+/** «100 → 105 kg» o, sin comparación posible, «aún sin datos para comparar» */
+export function textoEvolucionEje(e: EjeMejora): string {
+  if (e.inicio === null || e.ahora === null || e.sube === null) return 'aún sin datos para comparar';
+  return `${decimal(e.inicio)} → ${textoMarca(e.ahora, e.unidad)}`;
+}
+
+/** «+5 kg (+5 %)» para quien ha mejorado; «sin cambios» o «sin mejora» (tono neutro, sin cifras negativas) para el resto */
+export function textoMejoraEje(e: EjeMejora): string {
+  const m = mejoraEje(e);
+  if (e.sube === null || !m) return '';
+  if (e.sube) return `+${decimal(m.abs)} ${ROTULO_UNIDAD[e.unidad]}${m.pct !== null && m.pct > 0 ? ` (+${m.pct} %)` : ''}`;
+  return m.abs === 0 ? 'sin cambios' : 'sin mejora';
+}

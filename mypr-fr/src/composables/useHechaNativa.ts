@@ -9,6 +9,7 @@ import { useRestTimer, empujarProxima } from './useRestTimer';
 import { detalleEntreno } from '../offline/leer';
 import { canonDe } from '../offline/outbox';
 import type { ColaOffline } from '../offline/sync';
+import { registrarMarca } from '../utils/tiempoSesion';
 import { infoTrasHecha, proximaSerie, type ProximaSerie } from '../utils/entreno';
 
 /** Una orden más vieja que esto ya no se ejecuta (otro entreno, otro día): se descarta sin marcar nada. */
@@ -23,7 +24,7 @@ export interface EjecutorHecha {
   /** null si la serie no existe (borrada o de otro entreno) */
   estaHecha(serieId: number): Promise<boolean | null>;
   /** El camino completo de «Hecha» de la tarjeta. Con la última serie no arranca descanso (la notificación va a decir «Entreno completado»). */
-  marcar(serieId: number): Promise<void>;
+  marcar(serieId: number, tsMs?: number): Promise<void>;
   /** La serie próxima en este momento (null = no queda ninguna) */
   proxima(): Promise<ProximaSerie | null>;
 }
@@ -64,7 +65,7 @@ export async function procesarOrden(o: OrdenHechaNativa, deps: DepsHecha): Promi
     resultado = 'inexistente';
   } else if (hecha) resultado = 'ya-hecha';
   else {
-    await ej.marcar(c.serieId); // si falla lanza: la orden no se confirma y se reintentará
+    await ej.marcar(c.serieId, o.ts > 0 ? o.ts : undefined); // si falla lanza: la orden no se confirma y se reintentará
     resultado = 'hecha';
   }
   const proxima = await ej.proxima();
@@ -131,12 +132,14 @@ export function crearEjecutorCola(cola: ColaOffline, entrenoId: number): Ejecuto
       const s = serie(serieId);
       return s ? s.Completada === 1 : null;
     },
-    async marcar(serieId) {
+    async marcar(serieId, tsMs) {
       const { det, ejercicioDe, esHecha, serie } = await leer();
       const s = serie(serieId);
       if (!det || !s) return;
       haptico.hecha();
       tras = s.SerieId;
+      // Hora real de la marca (la de la orden nativa si la hay) para el tiempo total del entreno
+      registrarMarca(det.entreno.EntrenoId, Math.floor((tsMs ?? Date.now()) / 1000));
       const info = infoTrasHecha(det.series, s.SerieId, (id) => id === s.SerieId || esHecha(id), entrenoId, ejercicioDe);
       // Sin descanso tras la última serie: la notificación avisa «Entreno completado»
       if (info.proxima) restTimer.iniciarAuto(s, ejercicioDe(s.ExerciciId), info);

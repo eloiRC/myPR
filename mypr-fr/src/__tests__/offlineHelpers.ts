@@ -1,5 +1,6 @@
 // Utilidades de las pruebas de la capa offline: servidor falso, bases aisladas y cola preparada.
 import 'fake-indexeddb/auto';
+import { expect, vi } from 'vitest';
 import { ApiError } from '../services/api';
 import { abrirDb, type OfflineDb } from '../offline/db';
 import { crearBloqueo, type BloqueoSync } from '../offline/bloqueo';
@@ -152,3 +153,13 @@ export async function hasta(cond: () => boolean | Promise<boolean>, max = 500) {
   for (let i = 0; i < max; i++) { if (await cond()) return; await turno(); }
   throw new Error('hasta(): la condición no se cumplió');
 }
+
+/** Silencia los avisos «[offline] …» esperados del modo sin IndexedDB y falla al terminar si apareció cualquier otro aviso */
+export const vigilarAvisosOffline = () => {
+  const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  return () => {
+    const ajenos = aviso.mock.calls.filter(([m]) => !String(m).startsWith('[offline]'));
+    aviso.mockRestore();
+    expect(ajenos).toEqual([]);
+  };
+};

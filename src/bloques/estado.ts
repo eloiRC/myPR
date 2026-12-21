@@ -42,12 +42,14 @@ export interface EntradaEstado {
 
 export interface SesionHecha { entrenoId: number; fecha: string; sesion: string; inferida: boolean; ajuste: AjusteEntreno | null }
 export interface SesionSugerida { clave: string; motivo: string; extra?: boolean }
+/** Unidad de la marca de un eje: kg = 1RM estimado; carga = carga equivalente (tiempo o distancia con peso); reps/s/m = cantidad sin peso */
+export type UnidadMarca = 'kg' | 'carga' | 'reps' | 's' | 'm';
 export interface Cumplimiento {
   /** Semanas cerradas del bloque con su cumplimiento de sesiones */
   semanas: { n: number; hechas: number; previstas: number; pct: number; volumenPct: number | null; exceso: number[] }[];
   sesionesPct: number | null;
   volumenPct: number | null;
-  ejes: { evaluados: number; cumplen: number; progresan: number; total: number; detalle: { exerciseId: number; e1rmInicio: number | null; e1rmAhora: number | null; sube: boolean | null }[] };
+  ejes: { evaluados: number; cumplen: number; progresan: number; total: number; detalle: { exerciseId: number; e1rmInicio: number | null; e1rmAhora: number | null; sube: boolean | null; unidad?: UnidadMarca }[] };
 }
 export interface EstadoBloque {
   fase: 'previo' | 'en_curso' | 'terminado';
@@ -62,6 +64,8 @@ export interface EstadoBloque {
   pendientes: string[];
   /** Pendientes que no caben en los días que quedan (con descanso entre grupos compartidos) */
   omitidas: string[];
+  /** Ya hay un entreno hecho hoy (día local del usuario): la sesión sugerida es en realidad la siguiente, no la de hoy */
+  hoyEntrenado: boolean;
   sugerida: SesionSugerida | null;
   alternativas: SesionSugerida[];
   noRecomendables: SesionSugerida[];
@@ -324,10 +328,19 @@ export function estadoBloque(e: EntradaEstado): EstadoBloque {
 
   return {
     fase, idx, total, semana, proxima, diasQuedan, hechas, sesionesHechas: hechasSem.length, sesionesPrevistas: diasSemana,
-    pendientes, omitidas, sugerida, alternativas, noRecomendables, presupuesto, volumenSemana: volumenSem, senales, senalesUsuario,
+    pendientes, omitidas, hoyEntrenado, sugerida, alternativas, noRecomendables, presupuesto, volumenSemana: volumenSem, senales, senalesUsuario,
     cumplimiento: cumplimientoDe(e, cerradas.map(c => c.i), enSemana, entrenosDelBloque, infoEntreno, diaDe, ejesPlan, idx, fase),
     diasSinEntrenar, semanasSinEntrenos, ejesNoDisponibles,
   };
+}
+
+const SEMANAS_LIGERAS = new Set<string>(['descarga', 'puesta_a_punto', 'competicion']);
+/** Umbral de «mejora»: al menos 0,5 de la unidad (kg, reps, s, m) y 0,5 % sobre el inicio; por debajo es ruido (evita «+0,1 kg (+0 %)») */
+export const MEJORA_MIN_ABS = 0.5;
+export const MEJORA_MIN_PCT = 0.5;
+export function esMejora(ini: number, ahora: number): boolean {
+  const d = ahora - ini;
+  return d >= MEJORA_MIN_ABS && (ini <= 0 || (d / ini) * 100 >= MEJORA_MIN_PCT);
 }
 
 /** Cumplimiento (al vuelo): sesiones, volumen frente a su rango y ejes que cumplen lo prescrito. Nunca una nota única. */
@@ -375,9 +388,17 @@ function cumplimientoDe(
     const prog = calcularProgresion(e.filas, hastaLunes, semanasVentana, e.tzOffsetMin);
     for (const x of [...new Set(ejesPlan.map(z => z.exerciseId))]) {
       const p = prog.find(q => q.ejercicioId === x);
-      const pts = p?.puntos.filter(q => q.lunes >= plan.semanas[0].lunes) ?? [];
-      const ini = pts.length ? pts[0].valor : null; const ahora = pts.length ? pts[pts.length - 1].valor : null;
-      detalle.push({ exerciseId: x, e1rmInicio: ini, e1rmAhora: ahora, sube: ini !== null && ahora !== null && pts.length >= 2 ? ahora > ini : null });
+      // Las semanas de descarga, puesta a punto y competición bajan la carga a propósito: no sirven de «ahora» (ni de inicio)
+      const tipoDe = new Map(plan.semanas.map(w => [w.lunes, w.tipo as string]));
+      const pts = p?.puntos.filter(q => q.lunes >= plan.semanas[0].lunes && !SEMANAS_LIGERAS.has(tipoDe.get(q.lunes) ?? '')) ?? [];
+      const primero = pts[0]; const ultimo = pts[pts.length - 1];
+      const ini = primero ? primero.valor : null; const ahora = ultimo ? ultimo.valor : null;
+      // La marca sale de valorSerie: con peso (kg > 0) 1RM (reps) o carga equivalente (tiempo/distancia); a 0 kg, la cantidad (reps, s, m).
+      // Si el primer y el último punto no miden lo mismo (0 kg → con lastre) no son comparables: sube = null.
+      const conPeso = (q: { kg: number }) => !!p?.usaPes && q.kg > 0;
+      const unidad: UnidadMarca | undefined = p && ultimo ? (conPeso(ultimo) ? (p.unitat === 'reps' ? 'kg' : 'carga') : p.unitat) : undefined;
+      const comparable = !!primero && !!ultimo && pts.length >= 2 && conPeso(primero) === conPeso(ultimo);
+      detalle.push({ exerciseId: x, e1rmInicio: ini, e1rmAhora: ahora, sube: comparable && ini !== null && ahora !== null ? esMejora(ini, ahora) : null, ...(unidad ? { unidad } : {}) });
     }
   }
   return {

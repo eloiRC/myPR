@@ -404,13 +404,25 @@ const refrescarPermisos = async (a: AvisoDescanso) => {
  */
 export const avisoNativoActivo = (): boolean => aviso !== null && nativoVivo && notificacionesOk.value;
 
+/** Cuánto se deja el aviso de fin en la bandeja cuando la app está a la vista (el banner se ve y el tono suena) */
+export const QUITAR_FIN_VISIBLE_MS = 15_000;
+let tQuitarFin: ReturnType<typeof setTimeout> | null = null;
+const cancelarQuitarFin = () => { if (tQuitarFin) { clearTimeout(tQuitarFin); tQuitarFin = null; } };
+
 /** El usuario cierra la UI tras el fin sin tocar nada (autocierre): no cancela la alarma ni el aviso nativo. */
 const ocultarTrasFin = () => {
   ultimoNativo = null; // el observador no enviará `cerrar`
   estado.value = null;
-  // Solo se retira el aviso de fin de la bandeja si la app está a la vista (el usuario ya lo ha visto)
+  // Con la app a la vista el aviso de fin (banner + sonido) se deja unos segundos y se retira solo, para que no quede colgado
+  // hablando de una serie ya hecha. Un nuevo descanso o cerrar lo cancelan/retiran antes. Con la app oculta se queda (5 min).
+  cancelarQuitarFin();
   const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
-  if (aviso && visible) aviso.quitarAvisoFin().catch((e) => avisarFallo('quitarAvisoFin', e));
+  if (aviso && visible) {
+    tQuitarFin = setTimeout(() => {
+      tQuitarFin = null;
+      aviso?.quitarAvisoFin().catch((e) => avisarFallo('quitarAvisoFin', e));
+    }, QUITAR_FIN_VISIBLE_MS);
+  }
 };
 
 /** Pide el permiso de notificaciones (o abre los ajustes si ya no se puede preguntar) y refresca el estado */
@@ -589,6 +601,7 @@ export function useRestTimer() {
   const iniciar = (seg?: number, info?: InfoInicio) => {
     if (!habilitado.value) return;
     infoInicio = info ?? {};
+    cancelarQuitarFin();
     estado.value = iniciarEstado(seg ?? duracionSeg.value, Date.now());
     ciclo.value++;
   };
@@ -608,6 +621,7 @@ export function useRestTimer() {
   /** El usuario cierra el descanso (botón o celda): en nativo quita todo, incluido el aviso de fin */
   const cerrar = () => {
     // Si nativo aún tiene el descanso, el observador le enviará `cerrar` (que ya quita el aviso de fin)
+    cancelarQuitarFin();
     const nativoYaSinEstado = ultimoNativo === null;
     estado.value = null;
     if (aviso && nativoYaSinEstado) aviso.quitarAvisoFin().catch((e) => avisarFallo('quitarAvisoFin', e));

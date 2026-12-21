@@ -12,7 +12,7 @@ const { preguntarRir, setPreguntarRir } = usePreguntarRir();
     <SwitchRow id="rir-preguntar" label="Preguntar RIR al marcar"
       hint="Tras marcar una serie, 0 1 2 3 4+ para anotar cuántas reps te sobraban"
       :model-value="preguntarRir" @update:model-value="setPreguntarRir($event)" />
-    <p class="rir-nota">Es opcional: si no tocas nada, la serie queda sin dato y el entrenador asume RIR 2. Desde la notificación o el widget no se pregunta.</p>
+    <p class="rir-nota">Es opcional: si no tocas nada, la serie queda sin dato y el entrenador asume RIR 2. Desde la notificación o el widget no se pregunta, ni en ejercicios por segundos o metros.</p>
   </section>
 </template>
 

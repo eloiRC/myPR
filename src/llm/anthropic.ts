@@ -27,7 +27,7 @@ export function createAnthropicProvider(apiKey: string, model = ANTHROPIC_DEFAUL
         // Sin herramientas (resúmenes de un solo turno) la API rechaza tool_choice
         ...(input.tools.length ? { tools: toAnthropicTools(input.tools) as Anthropic.Tool[], tool_choice: { type: 'auto' as const } } : {}),
         output_config: { effort: input.effort ?? (!opts.effort || opts.effort === 'auto' ? 'low' : opts.effort) },
-      });
+      }, input.signal ? { signal: input.signal } : undefined);
       stream.on('text', delta => onText(delta));
 
       const message = await stream.finalMessage();

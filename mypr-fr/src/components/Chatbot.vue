@@ -6,6 +6,7 @@ import BottomSheet from './BottomSheet.vue';
 import chatGPTService from '../services/chatgpt';
 import { apiFetch } from '../services/api';
 import { renderChatMarkdown } from '../utils/chatMarkdown';
+import { calentarChat } from '../utils/chatWarmup';
 import { trimHistory, quickRepliesMessageId, sanitizeQuickReplies, anuncioRespuesta, ANUNCIO_ESCRIBIENDO } from '../utils/chatHelpers';
 import { loadPending, savePending, clearPending, createPollGuard, chatErrorMessage } from '../services/chatPending';
 import { haptico } from '../native/haptico';
@@ -16,7 +17,7 @@ import TarjetaPropuesta from './plan/TarjetaPropuesta.vue';
 import { desplazamientoLocalMin } from '../utils/constancia';
 import { fechaConDia } from '../utils/bloque';
 import {
-  construirPayloadChat, componerEstadoHoy, sugerenciasPlan, propuestaDeEsteJob, mensajeLocalResolucion, hayBloqueActivo,
+  construirPayloadChat, componerEstadoHoy, sugerenciasPlan, sugerenciasEntreno, propuestaDeEsteJob, mensajeLocalResolucion, hayBloqueActivo,
   ESTADO_HOY_DEFECTO, OPCIONES_ENERGIA, OPCIONES_TIEMPO, type EstadoHoy,
 } from '../utils/chatPlan';
 
@@ -106,8 +107,8 @@ const QUICK_PROMPTS_ENTRENO = [
 const QUICK_PROMPTS = computed(() => {
   if (esEntrevista.value) return QUICK_PROMPTS_ENTREVISTA;
   if (esPlan.value) return sugerenciasPlan(props.hayBloque);
-  // Con bloque activo, «el entreno de hoy» se pide con el selector de estado (un toque), no con un chip
-  return bloqueActivo.value ? QUICK_PROMPTS_ENTRENO.filter(p => p !== 'Propón el entreno de hoy') : QUICK_PROMPTS_ENTRENO;
+  // Con bloque activo, «el entreno de hoy» se pide con el selector de estado (un toque), no con un chip, y se ofrece el seguimiento
+  return sugerenciasEntreno(QUICK_PROMPTS_ENTRENO, bloqueActivo.value);
 });
 
 // Selector «¿cómo vienes hoy?»: compone el mensaje en el cliente (sin gastar una pregunta del modelo)
@@ -133,6 +134,8 @@ const autoResize = () => {
 
 // Al abrir: bienvenida si no hay conversación y scroll al final (sin foco en el campo: no se abre el teclado)
 const onOpened = () => {
+  // Precalienta la conexión (GET ligero, sin LLM) solo la primera vez desde la última sesión; nunca bloquea la apertura
+  calentarChat(apiFetch, typeof localStorage !== 'undefined' ? localStorage : null);
   // El plan se lee al abrir (barato): con bloque activo aparece el selector del día
   if (!esEntrevista.value) void plan.cargar();
   if (messages.value.length === 0) {

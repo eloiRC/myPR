@@ -80,7 +80,7 @@ describe('procesarOrden', () => {
   it('marca una serie pendiente y confirma con la siguiente', async () => {
     const { ej, deps, proxima } = crear();
     expect(await procesarOrden(orden, deps)).toBe('hecha');
-    expect(ej.marcar).toHaveBeenCalledWith(1);
+    expect(ej.marcar).toHaveBeenCalledWith(1, expect.anything());
     expect(deps.confirmar).toHaveBeenCalledWith({ serieId: 1, proxima, completado: false });
   });
 

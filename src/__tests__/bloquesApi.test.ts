@@ -4,7 +4,7 @@ import { crearBd, sentenciasMigracion, entradaBloque, SEMILLA_SQL } from './help
 import { esquemaCon0019, esquemaCon0021 } from './helpers/esquema';
 import { crearD1 } from './helpers/d1Fake';
 import { generateJWT } from '../jwt';
-import { createOrGetJob, getJob } from '../chatJobs';
+import { createOrGetJob, getJob, touchJob } from '../chatJobs';
 import { EMPTY_USAGE, type LlmProvider, type LlmTurn, type LlmToolCall } from '../llm/types';
 
 const SECRETO = 'secreto-de-pruebas';
@@ -25,7 +25,7 @@ const req = async (metodo: 'GET' | 'POST', ruta: string, body?: unknown, t = tok
 async function preparar(esquema: string[]) {
   db = crearD1(esquema);
   db._db.exec(SEMILLA_SQL);
-  env = { DB: db, jwt_secret: SECRETO, COACH_USER_IDS: '1' };
+  env = { DB: db, jwt_secret: SECRETO, COACH_USER_IDS: '1', OPENROUTER_API_KEY: 'o', ANTHROPIC_API_KEY: 'a' };
   token = await generateJWT({ email: 'a@b.com', UserId: 1 }, SECRETO);
 }
 
@@ -160,6 +160,7 @@ describe('add_sets guarda lo prescrito', () => {
 describe('reintento con DeepSeek V4 Pro', () => {
   beforeEach(async () => {
     await preparar(esquemaChat(esquemaCon0021()));
+    env.COACH_PLAN_PRO = 'off'; // estos tests cubren el respaldo Flash -> Pro (con Pro forzado no hay respaldo)
     db._db.exec("UPDATE Users SET LlmModel = 'deepseek-v4.1-flash' WHERE UserId = 1");
   });
   const valida = { text: 'Te propongo este bloque.', calls: [{ name: 'propose_block', args: entradaBloque({ fechaInicio: undefined }) }] };
@@ -285,7 +286,7 @@ describe('vista para el usuario (M2)', () => {
 });
 
 describe('reintento con Pro: alcance (M5)', () => {
-  beforeEach(async () => { await preparar(esquemaChat(esquemaCon0021())); db._db.exec("UPDATE Users SET LlmModel = 'deepseek-v4.1-flash' WHERE UserId = 1"); });
+  beforeEach(async () => { await preparar(esquemaChat(esquemaCon0021())); env.COACH_PLAN_PRO = 'off'; db._db.exec("UPDATE Users SET LlmModel = 'deepseek-v4.1-flash' WHERE UserId = 1"); });
   it('un error en un «hola» no reintenta con Pro', async () => {
     const usados: string[] = [];
     const { job } = await lanzar({ message: 'hola', entrenoId: null, history: [], mode: 'plan' }, (_e: any, m: string) => { usados.push(m); return proveedor('openrouter', 'x', [{ error: 'caído' }]); });
@@ -298,5 +299,132 @@ describe('reintento con Pro: alcance (M5)', () => {
     const { job } = await lanzar({ message: 'crea un bloque', entrenoId: null, history: [], mode: 'plan' }, (_e: any, m: string) => (m === 'deepseek-v4-pro' ? pro : flash));
     expect(job?.status).toBe('done');
     expect(job?.quickReplies ?? null).toBeNull();
+  });
+});
+
+describe('crear el plan con Pro y razonamiento alto', () => {
+  const valida = { text: 'Te propongo este bloque.', calls: [{ name: 'propose_block', args: entradaBloque({ fechaInicio: undefined }) }] };
+  const payload = { message: 'crea un bloque', entrenoId: null, history: [], mode: 'plan' as const, tzOffsetMin: 0 };
+  beforeEach(() => preparar(esquemaChat(esquemaCon0021())));
+
+  it('usuario DeepSeek Flash: el modo plan va con Pro, esfuerzo alto y más tokens, sin nota de respaldo', async () => {
+    db._db.exec("UPDATE Users SET LlmModel = 'deepseek-v4.1-flash' WHERE UserId = 1");
+    const llamadas: any[] = [];
+    const pro = proveedor('openrouter', 'deepseek/pro', [valida]);
+    const { job } = await lanzar(payload, (_e: any, m: string, o: any) => { llamadas.push([m, o]); return pro; });
+    expect(llamadas).toEqual([['deepseek-v4-pro', { effort: 'high' }]]);
+    expect(pro.entradas[0].maxTokens).toBe(32000);
+    expect(job?.status).toBe('done');
+    expect(job?.fullText).not.toContain('Nota:');
+    expect(db._db.prepare('SELECT ModelId FROM CoachUsage').all().map((u: any) => u.ModelId)).toEqual(['deepseek-v4-pro']);
+  });
+  it('el chat de entreno y los usuarios Haiku/Sonnet conservan su modelo', async () => {
+    db._db.exec("UPDATE Users SET LlmModel = 'claude-sonnet-5-5' WHERE UserId = 1");
+    const usados: any[] = [];
+    await lanzar(payload, (_e: any, m: string, o: any) => { usados.push([m, o]); return proveedor('anthropic', 'x', [valida]); });
+    expect(usados).toEqual([['claude-sonnet-5-5', undefined]]);
+    db._db.exec("UPDATE Users SET LlmModel = 'deepseek-v4.1-flash' WHERE UserId = 1");
+    const usados2: any[] = [];
+    await lanzar({ ...payload, mode: undefined, entrenoId: 1 }, (_e: any, m: string) => { usados2.push(m); return proveedor('openrouter', 'x', [{ text: 'Hola' }]); }, 'r-b');
+    expect(usados2).toEqual(['deepseek-v4.1-flash']);
+  });
+  it('COACH_PLAN_PRO=off lo desactiva', async () => {
+    env.COACH_PLAN_PRO = 'off';
+    db._db.exec("UPDATE Users SET LlmModel = 'deepseek-v4.1-flash' WHERE UserId = 1");
+    const usados: string[] = [];
+    await lanzar(payload, (_e: any, m: string) => { usados.push(m); return proveedor('openrouter', 'x', [valida]); });
+    expect(usados).toEqual(['deepseek-v4.1-flash']);
+  });
+});
+
+describe('Pro forzado: respaldo, latido, fases y warmup', () => {
+  const valida = { text: 'Te propongo este bloque.', calls: [{ name: 'propose_block', args: entradaBloque({ fechaInicio: undefined }) }] };
+  const invalida = { text: 'Intento.', calls: [{ name: 'propose_block', args: { nombre: 'x' } }] };
+  const payload = { message: 'crea un bloque', entrenoId: null, history: [], mode: 'plan' as const, tzOffsetMin: 0 };
+  beforeEach(async () => { await preparar(esquemaChat(esquemaCon0021())); db._db.exec("UPDATE Users SET LlmModel = 'deepseek-v4.1-flash' WHERE UserId = 1"); });
+
+  it('si Pro falla sin efectos por error del proveedor, reintenta UNA vez con el modelo del usuario', async () => {
+    const pro = proveedor('openrouter', 'p', [{ error: 'caído' }]);
+    const flash = proveedor('openrouter', 'f', [valida]);
+    const usados: string[] = [];
+    const { job } = await lanzar(payload, (_e: any, m: string) => { usados.push(m); return m === 'deepseek-v4-pro' ? pro : flash; });
+    expect(usados).toEqual(['deepseek-v4-pro', 'deepseek-v4.1-flash']);
+    expect(job?.status).toBe('done');
+    expect(job?.fullText).toContain('Nota:');
+    const uso = db._db.prepare('SELECT ModelId, RequestId FROM CoachUsage ORDER BY ModelId').all();
+    expect(uso.find((u: any) => u.ModelId === 'deepseek-v4.1-flash').RequestId).toBe('req-1:respaldo');
+  });
+  it('si Pro agota los intentos con propuestas inválidas, prueba con el modelo del usuario y el texto del primero no sobrevive', async () => {
+    const pro = proveedor('openrouter', 'p', [invalida, { text: 'No me sale.' }]);
+    const flash = proveedor('openrouter', 'f', [valida]);
+    const { job } = await lanzar(payload, (_e: any, m: string) => (m === 'deepseek-v4-pro' ? pro : flash));
+    expect(job?.fullText).not.toContain('No me sale');
+    expect(propuestas().filter((p: any) => p.Estado === 'pendiente')).toHaveLength(1);
+    expect(flash.llamadas).toBe(1);
+  });
+  it('si tampoco el respaldo puede, el job termina en error (sin bucle de reintentos)', async () => {
+    const mal = proveedor('openrouter', 'p', [{ error: 'caído' }]);
+    const { job } = await lanzar(payload, () => mal);
+    expect(job?.status).toBe('error');
+    expect(mal.llamadas).toBe(2);
+  });
+  it('el plazo cancela la llamada con Pro y pasa al respaldo; el respaldo no lleva señal', async () => {
+    const señales: any[] = [];
+    const pro: any = proveedor('openrouter', 'p', [valida]);
+    pro.runTurn = async (input: any) => { señales.push(input.signal); throw new Error('abortado'); };
+    const flash = proveedor('openrouter', 'f', [valida]);
+    await lanzar(payload, (_e: any, m: string) => (m === 'deepseek-v4-pro' ? pro : flash));
+    expect(señales[0]).toBeInstanceOf(AbortSignal);
+    expect(flash.entradas[0].signal).toBeUndefined();
+    expect(flash.entradas[0].maxTokens).toBe(8000);
+  });
+  it('el chat de entreno no usa señal ni latido', async () => {
+    const p = proveedor('openrouter', 'f', [{ text: 'Hola' }]);
+    db._db.exec("INSERT INTO Entreno (EntrenoId, UserId, Nom, Data) VALUES (50, 1, 'E', 1)");
+    await lanzar({ message: 'hola', entrenoId: 50, history: [] }, () => p, 'r-e');
+    expect(p.entradas).toHaveLength(1);
+    expect(p.entradas[0].signal).toBeUndefined();
+  });
+  it('fases reales del plan: analizando -> eligiendo ejercicios -> comprobando', async () => {
+    const fases: (string | null)[] = [];
+    const guion = [
+      { text: 'Miro.', calls: [{ name: 'search_exercises', args: { query: 'press' } }] },
+      { text: 'Propongo.', calls: [{ name: 'propose_block', args: { nombre: 'x' } }] },
+      { text: 'Listo.' },
+    ];
+    const p: any = proveedor('openrouter', 'p', guion);
+    const base = p.runTurn.bind(p);
+    p.runTurn = async (input: any, onText: any) => {
+      await new Promise(r => setTimeout(r, 10));
+      fases.push((await db.prepare('SELECT Phase FROM ChatJobs ORDER BY CreatedAt DESC LIMIT 1').first())?.Phase ?? null);
+      return base(input, onText);
+    };
+    await lanzar(payload, () => p);
+    expect(fases[0]).toBe('Analizando tu historial y tu plan…');
+    expect(fases[1]).toBe('Eligiendo ejercicios…');
+    expect(fases[2]).toBe('Comprobando el plan…');
+  });
+  it('touchJob solo toca jobs en curso', async () => {
+    const { id } = await createOrGetJob(db, 1, 'rt');
+    db._db.exec(`UPDATE ChatJobs SET UpdatedAt = 1 WHERE id = '${id}'`);
+    await touchJob(db, id);
+    expect((await getJob(db, id, 1))!.updatedAt).toBeGreaterThan(1000);
+    db._db.exec(`UPDATE ChatJobs SET Status = 'done', UpdatedAt = 1 WHERE id = '${id}'`);
+    await touchJob(db, id);
+    expect((await getJob(db, id, 1))!.updatedAt).toBe(1);
+  });
+
+  it('GET /api/coach/warmup: 200 sin LLM, 401 sin token, 403 sin acceso, tolera fallo de D1', async () => {
+    const r = await req('GET', '/api/coach/warmup');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ ok: true });
+    expect(db._db.prepare('SELECT COUNT(*) AS n FROM CoachUsage').get().n).toBe(0);
+    const sinToken = await app.fetch(new Request('https://mypr.test/api/coach/warmup'), env);
+    expect(sinToken.status).toBe(401);
+    const t2 = await generateJWT({ email: 'c@d.com', UserId: 2 }, SECRETO);
+    expect((await req('GET', '/api/coach/warmup', undefined, t2)).status).toBe(403);
+    const rota = { ...env, DB: { ...db, prepare: () => { throw new Error('D1 caído'); } } };
+    const res = await app.fetch(new Request('https://mypr.test/api/coach/warmup', { headers: { Authorization: `Bearer ${token}` } }), rota);
+    expect(res.status).toBe(200);
   });
 });

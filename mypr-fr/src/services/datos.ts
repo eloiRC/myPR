@@ -76,5 +76,9 @@ export const borrarMemoria = (memoryId: number) =>
 export const guardarModeloIa = (modelId: string) =>
   apiFetch('/api/updateLlmModel', { modelId });
 
+/** Modelo para crear el plan: id de catálogo, o 'auto' (Automático, NULL en el servidor) */
+export const guardarModeloPlanIa = (planModelId: string) =>
+  apiFetch('/api/updateLlmModel', { planModelId });
+
 export const guardarAjustesTemporizador = <T = any>(cambio: object) =>
   apiFetch<T>('/api/updateRestTimer', cambio);

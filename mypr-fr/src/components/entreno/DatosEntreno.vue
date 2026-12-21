@@ -10,7 +10,7 @@ interface Props {
   ejercicios: any[];
   gruposMusculares: { GrupMuscularId: number; Nom: string }[];
   /** Tiempo de sesión ya formateado (m:ss o h:mm) */
-  tiempo: string;
+  tiempo: string | null;
   /** Guarda descripción y puntuación; debe lanzar si falla */
   guardar: (valores: { descripcio: string; puntuacio: number }) => Promise<void>;
 }
@@ -83,7 +83,7 @@ const MODOS = [['series', 'Series'], ['reps', 'Reps'], ['carga', 'Carga (kg)']] 
       <div class="stat"><span class="num">{{ entreno.CargaTotal }}<small> t</small></span><span class="rotulo">Peso total</span></div>
       <div class="stat"><span class="num">{{ series.length }}</span><span class="rotulo">Series</span></div>
       <div class="stat"><span class="num">{{ ejerciciosUnicos }}</span><span class="rotulo">Ejercicios</span></div>
-      <div class="stat"><span class="num">{{ tiempo }}</span><span class="rotulo">Tiempo</span></div>
+      <div v-if="tiempo" class="stat"><span class="num">{{ tiempo }}</span><span class="rotulo">Tiempo</span></div>
     </div>
 
     <section v-if="musculoStats.length" class="musculos" aria-label="Reparto por músculo">

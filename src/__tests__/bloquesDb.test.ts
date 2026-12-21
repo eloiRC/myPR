@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { crearBd, propuestaValida, sentenciasMigracion, HOY, AHORA } from './helpers/bloques';
-import { esquemaCon0019, esquemaCon0020 } from './helpers/esquema';
+import { esquemaCon0019, esquemaCon0020, esquemaCon0021 } from './helpers/esquema';
 import { crearD1 } from './helpers/d1Fake';
 import {
   cargarBloque, crearPropuesta, confirmarPropuesta, descartarPropuesta, leerPropuesta, leerBloqueActivo, marcarSesion, historialCambios,
@@ -26,7 +26,7 @@ const activar = async (userId = 1) => {
   return id;
 };
 
-describe('migraciones 0020 y 0021', () => {
+describe('migraciones 0020, 0021 y 0022', () => {
   it('0020 es idempotente (aplicada dos veces)', () => {
     const d = crearD1([...esquemaCon0019(), ...sentenciasMigracion('0020_bloques.sql'), ...sentenciasMigracion('0020_bloques.sql')]);
     expect(d._db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('TrainingBlock','BlockProposal')").get().n).toBe(2);
@@ -40,8 +40,17 @@ describe('migraciones 0020 y 0021', () => {
     expect(Object.values(e)).toEqual([null, null, null, null]);
     expect(Object.values(s)).toEqual([null, null]);
   });
+  it('0022 añade Users.LlmModelPlan (NULL = automático) sin tocar las filas existentes, y no se puede aplicar dos veces', () => {
+    const d = crearD1(esquemaCon0021());
+    d._db.exec("INSERT INTO Users (UserId, Email, Password, LlmModel) VALUES (13, 'a@b.com', 'x', 'claude-haiku-5-5')");
+    const sentencias = sentenciasMigracion('0022_users_llm_model_plan.sql');
+    expect(sentencias).toHaveLength(1);
+    for (const s of sentencias) d._db.exec(s);
+    expect(d._db.prepare('SELECT LlmModel, LlmModelPlan FROM Users WHERE UserId = 13').get()).toEqual({ LlmModel: 'claude-haiku-5-5', LlmModelPlan: null });
+    expect(() => d._db.exec(sentencias[0])).toThrow(/duplicate column/i);
+  });
   it('los comentarios de las migraciones no llevan punto y coma ni apóstrofos', () => {
-    for (const f of ['0020_bloques.sql', '0021_entreno_bloque.sql']) {
+    for (const f of ['0020_bloques.sql', '0021_entreno_bloque.sql', '0022_users_llm_model_plan.sql']) {
       const lineas = readFileSync(new URL(`../../migrations/${f}`, import.meta.url), 'utf8').split('\n');
       for (const l of lineas) {
         const i = l.indexOf('--');
@@ -217,6 +226,32 @@ describe('entrenos del bloque', () => {
     expect(d.entrenos.map(e => e.entrenoId)).toEqual([1]);
     const todo = await cargarDatosEstado(db, 1, { desdeDia: '2026-12-01', tzOffsetMin: 0 });
     expect(todo.filas).toHaveLength(2);
+  });
+  describe('cargarDatosEstado: hoy solo cuentan las series marcadas (un entreno recién preparado no es «ya entrenado»)', () => {
+    // «Ahora» fijo: 2026-12-30 10:00 UTC (las 12:00 locales en UTC+2); no depende del reloj real
+    const AHORA_FIJO = Date.parse('2026-12-30T10:00:00Z') / 1000;
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(AHORA_FIJO * 1000); });
+    afterEach(() => { vi.useRealTimers(); });
+    const ids = async (tz: number) => (await cargarDatosEstado(db, 1, { desdeDia: '2020-01-01', tzOffsetMin: tz })).filas.map(f => f.entrenoId).sort((x, y) => x - y);
+    const entrenoConSerie = (id: number, data: number, completada: 0 | 1) => db._db.exec(`INSERT INTO Entreno (EntrenoId, UserId, Data) VALUES (${id}, 1, ${data});
+      INSERT INTO Series (UserId, EntrenoId, ExerciciId, Kg, Reps, Data, Carga, Completada) VALUES (1, ${id}, 1, 80, 8, ${data}, 640, ${completada})`);
+
+    it('sin nada marcado el de hoy no cuenta; uno de días atrás sin marcas sigue valiendo; al marcar uno cuenta', async () => {
+      entrenoConSerie(901, AHORA_FIJO, 0);
+      entrenoConSerie(902, AHORA_FIJO - 3 * 86400, 0);
+      expect(await ids(0)).toEqual([902]);
+      db._db.exec('UPDATE Series SET Completada = 1 WHERE EntrenoId = 901');
+      expect(await ids(0)).toEqual([901, 902]);
+    });
+    it('con zona horaria distinta de 0 el límite es la medianoche local (UTC+2: 22:00 UTC del día anterior)', async () => {
+      const medianoche = Date.parse('2026-12-29T22:00:00Z') / 1000; // 00:00 local del 30 con UTC+2
+      entrenoConSerie(911, medianoche, 0);      // justo a medianoche local, sin marcar: es de hoy y no cuenta
+      entrenoConSerie(912, medianoche - 1, 0);  // un segundo antes: es de ayer y cuenta aunque no esté marcado
+      entrenoConSerie(913, medianoche, 1);      // a medianoche local con una serie hecha: cuenta
+      expect(await ids(120)).toEqual([912, 913]);
+      // Con UTC-5 «hoy» empieza a las 05:00 UTC del 30 (antes de las 10:00 UTC): el de 22:00 UTC del 29 ya es de ayer
+      expect(await ids(-300)).toEqual([911, 912, 913]);
+    });
   });
   it('cargarDatosEstado funciona sin las columnas de las migraciones 0019-0021', async () => {
     const viejo = crearD1(esquemaCon0019().slice(0, 5));

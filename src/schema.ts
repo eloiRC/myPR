@@ -157,9 +157,11 @@ export const reorderSerie = z.object({
 export const getUser = z.object({})
 
 // Actualización parcial de los ajustes del temporizador de descanso (por usuario)
+// modelId (chat) y planModelId (creación del plan; null o 'auto' = automático) son opcionales, pero al menos uno
 export const updateLlmModel = z.object({
-  modelId: z.string().min(1).max(60),
-})
+  modelId: z.string().min(1).max(60).optional(),
+  planModelId: z.string().min(1).max(60).nullable().optional(),
+}).refine(d => d.modelId !== undefined || d.planModelId !== undefined, { message: 'Indica al menos un modelo' })
 
 export const updateRestTimer = z.object({
   enabled: z.boolean().optional(),

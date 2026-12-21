@@ -35,6 +35,8 @@ export function construirVistaBloque(c: ContextoBloque, o: { cambios?: CambioApl
   const refSem = c.semanaObjetivo;
   const hoyToca = sug && ses && refSem ? {
     sesion: sug.clave, nombre: ses.nombre, motivo: sug.motivo, extra: !!sug.extra, semana: refSem.n, rir: refSem.rir,
+    // Campo nuevo (los fronts anteriores lo ignoran): ya se entrenó hoy, así que esta sesión es «el siguiente entreno»
+    yaEntrenadoHoy: !!e.hoyEntrenado,
     ejes: ses.ejes.map(x => {
       const ob = c.objetivos.get(x.exerciseId);
       return {
@@ -66,7 +68,8 @@ export function construirVistaBloque(c: ContextoBloque, o: { cambios?: CambioApl
       senales: e.senalesUsuario, ...(o.compacto ? { senalesParaCoach: e.senales } : {}), diasSinEntrenar: e.diasSinEntrenar,
     },
     hoyToca,
-    cumplimiento: e.cumplimiento,
+    // Cada eje con su nombre (campo nuevo; los fronts anteriores lo ignoran)
+    cumplimiento: { ...e.cumplimiento, ejes: { ...e.cumplimiento.ejes, detalle: e.cumplimiento.ejes.detalle.map(d => ({ ...d, nombre: nombreEj(c, d.exerciseId) })) } },
     cambios: o.cambios ?? [],
     propuestaPendiente: vistaPropuesta(c.propuesta),
     hoy: o.hoy ?? null,

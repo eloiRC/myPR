@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   normalizarEstadoPlan, normalizarPropuesta, cargarPlan, confirmarPropuesta, descartarPropuesta, guardarCachePlan, leerCachePlan,
   textoActualizado, estadoVolumen, etiquetaVolumen, textoObjetivoEje, geometriaBarra, resumenPortada, textoHyrox, etiquetaSemana, textoRango, fechaConDia,
-  CLAVE_CACHE_PLAN, type Propuesta,
+  CLAVE_CACHE_PLAN, rotuloSesionSugerida, fechaLocalHoy, type Propuesta,
 } from '../utils/bloque';
 import { usePlan, reiniciarPlan } from '../composables/usePlan';
 
@@ -106,6 +106,32 @@ describe('normalizarEstadoPlan', () => {
     expect(normalizarPropuesta({ proposalId: 1, tipo: 'x' })?.tipo).toBe('cambiar');
     expect(normalizarPropuesta({ tipo: 'crear' })).toBeNull();
     expect(normalizarPropuesta(null)).toBeNull();
+  });
+});
+
+describe('«Hoy toca» / «Siguiente entreno»', () => {
+  const conHoy = (hoyToca: Record<string, unknown>, hechas: unknown[]) => normalizarEstadoPlan({ ...RAW, hoyToca: { ...RAW.hoyToca, ...hoyToca }, estaSemana: { ...RAW.estaSemana, hechas } });
+  const hechaHoy = { entrenoId: 60, fecha: fechaLocalHoy(), sesion: 'H', nombre: 'Hyrox', inferida: false, ajuste: null };
+
+  it('sin entreno hoy: «Hoy toca»', () => {
+    const b = normalizarEstadoPlan(RAW).bloque!;
+    expect(b.hoy?.yaEntrenadoHoy).toBe(false);
+    expect(rotuloSesionSugerida(b.hoy)).toBe('Hoy toca');
+    expect(rotuloSesionSugerida(null)).toBe('Hoy toca');
+  });
+
+  it('el servidor lo dice con yaEntrenadoHoy: «Siguiente entreno»', () => {
+    const b = conHoy({ yaEntrenadoHoy: true }, []).bloque!;
+    expect(rotuloSesionSugerida(b.hoy)).toBe('Siguiente entreno');
+  });
+
+  it('Worker anterior (sin el campo): se deduce de una sesión hecha con fecha de hoy', () => {
+    expect(rotuloSesionSugerida(conHoy({}, [hechaHoy]).bloque!.hoy)).toBe('Siguiente entreno');
+    expect(rotuloSesionSugerida(conHoy({}, [{ ...hechaHoy, fecha: '2000-01-01' }]).bloque!.hoy)).toBe('Hoy toca');
+  });
+
+  it('si el servidor dice explícitamente false, manda el servidor', () => {
+    expect(rotuloSesionSugerida(conHoy({ yaEntrenadoHoy: false }, [hechaHoy]).bloque!.hoy)).toBe('Hoy toca');
   });
 });
 

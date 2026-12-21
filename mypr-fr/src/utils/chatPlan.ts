@@ -49,9 +49,21 @@ export function componerEstadoHoy(s: EstadoHoy): string {
 
 // ---------- Sugerencias ----------
 
+/** Petición de seguimiento: el coach responde con las cifras ya calculadas del bloque */
+export const PREGUNTA_SEGUIMIENTO = '¿Cómo va el plan?';
+
+/** Chips del chat de entreno: con bloque activo «el entreno de hoy» sale del selector de estado (no es chip) y se añade el seguimiento */
+export function sugerenciasEntreno(base: readonly string[], bloqueActivo: boolean): string[] {
+  if (!bloqueActivo) return [...base];
+  const sin = base.filter(p => p !== 'Propón el entreno de hoy' && p !== PREGUNTA_SEGUIMIENTO);
+  return [PREGUNTA_SEGUIMIENTO, ...sin];
+}
+
 export function sugerenciasPlan(hayBloque: boolean | undefined): string[] {
   if (hayBloque === false) return ['Planificar un bloque', 'Tengo una competición'];
-  return ['Planificar un bloque', '¿Cómo va el bloque?', 'Mete una semana de descarga', 'Tengo una competición'];
+  // El seguimiento solo con bloque confirmado (no mientras carga) y el primero
+  if (hayBloque === undefined) return ['Planificar un bloque', 'Mete una semana de descarga', 'Tengo una competición'];
+  return [PREGUNTA_SEGUIMIENTO, 'Planificar un bloque', 'Mete una semana de descarga', 'Tengo una competición'];
 }
 
 // ---------- Tarjeta de propuesta ----------

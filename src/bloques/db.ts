@@ -2,7 +2,7 @@
 // Si las migraciones 0020/0021 no están aplicadas, `cargarBloque` responde disponible: false en lugar de fallar.
 import { medidaDe } from '../medidas';
 import { SERIE_VALIDA_SQL, type FilaSerie } from '../coachResumen';
-import { numeroDia } from '../resumen';
+import { numeroDia, diaLocal } from '../resumen';
 import { buildSessions, type HistoryRow } from '../coachAnalysis';
 import type { Exposicion } from '../progresion';
 import {
@@ -252,13 +252,16 @@ const gruposDe = (r: any): number[] => [r.g1, r.g2, r.g3, r.g4, r.g5].map(Number
  */
 export async function cargarDatosEstado(db: D1Database, userId: number, o: { desdeDia: string; tzOffsetMin: number; excluirEntrenoId?: number | null }): Promise<{ filas: FilaBloque[]; entrenos: EntrenoBloque[]; ultimoEntreno: number | null }> {
   const desde = inicioDelDia(o.desdeDia, o.tzOffsetMin);
+  // Hoy una serie solo cuenta si está marcada hecha: un entreno recién preparado (sin nada marcado) no es «ya entrenado hoy»
+  const inicioHoy = inicioDelDia(diaLocal(Math.floor(Date.now() / 1000), o.tzOffsetMin), o.tzOffsetMin);
+  const soloHechasHoy = `(E.Data < ${inicioHoy} OR S.Completada = 1)`;
   const excl = o.excluirEntrenoId ? ' AND E.EntrenoId != ?' : '';
   const args = (...x: unknown[]) => [...x, ...(o.excluirEntrenoId ? [o.excluirEntrenoId] : [])];
   const consultaFilas = (extra: string) => `SELECT S.EntrenoId AS entrenoId, E.Data AS data, S.ExerciciId AS ejercicioId, X.Nom AS nombre, S.Kg AS kg, S.Reps AS reps, COALESCE(S.Carga, 0) AS carga,
       X.Unitat AS unitat, X.UsaPes AS usaPes, X.Archivat AS archivat, ${GRUPOS_COLS}${extra}
     FROM Series S JOIN Entreno E ON E.UserId = S.UserId AND E.EntrenoId = S.EntrenoId
       LEFT JOIN Exercici X ON X.ExerciciId = S.ExerciciId AND X.UserId = S.UserId
-    WHERE S.UserId = ? AND E.Data >= ?${excl} AND ${SERIE_VALIDA_SQL}
+    WHERE S.UserId = ? AND E.Data >= ?${excl} AND ${SERIE_VALIDA_SQL} AND ${soloHechasHoy}
     ORDER BY E.Data, E.EntrenoId, COALESCE(S.Orden, S.SerieId), S.SerieId`;
   let rows: any[];
   try {
