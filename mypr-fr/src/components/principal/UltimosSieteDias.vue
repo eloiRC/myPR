@@ -115,12 +115,11 @@ const resumenVoz = computed(() =>
 .ult-dias { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.2rem; }
 .dia { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.35rem; min-width: 0; }
 .dia-letra { font-family: var(--font-display); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.06em; color: var(--n6); line-height: 1; }
-.dia-barras { display: flex; flex-direction: column; gap: 3px; width: 70%; max-width: 2.6rem; }
-.dia-barras i { display: block; height: 6px; background: var(--seg-off); border-radius: 1px; box-sizing: border-box; }
-.dia-barras i.on { background: var(--n7); }
+.dia-barras { display: flex; flex-direction: column; gap: 2px; width: 70%; max-width: 2.6rem; }
+.dia-barras i { display: block; height: 3px; background: var(--seg-off); border-radius: 1px; box-sizing: border-box; }
+.dia-barras i.on { background: var(--led-amber); }
 .num { font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--n7); line-height: 1; }
-/* Hoy: barras y letra en lima, siempre a la derecha */
-.dia.hoy .dia-barras i.on { background: var(--led-amber); }
+/* Hoy: siempre a la derecha, con la letra y el número en lima */
 .dia.hoy .dia-letra, .dia.hoy .num { color: var(--led-amber); }
 .dia.sd .dia-barras i { background: transparent; border: 1px dashed var(--n5); }
 
