@@ -20,11 +20,17 @@ export interface EstadoComparar { apodo: string | null; relaciones: Relacion[] }
 export type Ganador = 'yo' | 'otro' | 'empate' | null;
 /** `recorte`: 'inicio' = el servidor retrasó el INICIO hasta la primera semana en común (§4.5); 'maximo' = se limitó a 156 semanas */
 export interface Periodo { desde: string; hasta: string; semanas: number; recortado: boolean; recorte: 'inicio' | 'maximo' | null }
-export interface PersonaConstancia { cumplidas: number; racha: number; porSemana: boolean[] }
+export interface PersonaConstancia { cumplidas: number; racha: number; actual: number; porSemana: boolean[] }
 export interface Constancia { minDias: number; ganador: Ganador; motivo: 'semanas' | 'racha'; yo: PersonaConstancia; otro: PersonaConstancia }
 export interface Duracion { mediaSeg: number | null; totalSeg: number | null; medidas: number }
 export interface PersonaRitmo { sesiones: number; series: number; duracion: Duracion | null }
 export interface Ritmo { yo: PersonaRitmo; otro: PersonaRitmo }
+export interface PersonaHora { n: number; manana: number | null; tarde: number | null; noche: number | null }
+export interface Extras {
+  volumen: { yo: { mediaSemanaKg: number; totalKg: number }; otro: { mediaSemanaKg: number; totalKg: number } };
+  hora: { yo: PersonaHora; otro: PersonaHora };
+  records: { yo: number; otro: number };
+}
 export interface Zona { id: string; nombre: string; yo: number; otro: number }
 export interface Marca { kg: number | null; cantidad: number; mejora: number | null }
 export interface EjercicioComun { nombre: string; unitat: string; usaPes: boolean; mejor: 'yo' | 'otro' | 'igual'; yo: Marca; otro: Marca }
@@ -37,6 +43,7 @@ export interface Comparacion {
   disponibleDesde: string | null;
   constancia: Constancia | null;
   ritmo: Ritmo | null;
+  extras: Extras | null;
   zonas: Zona[];
   ejercicios: Ejercicios | null;
   juntos: Juntos | null;
@@ -73,13 +80,15 @@ export function normalizarEstado(raw: unknown): EstadoComparar | null {
 
 const persona = (p: unknown): PersonaConstancia => {
   const o = esObj(p) ? p : {};
-  return { cumplidas: num(o.cumplidas), racha: num(o.racha), porSemana: Array.isArray(o.porSemana) ? o.porSemana.map((x: unknown) => x === true) : [] };
+  return { cumplidas: num(o.cumplidas), racha: num(o.racha), actual: num(o.actual), porSemana: Array.isArray(o.porSemana) ? o.porSemana.map((x: unknown) => x === true) : [] };
 };
 const duracion = (d: unknown): Duracion | null => (esObj(d) ? { mediaSeg: numONull(d.mediaSeg), totalSeg: numONull(d.totalSeg), medidas: num(d.medidas) } : null);
 const ritmoDe = (p: unknown): PersonaRitmo => {
   const o = esObj(p) ? p : {};
   return { sesiones: num(o.sesiones), series: num(o.series), duracion: duracion(o.duracion) };
 };
+const vol = (v: unknown) => { const o = esObj(v) ? v : {}; return { mediaSemanaKg: Math.max(0, num(o.mediaSemanaKg)), totalKg: Math.max(0, num(o.totalKg)) }; };
+const horaP = (v: unknown): PersonaHora => { const o = esObj(v) ? v : {}; return { n: num(o.n), manana: numONull(o.manana), tarde: numONull(o.tarde), noche: numONull(o.noche) }; };
 const marca = (m: unknown): Marca => {
   const o = esObj(m) ? m : {};
   return { kg: numONull(o.kg), cantidad: num(o.cantidad), mejora: numONull(o.mejora) };
@@ -102,6 +111,11 @@ export function normalizarComparacion(raw: unknown): Comparacion | null {
       motivo: c.motivo === 'racha' ? 'racha' : 'semanas', yo: persona(c.yo), otro: persona(c.otro),
     } : null,
     ritmo: p && r ? { yo: ritmoDe(r.yo), otro: ritmoDe(r.otro) } : null,
+    extras: p && esObj(raw.extras) ? {
+      volumen: { yo: vol(esObj(raw.extras.volumen) ? raw.extras.volumen.yo : null), otro: vol(esObj(raw.extras.volumen) ? raw.extras.volumen.otro : null) },
+      hora: { yo: horaP(esObj(raw.extras.hora) ? raw.extras.hora.yo : null), otro: horaP(esObj(raw.extras.hora) ? raw.extras.hora.otro : null) },
+      records: { yo: Math.max(0, num(esObj(raw.extras.records) ? raw.extras.records.yo : 0)), otro: Math.max(0, num(esObj(raw.extras.records) ? raw.extras.records.otro : 0)) },
+    } : null,
     zonas: p && Array.isArray(raw.zonas) ? raw.zonas.filter(esObj).map((z) => ({ id: txt(z.id), nombre: txt(z.nombre), yo: Math.max(0, num(z.yo)), otro: Math.max(0, num(z.otro)) })).filter((z) => z.id) : [],
     ejercicios: p && e ? {
       activo: e.activo !== false, motivo: e.motivo === 'yo' || e.motivo === 'otro' ? e.motivo : null, total: num(e.total),

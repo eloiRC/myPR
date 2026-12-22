@@ -7,7 +7,7 @@ import { normalizeExerciseName } from '../coachTools';
 import { medidaDe, type Medida } from '../medidas';
 import { MIN_DIAS_SEMANA_RACHA } from '../resumen';
 import { diaLocal, fechaDeNumero, inicioDia, lunesDeNumero, numeroDia } from '../estadisticas/fechas';
-import { marcaDe, previaDesdeFilas, type Marca } from '../estadisticas/records';
+import { marcaDe, previaDesdeFilas, recordsEnRango, type Marca } from '../estadisticas/records';
 import { consultar, construirSesiones, leerFilas, SQL_MARCA_PREVIA, type Sesion } from '../estadisticas/sesiones';
 import { ZONA_OTROS, ZONAS, zonaDeGrupo } from './zonas';
 
@@ -37,6 +37,10 @@ export const MIN_SEMANAS_VEREDICTO = 4;
 export const MIN_SESIONES_COMUN = 2;
 export const MIN_SESIONES_MEDIDAS = 3;
 export const MAX_EJERCICIOS_COMUNES = 30;
+export const MIN_SESIONES_HORA = 3;
+/** Volumen: la media semanal se redondea a 100 kg y el total a 1 t (no se puede deducir una sesión restando consultas). */
+export const REDONDEO_VOL_SEMANA_KG = 100;
+export const REDONDEO_VOL_TOTAL_KG = 1000;
 
 export type PeticionDatos =
   | { semanas: 4 | 12 | 52 | null; tzOffsetMin: number }
@@ -93,6 +97,10 @@ interface DatosPersona {
   totalSeg: number;
   zonas: Map<string, number>;
   comunes: Map<string, Comun>;
+  volumenKg: number;
+  records: number;
+  rachaActual: number;
+  hora: { manana: number; tarde: number; noche: number };
 }
 
 async function datosPersona(
@@ -107,12 +115,18 @@ async function datosPersona(
   const diasPorSemana: Set<string>[] = Array.from({ length: semanas }, () => new Set<string>());
   const zonas = new Map<string, number>();
   const comunes = new Map<string, Comun>();
-  let series = 0; let medidas = 0; let totalSeg = 0;
+  let series = 0; let medidas = 0; let totalSeg = 0; let volumenKg = 0;
+  const hora = { manana: 0, tarde: 0, noche: 0 };
   for (const s of sesiones) {
     const w = Math.floor((numeroDia(s.fecha) - nIni) / 7);
     if (w < 0 || w >= semanas) continue;
     diasPorSemana[w].add(s.fecha);
     series += s.series;
+    volumenKg += s.carga;
+    if (s.inicioSeg != null) {
+      const h = Math.floor((((s.inicioSeg + off * 60) % 86400) + 86400) % 86400 / 3600);
+      if (h < 12) hora.manana += 1; else if (h < 19) hora.tarde += 1; else hora.noche += 1;
+    }
     if (s.duracionSeg != null) { medidas += 1; totalSeg += s.duracionSeg; }
     for (const l of s.lineas) {
       const e = info.get(l.ejercicioId);
@@ -133,12 +147,30 @@ async function datosPersona(
   const porSemana = diasPorSemana.map((d) => d.size >= MIN_DIAS_SEMANA_RACHA);
   let racha = 0; let corrida = 0;
   for (const ok of porSemana) { corrida = ok ? corrida + 1 : 0; if (corrida > racha) racha = corrida; }
+  const rachaActual = corrida; // semanas seguidas cumplidas hasta la última cerrada
+  // Récords del período: superar la mejor marca anterior (también la previa al período); la primera vez no cuenta
+  const medidasEj = new Map([...info].map(([id, i]) => [id, { unitat: i.unitat, usaPes: i.usaPes }]));
+  const previa = previaDesdeFilas(await consultar(db, SQL_MARCA_PREVIA, userId, desdeSeg), medidasEj);
+  const rec = recordsEnRango(sesiones, medidasEj, previa, fechaDeNumero(nIni), fechaDeNumero(nIni + semanas * 7 - 1));
+  const records = rec.records.filter((r) => info.has(r.ejercicioId)).reduce((n, r) => n + r.veces, 0);
   return {
     info, desdeSeg,
     sesiones: sesiones.filter((s) => { const w = Math.floor((numeroDia(s.fecha) - nIni) / 7); return w >= 0 && w < semanas; }).length,
-    series, porSemana, cumplidas: porSemana.filter(Boolean).length, racha, medidas, totalSeg, zonas, comunes,
+    series, porSemana, cumplidas: porSemana.filter(Boolean).length, racha, medidas, totalSeg, zonas, comunes, volumenKg, records, rachaActual, hora,
   };
 }
+
+const volumen = (d: DatosPersona, semanas: number) => ({
+  mediaSemanaKg: Math.round(d.volumenKg / semanas / REDONDEO_VOL_SEMANA_KG) * REDONDEO_VOL_SEMANA_KG,
+  totalKg: Math.round(d.volumenKg / REDONDEO_VOL_TOTAL_KG) * REDONDEO_VOL_TOTAL_KG,
+});
+/** Reparto por franja (porcentajes enteros que suman 100); sin 3 sesiones con hora real no se enseña. */
+const horaDe = (d: DatosPersona) => {
+  const n = d.hora.manana + d.hora.tarde + d.hora.noche;
+  if (n < MIN_SESIONES_HORA) return { n, manana: null, tarde: null, noche: null };
+  const m = Math.round((d.hora.manana / n) * 100); const t = Math.round((d.hora.tarde / n) * 100);
+  return { n, manana: m, tarde: t, noche: Math.max(0, 100 - m - t) };
+};
 
 const duracion = (d: DatosPersona) => d.medidas >= MIN_SESIONES_MEDIDAS
   ? { mediaSeg: Math.round(d.totalSeg / d.medidas / REDONDEO_MEDIA_SEG) * REDONDEO_MEDIA_SEG, totalSeg: Math.round(d.totalSeg / REDONDEO_TOTAL_SEG) * REDONDEO_TOTAL_SEG, medidas: d.medidas }
@@ -200,7 +232,7 @@ export async function calcularComparacion(
   const vacio = () => ({
     v: VERSION_COMPARAR, otro: { apodo: apodoOtro }, periodo: null,
     disponibleDesde: primeraComun !== null && primeraComun + 7 > nHoy ? fechaDeNumero(primeraComun + 7) : null,
-    constancia: null, ritmo: null, zonas: null, ejercicios: null, juntos: null,
+    constancia: null, ritmo: null, extras: null, zonas: null, ejercicios: null, juntos: null,
   });
   if (primeraComun === null || nIni > nFin) return vacio();
 
@@ -255,12 +287,17 @@ export async function calcularComparacion(
     disponibleDesde: null,
     constancia: {
       minDias: MIN_DIAS_SEMANA_RACHA, ganador, motivo,
-      yo: { cumplidas: dYo.cumplidas, racha: dYo.racha, porSemana: dYo.porSemana },
-      otro: { cumplidas: dOtro.cumplidas, racha: dOtro.racha, porSemana: dOtro.porSemana },
+      yo: { cumplidas: dYo.cumplidas, racha: dYo.racha, actual: dYo.rachaActual, porSemana: dYo.porSemana },
+      otro: { cumplidas: dOtro.cumplidas, racha: dOtro.racha, actual: dOtro.rachaActual, porSemana: dOtro.porSemana },
     },
     ritmo: {
       yo: { sesiones: dYo.sesiones, series: dYo.series, duracion: duracion(dYo) },
       otro: { sesiones: dOtro.sesiones, series: dOtro.series, duracion: duracion(dOtro) },
+    },
+    extras: {
+      volumen: { yo: volumen(dYo, semanas), otro: volumen(dOtro, semanas) },
+      hora: { yo: horaDe(dYo), otro: horaDe(dOtro) },
+      records: { yo: dYo.records, otro: dOtro.records },
     },
     zonas,
     ejercicios,

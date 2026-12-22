@@ -125,6 +125,8 @@ export interface Sesion {
   lineas: LineaEjercicio[];
   /** Segundos entre la primera y la última serie marcada; null si no se puede medir */
   duracionSeg: number | null;
+  /** Unix s de la primera serie marcada con hora real (FetaEl); null si no hay */
+  inicioSeg?: number | null;
 }
 
 export const DURACION_MIN_SEG = 10 * 60;
@@ -187,6 +189,7 @@ export function construirSesiones(filas: FilaDetalle[], hoy: string, offsetMin: 
     sesiones.push({
       entrenoId, data, fecha, series, carga: r1(carga), lineas,
       duracionSeg: soloHechas ? duracionValida(hechas, nHoras, primera, ultima) : null,
+      inicioSeg: soloHechas && nHoras >= 1 ? primera : null,
     });
   }
   return sesiones.sort((a, b) => a.data - b.data || a.entrenoId - b.entrenoId);

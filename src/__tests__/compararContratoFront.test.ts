@@ -126,6 +126,17 @@ describe('flujo completo con el cliente real', () => {
     expect(c.constancia!.otro.porSemana).toEqual([true, true, true, false]);
     expect([c.constancia!.yo.cumplidas, c.constancia!.otro.cumplidas]).toEqual([4, 3]);
     expect(c.constancia).toMatchObject({ ganador: 'yo', motivo: 'semanas', minDias: 2 });
+    expect([c.constancia!.yo.actual, c.constancia!.otro.actual]).toEqual([4, 0]); // la otra falló la última semana
+
+    // extras: volumen redondeado, récords y hora (la hora solo se enseña con 3 sesiones con hora real)
+    expect(c.extras).not.toBeNull();
+    expect(c.extras!.volumen.yo.mediaSemanaKg % 100).toBe(0);
+    expect(c.extras!.volumen.yo.totalKg % 1000).toBe(0);
+    expect(c.extras!.records.yo).toBeGreaterThanOrEqual(0);
+    for (const q of ['yo', 'otro'] as const) {
+      const h = c.extras!.hora[q];
+      if (h.manana !== null) expect(h.manana + h.tarde! + h.noche!).toBe(100); else expect(h.n).toBeLessThan(3);
+    }
 
     // ritmo y duración (6 series, 3000 s por sesión, redondeos de privacidad)
     expect(c.ritmo!.yo.sesiones).toBe(8);

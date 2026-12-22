@@ -12,6 +12,7 @@ import HojaCodigo from '../components/comparar/HojaCodigo.vue';
 import HojaGestion from '../components/comparar/HojaGestion.vue';
 import TarjetaConstancia from '../components/comparar/TarjetaConstancia.vue';
 import TarjetaRitmo from '../components/comparar/TarjetaRitmo.vue';
+import TarjetaExtras from '../components/comparar/TarjetaExtras.vue';
 import TarjetaZonas from '../components/comparar/TarjetaZonas.vue';
 import { useComparar, errorDeAccion, esperaTexto } from '../composables/useComparar';
 import { useOnline } from '../composables/useOnline';
@@ -199,6 +200,7 @@ const sinConexion = computed(() => cmp.falloEstado.value === 'red' || cmp.falloD
         <div v-else-if="datos && periodo" :aria-busy="cmp.cargandoDatos.value" :class="{ recargando: cmp.cargandoDatos.value }">
           <TarjetaConstancia v-if="datos.constancia" :constancia="datos.constancia" :apodo-otro="otro" :periodo="periodo" :hoy="hoy" />
           <TarjetaRitmo v-if="datos.ritmo" :ritmo="datos.ritmo" :apodo-otro="otro" :periodo="periodo" />
+          <TarjetaExtras v-if="datos.extras" :extras="datos.extras" :constancia="datos.constancia" :apodo-otro="otro" />
           <TarjetaZonas :zonas="datos.zonas" :semanas="periodo.semanas" :apodo-otro="otro" />
           <section v-if="datos.juntos" class="cmp-card" aria-labelledby="cmp-juntos-t">
             <h2 id="cmp-juntos-t" class="cmp-titulo">Entre los dos</h2>

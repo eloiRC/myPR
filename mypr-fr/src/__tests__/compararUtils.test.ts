@@ -8,7 +8,7 @@ import {
 const semanas = (n: number, f: (i: number) => boolean) => Array.from({ length: n }, (_, i) => f(i));
 const cons = (yo: boolean[], otro: boolean[], ganador: Constancia['ganador'], motivo: 'semanas' | 'racha' = 'semanas'): Constancia => ({
   minDias: 2, ganador, motivo,
-  yo: { cumplidas: yo.filter(Boolean).length, racha: 3, porSemana: yo }, otro: { cumplidas: otro.filter(Boolean).length, racha: 5, porSemana: otro },
+  yo: { cumplidas: yo.filter(Boolean).length, racha: 3, actual: 0, porSemana: yo }, otro: { cumplidas: otro.filter(Boolean).length, racha: 5, actual: 0, porSemana: otro },
 });
 
 describe('normalizarEstado', () => {

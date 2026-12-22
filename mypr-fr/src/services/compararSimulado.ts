@@ -120,7 +120,7 @@ function datos(r: RelSim, c: Record<string, unknown>): unknown {
   const hoy = fechaLocal();
   if (r.estado !== 'activa') throw err(404, 'No encontrado');
   const apodo = r.apodo ?? 'Marta';
-  if (e === 'sinsemana') return { v: 1, otro: { apodo }, periodo: null, disponibleDesde: sumarDias(ultimoDomingoCerrado(hoy), 8), constancia: null, ritmo: null, zonas: null, ejercicios: null, juntos: null };
+  if (e === 'sinsemana') return { v: 1, otro: { apodo }, periodo: null, disponibleDesde: sumarDias(ultimoDomingoCerrado(hoy), 8), constancia: null, ritmo: null, extras: null, zonas: null, ejercicios: null, juntos: null };
 
   // Período
   let n: number; let desde: string; let hasta: string;
@@ -171,7 +171,12 @@ function datos(r: RelSim, c: Record<string, unknown>): unknown {
     v: 1,
     otro: { apodo },
     periodo: { desde, hasta, semanas: n, recortado: recorte !== null, recorte },
-    constancia: { minDias: 2, ganador, motivo: cy === co ? 'racha' : 'semanas', yo: { cumplidas: cy, racha: racha(semYo), porSemana: semYo }, otro: { cumplidas: co, racha: racha(semOtro), porSemana: semOtro } },
+    constancia: { minDias: 2, ganador, motivo: cy === co ? 'racha' : 'semanas', yo: { cumplidas: cy, racha: racha(semYo), actual: racha(semYo.slice(-4)), porSemana: semYo }, otro: { cumplidas: co, racha: racha(semOtro), actual: racha(semOtro), porSemana: semOtro } },
+    extras: {
+      volumen: { yo: { mediaSemanaKg: 9800, totalKg: Math.round(n * 9.8) * 1000 }, otro: { mediaSemanaKg: 7400, totalKg: Math.round(n * 7.4) * 1000 } },
+      hora: { yo: { n: sesY, manana: 20, tarde: 35, noche: 45 }, otro: { n: sesO, manana: 70, tarde: 30, noche: 0 } },
+      records: { yo: Math.round(n * 0.7), otro: Math.round(n * 0.4) },
+    },
     ritmo: {
       yo: { sesiones: sesY, series: Math.round(n * 52), duracion: durOk ? { mediaSeg: 3600, totalSeg: Math.round((sesY * 3720) / 1800) * 1800, medidas: sesY } : { mediaSeg: null, totalSeg: null, medidas: 2 } },
       otro: { sesiones: sesO, series: e === 'ceros' ? 0 : Math.round(n * 47), duracion: durOk ? { mediaSeg: 2700, totalSeg: Math.round((sesO * 2880 * 0.7) / 1800) * 1800, medidas: Math.round(sesO * 0.7) } : { mediaSeg: null, totalSeg: null, medidas: 1 } },
