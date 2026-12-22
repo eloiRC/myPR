@@ -8,7 +8,7 @@ import { RouterLink } from 'vue-router';
 import { CalendarRange, Check, ChevronRight } from 'lucide-vue-next';
 import { usePlan } from '../../composables/usePlan';
 import { useRecargaPlan } from '../../composables/useRecargaPlan';
-import { resumenPortada, nombreTipo, letraTipo, etiquetaSemana, rotuloSesionSugerida } from '../../utils/bloque';
+import { resumenPortada, nombreTipo, etiquetaSemana, rotuloSesionSugerida } from '../../utils/bloque';
 import { fechaCorta, fechaLocal } from '../../utils/rango';
 
 const props = defineProps<{
@@ -38,11 +38,8 @@ const conAnio = (f: string) => f.slice(0, 4) !== props.hoyLocal.slice(0, 4);
 const semana = computed(() => b.value?.semanas.find((s) => s.n === b.value?.semanaActual) ?? null);
 const tipo = computed(() => b.value?.estaSemana?.tipo ?? semana.value?.tipo ?? null);
 const rir = computed(() => b.value?.estaSemana?.rir ?? semana.value?.rir ?? null);
-const fin = computed(() => {
-  if (copiaDe.value) return `Datos del ${fechaCorta(copiaDe.value, conAnio(copiaDe.value))}`;
-  const f = b.value?.fechaFin;
-  return f ? `hasta el ${fechaCorta(f, conAnio(f))}` : '';
-});
+/** Solo con una copia de otro día: la fecha de fin del bloque está en la pantalla del plan */
+const fin = computed(() => (copiaDe.value ? `Datos del ${fechaCorta(copiaDe.value, conAnio(copiaDe.value))}` : ''));
 /** Hasta 12 semanas por fila; los bloques más largos se reparten en varias */
 const columnas = computed(() => {
   const n = b.value?.semanas.length ?? 0;
@@ -111,7 +108,6 @@ useRecargaPlan(() => props.hoyLocal, plan.cargar);
         <span v-for="s in b.semanas" :key="s.n" class="sem" :class="{ pasada: s.n < b.semanaActual, actual: s.n === b.semanaActual }">
           <span class="sr-only">{{ etiquetaSemana(s, b.semanaActual) }}</span>
           <i aria-hidden="true"></i>
-          <span aria-hidden="true">{{ letraTipo(s.tipo) }}</span>
         </span>
       </span>
 

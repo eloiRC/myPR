@@ -467,7 +467,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVis
   border-radius: var(--radius-lg);
   animation: pulso 1.4s ease-in-out infinite;
 }
-.sk-ult { height: 20rem; margin-bottom: 0.75rem; }
+.sk-ult { height: 249px; margin-bottom: 0.75rem; }
 .sk-fila { height: 4rem; margin-bottom: 0.5rem; }
 @keyframes pulso { 50% { opacity: 0.5; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }

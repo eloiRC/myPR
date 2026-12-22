@@ -31,20 +31,19 @@ const resumen = (cambios: Partial<ResumenEntrenos> = {}): ResumenEntrenos => ({
 const siete = (r: ResumenEntrenos, hoyLocal = '2026-12-22') => render(UltimosSieteDias, { resumen: r, hoyLocal });
 
 describe('UltimosSieteDias', () => {
-  it('cifras, «antes», rango y pie', async () => {
+  it('cifras y una sola línea de pie, sin comparaciones ni mes', async () => {
     const html = await siete(resumen());
-    for (const t of ['16 – 22 dic', 'antes 3', 'antes 51', 'antes 18,3', '6 semanas', 'la mejor, 9', '2 nuevos', 'Diciembre', '11 entrenos', 'hasta hoy']) expect(html).toContain(t);
+    for (const t of ['Racha 6 semanas · 2 récords', '4 sesiones, 64 series, 26,1 toneladas']) expect(html).toContain(t);
+    for (const t of ['antes', 'la mejor', 'Diciembre', '16 – 22 dic']) expect(html).not.toContain(t);
     expect(cuenta(html, /<a /g)).toBe(1);
   });
-  it('sin récords de 7 días en el resumen, la celda no está', async () => {
+  it('sin récords de 7 días, solo la racha', async () => {
     const html = await siete(resumen({ prs: { total: 9, ultimos30: 3 } }));
-    expect(html).not.toContain('Récords');
-    expect(html).toContain('Racha');
+    expect(html).toContain('>Racha 6 semanas<');
   });
-  it('sin datos anteriores completos no se inventa un 0', async () => {
-    const html = await siete(resumen({ desde: '2026-12-14' }));
-    expect(html).not.toContain('antes');
-    expect(html).not.toContain('días anteriores');
+  it('sin racha ni récords no queda una línea vacía', async () => {
+    const html = await siete(resumen({ racha: { actual: 0, mejor: 9, minDias: 2 }, prs: { total: 9, ultimos30: 3, ultimos7: 0 } }));
+    expect(html).not.toContain('ult-pie');
   });
   it('desde 100 t la cifra va sin decimal', async () => {
     const html = await siete(resumen({ dias: [{ fecha: '2026-12-21', entrenos: 4, series: 64, cargaTotal: 123400 }] }));
@@ -53,14 +52,12 @@ describe('UltimosSieteDias', () => {
   it('instantánea atrasada: lo dice y marca los días sin datos', async () => {
     const html = await siete(resumen({ hoy: '2026-12-20' }));
     expect(html).toContain('Datos del 20 dic');
-    expect(html).toContain('hasta el 20 dic');
     expect(cuenta(html, /class="[^"]*\bsd\b/g)).toBe(2);
   });
   it('instantánea más vieja que la ventana: ni cifras ni pie', async () => {
     const html = await siete(resumen({ hoy: '2026-12-01' }));
     expect(html).toContain('sin datos recientes');
     expect(html).not.toContain('Racha');
-    expect(html).not.toContain('antes');
   });
 });
 
@@ -102,7 +99,7 @@ describe('TarjetaPlanPortada', () => {
 
   it('bloque en curso: semana, tira, hoy toca y sesiones', async () => {
     const html = await pintar(plan());
-    for (const t of ['Fuerza + Hyrox', 'Semana 3 de 6', 'RIR 2', '17 ene', 'Hoy toca', 'Pierna A', 'Sentadilla · Peso muerto rumano', 'Torso A', 'Abrir el plan']) expect(html).toContain(t);
+    for (const t of ['Fuerza + Hyrox', 'Semana 3 de 6', 'RIR 2', 'Hoy toca', 'Pierna A', 'Sentadilla · Peso muerto rumano', 'Torso A', 'Abrir el plan']) expect(html).toContain(t);
     expect(cuenta(html, /class="sem[ "]/g)).toBe(6);
     expect(cuenta(html, /class="ses hecha"/g)).toBe(1);
     expect(cuenta(html, /class="ses toca"/g)).toBe(1);
