@@ -16,14 +16,14 @@ const paso = ref<Paso>('codigo');
 const codigo = ref('');
 const invitador = ref('');
 const apodo = ref('');
-const marcas = ref(true);
+const marcas = ref(false); // los ejercicios en común ya no se comparan
 const intento = ref(false);
 const ocupado = ref(false);
 const fallo = ref('');
 
 watch(() => props.open, (a) => {
   if (!a) return;
-  paso.value = 'codigo'; codigo.value = ''; invitador.value = ''; apodo.value = props.apodo ?? ''; marcas.value = true;
+  paso.value = 'codigo'; codigo.value = ''; invitador.value = ''; apodo.value = props.apodo ?? ''; marcas.value = false;
   intento.value = false; ocupado.value = false; fallo.value = '';
 });
 
@@ -76,7 +76,6 @@ const aceptar = async () => {
         <input :id="`${id}-apodo`" v-model="apodo" type="text" maxlength="40" autocomplete="off" :aria-invalid="errorCampoApodo ? 'true' : undefined" :aria-describedby="`${id}-ayuda`" />
       </label>
       <p :id="`${id}-ayuda`" class="cmp-nota" :class="{ 'cmp-error': errorCampoApodo }" :role="errorCampoApodo ? 'alert' : undefined">{{ errorCampoApodo || `Es lo único que verá ${invitador} de tu cuenta. De 2 a 20 caracteres.` }}</p>
-      <label class="cmp-casilla"><input v-model="marcas" type="checkbox" /><span>Compartir mis marcas en ejercicios comunes<small>Puedes desactivarlo cuando quieras.</small></span></label>
       <p v-if="fallo" class="cmp-error" role="alert">{{ fallo }}</p>
       <div class="cmp-columna-botones">
         <button type="submit" class="cmp-btn principal ancho" :disabled="ocupado">{{ ocupado ? 'Aceptando…' : 'Aceptar' }}</button>

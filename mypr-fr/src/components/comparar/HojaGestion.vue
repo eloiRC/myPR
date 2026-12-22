@@ -35,11 +35,6 @@ const accion = async (f: () => Promise<unknown>, en: string | null = null) => {
   ocupado.value = true; fallo.value = ''; falloEn.value = null;
   try { await f(); return true; } catch (e) { fallo.value = errorDeAccion(e, 'relacion').mensaje; falloEn.value = en; return false; } finally { ocupado.value = false; }
 };
-// Si el cambio falla, la casilla vuelve a lo que de verdad está guardado: nunca debe mentir sobre lo que se comparte
-const alCambiarMarcas = async (r: { id: string; misMarcas: boolean }, input: HTMLInputElement) => {
-  const ok = await accion(() => cmp.cambiarMarcas(r.id, input.checked), r.id);
-  if (!ok) input.checked = r.misMarcas;
-};
 const pedirConfirmar = async (rid: string) => { confirmando.value = rid; await nextTick(); document.getElementById(`${id}-conf-${rid}`)?.focus(); };
 const cancelarConfirmar = async (rid: string) => { confirmando.value = null; await nextTick(); document.getElementById(`${id}-dejar-${rid}`)?.focus(); };
 const guardar = async () => {
@@ -68,10 +63,6 @@ const dejar = async (rid: string) => { if (await accion(() => cmp.terminar(rid),
     <ul v-else class="lista">
       <li v-for="r in conexiones" :key="r.id" class="conexion">
         <p class="quien">{{ nombre(r.apodo) }} <span class="est">{{ estadoTexto(r.estado, r.rol) }}</span></p>
-        <label v-if="r.estado === 'activa'" class="cmp-casilla">
-          <input type="checkbox" :checked="r.misMarcas" :disabled="ocupado" @change="alCambiarMarcas(r, $event.target as HTMLInputElement)" />
-          <span>Compartir mis marcas<small>{{ r.misMarcas ? (r.marcasActivas ? 'Las dos partes las comparten.' : 'Solo se verán cuando la otra persona también las comparta.') : 'Ahora no se comparten.' }}</small></span>
-        </label>
         <p v-if="fallo && falloEn === r.id" class="cmp-error" role="alert">{{ fallo }}</p>
         <template v-if="confirmando === r.id">
           <p :id="`${id}-conf-${r.id}`" tabindex="-1" class="cmp-texto conf">{{ nombre(r.apodo) }} y tú dejaréis de ver vuestros datos ahora mismo.</p>

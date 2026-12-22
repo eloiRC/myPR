@@ -13,7 +13,6 @@ import HojaGestion from '../components/comparar/HojaGestion.vue';
 import TarjetaConstancia from '../components/comparar/TarjetaConstancia.vue';
 import TarjetaRitmo from '../components/comparar/TarjetaRitmo.vue';
 import TarjetaZonas from '../components/comparar/TarjetaZonas.vue';
-import EjerciciosComunes from '../components/comparar/EjerciciosComunes.vue';
 import { useComparar, errorDeAccion, esperaTexto } from '../composables/useComparar';
 import { useOnline } from '../composables/useOnline';
 import { formatoNumero } from '../utils/comparar';
@@ -35,7 +34,6 @@ const manual = ref<{ desde: string; hasta: string } | null>(null);
 const hoja = ref<'invitar' | 'codigo' | 'gestion' | null>(null);
 const ocupado = ref<string | null>(null);
 const errorConfirmar = ref('');
-const errorMarcas = ref('');
 
 const domingo = computed(() => fechaCorta(ultimoDomingoCerrado(hoy.value), ultimoDomingoCerrado(hoy.value).slice(0, 4) !== hoy.value.slice(0, 4)));
 const rel = cmp.relacionActual;
@@ -110,12 +108,6 @@ const terminar = async (id: string) => {
   if (ocupado.value) return;
   ocupado.value = id; errorConfirmar.value = '';
   try { await cmp.terminar(id); } catch (e) { errorConfirmar.value = errorDeAccion(e, 'relacion').mensaje; } finally { ocupado.value = null; }
-};
-const activarMarcas = async () => {
-  if (!rel.value || ocupado.value) return;
-  errorMarcas.value = '';
-  ocupado.value = rel.value.id;
-  try { await cmp.cambiarMarcas(rel.value.id, true); } catch (e) { errorMarcas.value = errorDeAccion(e, 'relacion').mensaje; } finally { ocupado.value = null; }
 };
 
 const hayActiva = computed(() => cmp.activas.value.length > 0);
@@ -208,7 +200,6 @@ const sinConexion = computed(() => cmp.falloEstado.value === 'red' || cmp.falloD
           <TarjetaConstancia v-if="datos.constancia" :constancia="datos.constancia" :apodo-otro="otro" :periodo="periodo" :hoy="hoy" />
           <TarjetaRitmo v-if="datos.ritmo" :ritmo="datos.ritmo" :apodo-otro="otro" :periodo="periodo" />
           <TarjetaZonas :zonas="datos.zonas" :semanas="periodo.semanas" :apodo-otro="otro" />
-          <EjerciciosComunes v-if="datos.ejercicios" :ejercicios="datos.ejercicios" :apodo-otro="otro" :error="errorMarcas" @activar-marcas="activarMarcas" />
           <section v-if="datos.juntos" class="cmp-card" aria-labelledby="cmp-juntos-t">
             <h2 id="cmp-juntos-t" class="cmp-titulo">Entre los dos</h2>
             <p class="cmp-grande">{{ formatoNumero(datos.juntos.sesiones, 0) }} sesiones · {{ formatoNumero(datos.juntos.series, 0) }} series</p>

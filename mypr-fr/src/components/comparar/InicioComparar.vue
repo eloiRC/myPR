@@ -58,7 +58,7 @@ const nombre = (r: Relacion) => r.apodo ?? 'La otra persona';
         <MarcaPersona quien="yo" nombre="Tú" /><span class="linea yo" /><span class="linea otro" /><MarcaPersona quien="otro" nombre="?" />
       </div>
       <h2 id="cmp-inicio-t" class="cmp-grande">Compara con alguien de confianza</h2>
-      <p class="cmp-texto">Tu constancia, tus marcas y tu reparto del trabajo frente a los de otra persona, solo si las dos queréis.</p>
+      <p class="cmp-texto">Tu constancia, tu ritmo y tu reparto del trabajo frente a los de otra persona, solo si las dos queréis.</p>
       <div class="cmp-columna-botones">
         <button type="button" class="cmp-btn principal ancho" @click="emit('invitar')">Invitar a alguien</button>
         <button type="button" class="cmp-btn suave ancho" @click="emit('codigo')">Tengo un código</button>

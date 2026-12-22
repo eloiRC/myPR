@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Crear un código (§4.3): apodo + marcas opcionales → código con copiar, compartir y anular. El código se guarda solo como hash:
+// Crear un código (§4.3): apodo → código con copiar, compartir y anular. El código se guarda solo como hash:
 // al cerrar la hoja no se puede volver a ver.
 import { computed, nextTick, ref, useId, watch } from 'vue';
 import BottomSheet from '../BottomSheet.vue';
@@ -13,7 +13,7 @@ const cmp = useComparar();
 const id = useId();
 
 const apodo = ref('');
-const marcas = ref(true);
+const marcas = ref(false); // los ejercicios en común ya no se comparan
 const intento = ref(false);
 const ocupado = ref(false);
 const fallo = ref('');
@@ -24,7 +24,7 @@ const puedeCompartir = typeof navigator !== 'undefined' && typeof navigator.shar
 watch(() => props.open, (a) => {
   if (!a) return;
   apodo.value = props.apodo ?? '';
-  marcas.value = true; intento.value = false; fallo.value = ''; creado.value = null; copiado.value = false; ocupado.value = false;
+  marcas.value = false; intento.value = false; fallo.value = ''; creado.value = null; copiado.value = false; ocupado.value = false;
 });
 
 const errorCampo = computed(() => (intento.value ? errorApodo(apodo.value) : null));
@@ -64,7 +64,6 @@ const anular = async () => {
         </label>
         <p :id="`${id}-ayuda`" class="cmp-nota" :class="{ 'cmp-error': errorCampo }" :role="errorCampo ? 'alert' : undefined">{{ errorCampo || 'Es lo único que se verá de tu cuenta. De 2 a 20 caracteres.' }}</p>
         <ListaCompartido />
-        <label class="cmp-casilla"><input v-model="marcas" type="checkbox" /><span>Compartir mis marcas en ejercicios comunes<small>Puedes desactivarlo cuando quieras.</small></span></label>
         <p v-if="fallo" class="cmp-error" role="alert">{{ fallo }}</p>
         <div class="cmp-columna-botones">
           <button type="submit" class="cmp-btn principal ancho" :disabled="ocupado">{{ ocupado ? 'Creando…' : 'Crear código' }}</button>
