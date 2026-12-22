@@ -298,8 +298,14 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVis
 <template>
   <div class="page entrenos">
     <header class="marcador">
-      <h1>Mis entrenos</h1>
-      <p class="fecha-hoy">{{ fechaHoy }}</p>
+      <div class="marcador-titulo">
+        <h1>Mis entrenos</h1>
+        <p class="fecha-hoy">{{ fechaHoy }}</p>
+      </div>
+      <!-- Con el vacío ya hay un botón propio -->
+      <button v-if="hayEntrenos" type="button" class="btn btn-primary btn-sm" @click="crearNuevoEntreno" :disabled="creando">
+        <Plus :size="16" aria-hidden="true" /> Nuevo entreno
+      </button>
     </header>
 
     <div role="status" aria-live="polite"><p v-if="aviso" class="aviso-pasajero">{{ aviso }}</p></div>
@@ -379,11 +385,6 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVis
     </div>
     </template>
 
-    <!-- Botón flotante extendido (con el vacío ya hay un botón propio) -->
-    <button v-if="hayEntrenos" type="button" class="btn btn-primary fab" @click="crearNuevoEntreno" :disabled="creando">
-      <Plus :size="20" aria-hidden="true" /> Nuevo entreno
-    </button>
-
     <BottomSheet :open="menuEntreno !== null" :title="menuEntreno?.Nom" @close="menuEntreno = null">
       <div class="acciones" v-if="menuEntreno">
         <button type="button" class="accion" @click="abrirDesdeMenu">
@@ -398,21 +399,11 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVis
 </template>
 
 <style scoped>
-.entrenos { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 5.5rem); }
-
-/* Botón flotante: el botón primario de la app, extendido, sobre la barra inferior */
-.fab {
-  position: fixed; z-index: 800;
-  right: max(1rem, calc(50% - var(--max-content) / 2 + 1rem));
-  bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 1rem);
-  max-width: calc(100vw - 2rem);
-  min-height: var(--touch-min);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
-}
+.entrenos { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 1.5rem); }
 
 .aviso-pasajero { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; background: var(--n2); border: 1px solid var(--n5); border-radius: var(--radius-md); color: var(--n8); }
-.marcador { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; margin-bottom: 0.9rem; }
-.fecha-hoy { margin: 0; font-size: 0.9rem; color: var(--n7); }
+.marcador { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 0.75rem; margin-bottom: 0.9rem; }
+.fecha-hoy { margin: 0.3rem 0 0; line-height: 1.2; font-size: 0.9rem; color: var(--n7); }
 .lista-cab {
   margin: 0.5rem 0 1rem;
   padding-top: 1rem;

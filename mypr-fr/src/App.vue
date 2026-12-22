@@ -70,9 +70,6 @@ watch(() => auth.isAuthenticated, (ok) => { if (ok) restTimer.cargarDesdeServido
   pointer-events: none;
 }
 .estado-region--sobre-toast { bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 4rem); }
-/* Portada de Entrenos: el botón flotante ocupa ese hueco, las píldoras de estado suben por encima */
-.app-shell:has(.fab) .estado-region { bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 4.5rem); }
-.app-shell:has(.fab) .estado-region--sobre-toast { bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 8rem); }
 .con-indicador .app-main { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 2.5rem); }
 
 .sin-conexion {
