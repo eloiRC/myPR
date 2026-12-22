@@ -22,6 +22,7 @@ import UltimosSieteDias from '../components/principal/UltimosSieteDias.vue';
 import TarjetaCompararPortada from '../components/principal/TarjetaCompararPortada.vue';
 import TarjetaPlanPortada from '../components/plan/TarjetaPlanPortada.vue';
 import { fechaLocal } from '../utils/rango';
+import { diaLargo, fechaFilaEntreno } from '../utils/constancia';
 
 const authStore = useAuthStore();
 // El Plan del entrenador IA: solo con acceso al coach
@@ -75,6 +76,12 @@ const formatDate = (timestamp: number): string => {
     day: 'numeric',
   });
 };
+
+// «Martes 22 de diciembre», bajo el título
+const fechaHoy = computed(() => {
+  const t = diaLargo(hoyLocal.value);
+  return t.charAt(0).toUpperCase() + t.slice(1);
+});
 
 // Función para actualizar el rango de fechas según el preset seleccionado
 const actualizarRangoFechas = (preset: '7d' | '30d' | '90d', desplazamiento: number = 0) => {
@@ -291,9 +298,8 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVis
 <template>
   <div class="page entrenos">
     <header class="marcador">
-      <div class="marcador-top">
-        <h1>Mis entrenos</h1>
-      </div>
+      <h1>Mis entrenos</h1>
+      <p class="fecha-hoy">{{ fechaHoy }}</p>
     </header>
 
     <div role="status" aria-live="polite"><p v-if="aviso" class="aviso-pasajero">{{ aviso }}</p></div>
@@ -321,7 +327,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVis
     </template>
 
     <!-- 2 y 3. Plan y Comparar: no dependen de que el resumen cargue (Comparar necesita su campo) -->
-    <TarjetaPlanPortada v-if="coachHabilitado" />
+    <TarjetaPlanPortada v-if="coachHabilitado" :hoy-local="hoyLocal" />
     <TarjetaCompararPortada v-if="resumen?.comparar" :comparar="resumen.comparar" />
 
     <!-- Lista de entrenos por período -->
@@ -363,7 +369,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVis
           v-for="entreno in entrenosOrdenados"
           :key="entreno.EntrenoId"
           :nombre="entreno.Nom"
-          :fecha="formatDate(entreno.Data)"
+          :fecha="fechaFilaEntreno(entreno.Data, hoyLocal)"
           :carga-t="entreno.CargaTotal"
           :pendiente="entreno.Pendiente"
           @abrir="verDetalleEntreno(entreno.EntrenoId)"
@@ -405,18 +411,12 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVis
 }
 
 .aviso-pasajero { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; background: var(--n2); border: 1px solid var(--n5); border-radius: var(--radius-md); color: var(--n8); }
-.marcador { margin-bottom: 0.9rem; }
+.marcador { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; margin-bottom: 0.9rem; }
+.fecha-hoy { margin: 0; font-size: 0.9rem; color: var(--n7); }
 .lista-cab {
   margin: 0.5rem 0 1rem;
   padding-top: 1rem;
   border-top: 1px solid var(--n3);
-}
-.marcador-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem;
 }
 .marcador h1 {
   margin: 0;
@@ -487,7 +487,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVis
   border-radius: var(--radius-lg);
   animation: pulso 1.4s ease-in-out infinite;
 }
-.sk-ult { height: 11rem; margin-bottom: 0.75rem; }
+.sk-ult { height: 20rem; margin-bottom: 0.75rem; }
 .sk-fila { height: 4rem; margin-bottom: 0.5rem; }
 @keyframes pulso { 50% { opacity: 0.5; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }

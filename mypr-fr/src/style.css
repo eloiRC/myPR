@@ -48,6 +48,12 @@
   --cmp-otro: #5B9DFF;
   --cmp-otro-area: rgba(91, 157, 255, 0.22);
   --on-cmp: #0E1014;
+  /* Chapa azul de Comparar (tarjeta de la portada y encabezado de /comparar). El azul vivo es --cmp-otro.
+     Sobre --cmp-chapa: --n8 14,2:1, --cmp-tinta 10,3:1, --cmp-otro 5,8:1 */
+  --cmp-chapa: #14233F;
+  --cmp-chapa-hover: #1A2D50;
+  --cmp-borde: #4472C0;
+  --cmp-tinta: #B9D3FF;
 
   /* Alias semánticos (los usan las pantallas existentes) */
   --bg-primary: var(--n0);

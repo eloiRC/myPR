@@ -20,7 +20,7 @@ const emit = defineEmits<{ (e: 'abrir'): void; (e: 'menu'): void }>();
       </span>
       <ChevronRight :size="18" class="fila-chev" aria-hidden="true" />
     </button>
-    <button type="button" class="fila-menu" :aria-label="`Acciones de ${nombre}`" @click="emit('menu')">
+    <button type="button" class="fila-menu" :aria-label="`Acciones de ${nombre}, ${fecha}`" @click="emit('menu')">
       <MoreVertical :size="20" />
     </button>
   </div>

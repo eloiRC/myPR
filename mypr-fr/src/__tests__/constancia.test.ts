@@ -3,7 +3,7 @@ import {
   nivelDeSeries, etiquetaCelda, etiquetaRacha, diasEntrenados, segmentosEncendidos,
   lunesDe, diaSemanaLunes, diaCorto, celdaDe,
   ultimosDias, totalesCeldas, ultimoDiaEntrenado, formatoToneladas, sumarDias,
-  ventanaSinInfo, textoPieSemana, textoUltimoEntreno, textoComparar,
+  ventanaSinInfo, totalesVentanaAnterior, fechaLista, fechaFilaEntreno, nombreMes, textoUltimoEntreno, textoComparar,
 } from '../utils/constancia';
 
 const HOY = '2026-12-16'; // miércoles
@@ -133,14 +133,6 @@ describe('portada: instantáneas antiguas y textos', () => {
       ['2028-02-25', '2028-02-26', '2028-02-27', '2028-02-28', '2028-02-29', '2028-03-01', '2028-03-02']);
   });
 
-  it('pie de racha: con y sin récords', () => {
-    expect(textoPieSemana({ actual: 3, minDias: 2 })).toBe('Racha: 3 semanas');
-    expect(textoPieSemana({ actual: 1, minDias: 2 }, 0)).toBe('Racha: 1 semana');
-    expect(textoPieSemana({ actual: 0, minDias: 2 })).toBe('');
-    expect(textoPieSemana({ actual: 0, minDias: 2 }, 2)).toBe('2 récords');
-    expect(textoPieSemana({ actual: 3, minDias: 2 }, 1)).toBe('Racha: 3 semanas · 1 récord');
-    expect(textoPieSemana({ actual: 3, minDias: 2 }, 4)).toBe('Racha: 3 semanas · 4 récords');
-  });
 
   it('último entreno: siempre un texto cierto', () => {
     expect(textoUltimoEntreno('2026-12-04')).toBe('Último entreno: vie 4 dic');
@@ -154,5 +146,46 @@ describe('portada: instantáneas antiguas y textos', () => {
     expect(textoComparar({ activas: 3, porConfirmar: 0, apodo: 'Marta' })).toBe('Con 3 personas');
     expect(textoComparar({ activas: 1, porConfirmar: 1, apodo: 'Marta' })).toBe('Marta ha usado tu código');
     expect(textoComparar({ activas: 0, porConfirmar: 1 })).toBe('Una persona ha usado tu código');
+  });
+});
+
+describe('portada: ventana anterior y fechas', () => {
+  const dias = [
+    { fecha: '2026-12-02', entrenos: 1, series: 99, cargaTotal: 9999 }, // dos ventanas atrás
+    { fecha: '2026-12-03', entrenos: 1, series: 10, cargaTotal: 4000 }, // primer día de la anterior
+    { fecha: '2026-12-09', entrenos: 2, series: 12, cargaTotal: 5000 }, // último día de la anterior
+    { fecha: '2026-12-10', entrenos: 1, series: 7, cargaTotal: 1000 },  // ya es la actual
+  ];
+
+  it('suma los 7 días anteriores a la ventana actual', () => {
+    expect(totalesVentanaAnterior(dias, '2026-12-16', '2026-09-28')).toEqual({ sesiones: 3, series: 22, volumenT: 9 });
+  });
+
+  it('tramo cubierto y sin entrenos: es un 0 real', () => {
+    expect(totalesVentanaAnterior([], '2026-12-16', '2026-12-03')).toEqual({ sesiones: 0, series: 0, volumenT: 0 });
+  });
+
+  it('tramo que se sale de los datos, por delante o por detrás: null', () => {
+    expect(totalesVentanaAnterior(dias, '2026-12-16', '2026-12-04')).toBeNull();
+    expect(totalesVentanaAnterior(dias, '2026-12-16', '')).toBeNull();
+    // La instantánea del día 9 puede tener ese día a medias; la del 10 ya lo cubre entero
+    expect(totalesVentanaAnterior(dias, '2026-12-16', '2026-09-28', '2026-12-09')).toBeNull();
+    expect(totalesVentanaAnterior(dias, '2026-12-16', '2026-09-28', '2026-12-10')).not.toBeNull();
+    expect(totalesVentanaAnterior(dias, '2026-12-16', '2026-09-28', '2026-12-08')).toBeNull();
+  });
+
+  it('fecha de la lista: con año solo si no es el actual', () => {
+    expect(fechaLista('2026-12-21', '2026-12-22')).toBe('lun 21 dic');
+    expect(fechaLista('2025-12-21', '2026-12-22')).toBe('dom 21 dic 2025');
+  });
+
+  it('fecha de una fila: segundos epoch; sin fecha o fuera de rango, «-»', () => {
+    const mediodia = new Date(2026, 11, 21, 12).getTime() / 1000;
+    expect(fechaFilaEntreno(mediodia, '2026-12-22')).toBe('lun 21 dic');
+    for (const v of [0, null, undefined, NaN, 1e20]) expect(fechaFilaEntreno(v, '2026-12-22')).toBe('-');
+  });
+
+  it('nombre del mes', () => {
+    expect(nombreMes('2026-12-22')).toBe('Diciembre');
   });
 });

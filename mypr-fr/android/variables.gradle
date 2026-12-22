@@ -1,6 +1,6 @@
 ext {
     // Versión de la app: único sitio. Subir versionCode en cada APK que se instale encima del anterior.
-    appVersionCode = 27
+    appVersionCode = 28
     appVersionName = '0.1.0'
     minSdkVersion = 26
     compileSdkVersion = 37

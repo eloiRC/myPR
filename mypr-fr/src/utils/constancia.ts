@@ -1,7 +1,7 @@
 // Lógica pura de la portada y de Estadísticas: niveles, ventana de 7 días, etiquetas y resumen de Comparar.
 // Las fechas son días locales YYYY-MM-DD (los calcula el servidor con el desplazamiento horario del cliente).
 // La aritmética de fechas vive en rango.ts (única fuente); aquí solo se reexporta para no cambiar los imports.
-import { sumarDias, diaSemanaLunes, lunesDe } from './rango';
+import { sumarDias, diaSemanaLunes, lunesDe, fechaLocal } from './rango';
 export { sumarDias, diaSemanaLunes, lunesDe };
 
 export interface DiaResumen { fecha: string; entrenos: number; series: number; cargaTotal: number }
@@ -45,6 +45,21 @@ export const INICIALES_SEMANA = ['L', 'M', 'X', 'J', 'V', 'S', 'D'] as const;
 export function diaCorto(fecha: string): string {
   const d = new Date(fecha + 'T00:00:00Z');
   return `${DIAS_SEMANA[d.getUTCDay()]} ${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`;
+}
+/** «lun 21 dic», con el año cuando no es el de `hoy` (fechas de la lista de entrenos) */
+export function fechaLista(fecha: string, hoy: string): string {
+  return fecha.slice(0, 4) === hoy.slice(0, 4) ? diaCorto(fecha) : `${diaCorto(fecha)} ${fecha.slice(0, 4)}`;
+}
+/** Fecha de una fila de la lista a partir de sus segundos epoch; «-» si falta o no es una fecha */
+export function fechaFilaEntreno(timestamp: number | null | undefined, hoy: string): string {
+  if (!timestamp) return '-';
+  const d = new Date(timestamp * 1000);
+  return isNaN(d.getTime()) ? '-' : fechaLista(fechaLocal(d), hoy);
+}
+/** «Diciembre» */
+export function nombreMes(fecha: string): string {
+  const m = MESES_LARGO[Number(fecha.slice(5, 7)) - 1];
+  return m.charAt(0).toUpperCase() + m.slice(1);
 }
 /** «miércoles 16 de diciembre» */
 export function diaLargo(fecha: string): string {
@@ -101,6 +116,18 @@ export function totalesCeldas(celdas: CeldaDia[]): { sesiones: number; series: n
   return { sesiones, series, volumenT: kg / 1000 };
 }
 
+/**
+ * Totales de los `n` días anteriores a la ventana que termina en `hoy` (de `hoy`−2n+1 a `hoy`−n).
+ * `null` si el resumen (de `desde` a `hastaDatos`) no cubre ese tramo entero: un tramo sin datos no es un 0.
+ * Si la instantánea es de un día pasado, ese día puede estar a medias y tampoco puede ser parte del tramo.
+ */
+export function totalesVentanaAnterior(dias: DiaResumen[], hoy: string, desde: string, hastaDatos: string = hoy, n = 7) {
+  const inicio = sumarDias(hoy, -(2 * n - 1));
+  const fin = sumarDias(hoy, -n);
+  if (!desde || inicio < desde || fin > hastaDatos || (hastaDatos < hoy && fin >= hastaDatos)) return null;
+  return totalesCeldas(ultimosDias(dias, fin, n));
+}
+
 /** Último día con entreno que no pasa de `hoy` (null si no hay ninguno en los días del resumen) */
 export function ultimoDiaEntrenado(dias: DiaResumen[], hoy: string): string | null {
   let r: string | null = null;
@@ -149,15 +176,6 @@ export const desplazamientoLocalMin = () => -new Date().getTimezoneOffset();
 
 /** ¿Ninguno de los días de la ventana tiene información? (instantánea más antigua que la ventana) */
 export const ventanaSinInfo = (celdas: CeldaDia[]) => celdas.length > 0 && celdas.every((c) => c.sinDatos);
-
-/** Pie de la tarjeta de 7 días: racha y, si llegan, récords. «0 / ausente» no añade nada. */
-export function textoPieSemana(racha: { actual: number; minDias: number }, recordsUlt7?: number): string {
-  if (racha.actual <= 0 && !(recordsUlt7 && recordsUlt7 > 0)) return ''; // nada que decir: el detalle vive en Estadísticas
-  const base = racha.actual > 0 ? `Racha: ${etiquetaRacha(racha.actual)}` : '';
-  const n = recordsUlt7 ?? 0;
-  const rec = `${n} ${n === 1 ? 'récord' : 'récords'}`;
-  return n > 0 ? (base ? `${base} · ${rec}` : rec) : base;
-}
 
 /** Línea de «último entreno»: siempre cierta aunque `dias` solo recoja sesiones con series */
 export const textoUltimoEntreno = (ultimo: string | null) =>
