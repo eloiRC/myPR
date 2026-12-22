@@ -1078,7 +1078,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
       />
       <div v-else class="estado vacio">
         <p>Este entreno aún no tiene series.</p>
-        <button v-if="coachHabilitado && entrenoId > 0" type="button" class="btn btn-primary crear-con-coach" @click="crearConElCoach"><Sparkles :size="20" :stroke-width="2.25" aria-hidden="true" />{{ bloqueActivoVista ? 'Crear entreno según el plan' : 'Crear entreno con el entrenador' }}</button>
+        <button v-if="coachHabilitado && entrenoId > 0" type="button" class="btn btn-primary crear-con-coach" @click="crearConElCoach"><Sparkles :size="20" :stroke-width="2.25" aria-hidden="true" />Preparar entreno con el coach</button>
       </div>
 
       <div v-if="!ajustado" class="anadir">
