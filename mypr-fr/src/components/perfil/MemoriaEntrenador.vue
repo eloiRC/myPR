@@ -2,6 +2,8 @@
 import { ref, onMounted, computed, nextTick, watch } from 'vue';
 import { apiFetch } from '../../services/api';
 import * as datos from '../../services/datos';
+import { fechaFilaEntreno } from '../../utils/constancia';
+import { fechaLocal } from '../../utils/rango';
 import { eliminarConDeshacer } from '../../composables/useDeshacer';
 import { Check, RotateCcw, Trash2, Plus, MessageSquareText } from 'lucide-vue-next';
 
@@ -30,7 +32,7 @@ const isAddingMemory = ref(false);
 
 const activeMemories = computed(() => memories.value.filter(m => m.Status === 'activa'));
 const resolvedMemories = computed(() => memories.value.filter(m => m.Status === 'resuelta'));
-const formatMemoryDate = (ts: number) => new Date(ts * 1000).toLocaleDateString('es-ES');
+const formatMemoryDate = (ts: number) => fechaFilaEntreno(ts, fechaLocal());
 
 const emit = defineEmits<{ (e: 'entrevista'): void }>();
 
@@ -134,7 +136,7 @@ defineExpose({ loadMemories });
 
 <template>
   <section ref="root" class="panel mem" aria-labelledby="mem-h">
-    <h2 id="mem-h" class="panel-title">Memoria del entrenador</h2>
+    <h3 id="mem-h" class="panel-title">Memoria del entrenador</h3>
     <p class="mem-intro">
       Lo que tu entrenador IA sabe de ti. Él la actualiza al hablar contigo; tú puedes cambiar cualquier cosa.
     </p>

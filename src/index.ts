@@ -3,7 +3,8 @@ import { logger } from 'hono/logger'
 import { zValidator } from '@hono/zod-validator'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
-import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete, getResumenEntrenos, coachUsageQuery, resumenEntreno, revisionSemanal, blockQuery, blockProposalAction } from './schema'
+import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete, getResumenEntrenos, coachUsageQuery, resumenEntreno, revisionSemanal, blockQuery, blockProposalAction, getExercicis, getUltimasSesiones } from './schema'
+import { inicioDeHoy, ultimoUsoPorEjercicio, ultimasSesiones } from './usoEjercicios'
 import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie'
 import { COOKIE_SESION, CABECERA_RENOVADO, EMITIR_COOKIE_WEB } from './sesion'
@@ -13,7 +14,7 @@ import { calcularResumen, diaLocal } from './resumen'
 import { COACH_EXERCISES_SQL } from './coachSql'
 import { cargaDe, columnaMarca, medidaDe, validarSerie, sqlCarga, MEDIDA_DEFECTO, type Medida } from './medidas'
 import { INTERVIEW_PERSONA, INTERVIEW_TOOLS, INTERVIEW_TOOL_DEFS, buildInterviewContext } from './coachInterview'
-import { createProvider, formatUsage, MODEL_CATALOG, DEFAULT_MODEL_ID, findModel, modelAvailable, modeloParaPlan, modeloRespaldoPlan } from './llm'
+import { createProvider, formatUsage, modelosOfrecidos, DEFAULT_MODEL_ID, findModel, modelAvailable, modeloParaPlan, modeloRespaldoPlan } from './llm'
 import { runToolLoop, type LoopPhaseEvent } from './llm/loop'
 import { convertHistory } from './llm/history'
 import { executeTool, TOOL_DEFS, TERMINAL_TOOLS, type ToolContext } from './coachTools'
@@ -304,7 +305,8 @@ app.post('/api/editExercici', zValidator('json', editExercici), async (c) => {
       unitat: unitat ?? actual.unitat,
       usaPes: usaPes === undefined ? actual.usaPes : usaPes,
     }
-    const tocaMedida = unitat !== undefined || usaPes !== undefined
+    // Se compara con la guardada: los clientes mandan la medida aunque no la hayan cambiado (no hay que recalcular ni avisar)
+    const tocaMedida = nueva.unitat !== actual.unitat || nueva.usaPes !== actual.usaPes
 
     // descansoSeg: ausente = no tocar (clientes antiguos), null = borrar, número = fijar
     const tocaDescanso = descansoSeg !== undefined ? 1 : 0
@@ -714,16 +716,41 @@ app.post('/api/setOrdenSeries', zValidator('json', setOrdenSeries), async (c) =>
 })
 
 //retorna la llista d'exercicis
-app.post('/api/getExercicis', zValidator('json', petition), async (c) => {//retorna tots els exercisi de la taula d'aquest usuari
+app.post('/api/getExercicis', zValidator('json', getExercicis), async (c) => {//retorna tots els exercisi de la taula d'aquest usuari
+  const userId = c.get('jwtPayload').UserId
+  const { tzOffsetMin } = c.req.valid('json')
 
+  let filas: any[]
   try {
-    const { results } = await c.env.DB.prepare('SELECT * FROM EXERCICI WHERE UserId=? ORDER BY Nom ASC').bind(c.get('jwtPayload').UserId).all();
-    return c.json(results)
+    const { results } = await c.env.DB.prepare('SELECT * FROM EXERCICI WHERE UserId=? ORDER BY Nom ASC').bind(userId).all();
+    filas = results
   } catch (error) {
     throw new HTTPException(500, { message: 'error sql query' })
-
   }
 
+  // UltimoUso es un campo adicional y opcional. Solo se calcula si lo pide la lista (manda tzOffsetMin): recorre las series
+  // del usuario y el detalle del entreno llama a este endpoint tras cada serie marcada. Si falla, la lista sale sin él
+  if (tzOffsetMin === undefined) return c.json(filas)
+  try {
+    const usos = await ultimoUsoPorEjercicio(c.env.DB, userId, inicioDeHoy(Math.floor(Date.now() / 1000), tzOffsetMin))
+    return c.json(filas.map((e) => ({ ...e, UltimoUso: usos.get(Number(e.ExerciciId)) ?? null })))
+  } catch (error) {
+    console.error('Error al calcular el último uso de los ejercicios:', error)
+    return c.json(filas)
+  }
+})
+
+// Últimas sesiones de un ejercicio (detalle). Solo lectura; con un ejercicio ajeno o inexistente devuelve una lista vacía
+app.post('/api/getUltimasSesiones', zValidator('json', getUltimasSesiones), async (c) => {
+  const { exerciciId, tzOffsetMin } = c.req.valid('json')
+  try {
+    const sesiones = await ultimasSesiones(c.env.DB, c.get('jwtPayload').UserId, exerciciId, inicioDeHoy(Math.floor(Date.now() / 1000), tzOffsetMin ?? 0))
+    c.header('Cache-Control', 'no-store')
+    return c.json({ sesiones })
+  } catch (error) {
+    console.error('Error al obtener las últimas sesiones:', error)
+    throw new HTTPException(500, { message: 'error sql query' })
+  }
 })
 
 //retorna la llista de grupos musculares
@@ -1021,7 +1048,7 @@ app.post('/api/getLlmModels', zValidator('json', getUser), async (c) => {
   return c.json({
     selected: elegido,
     selectedPlan: planElegido,
-    models: MODEL_CATALOG.map(m => ({
+    models: modelosOfrecidos(elegido, planElegido).map(m => ({
       ttftMs: stats.get(m.id)?.Jobs ? Math.round(stats.get(m.id)!.TtftMsSum / stats.get(m.id)!.Jobs) : null,
       tokPerSec: stats.get(m.id)?.SpeedN ? Math.round(stats.get(m.id)!.SpeedSum / stats.get(m.id)!.SpeedN) : null,
       samples: stats.get(m.id)?.Jobs ?? 0,
@@ -1534,7 +1561,8 @@ export async function procesarChatJob(jobId: string, userId: number, payload: Co
       console.warn('Fallo del proveedor al planificar; se reintenta con el modelo mayor:', (e as any)?.message ?? e);
       result = await reintentarConPro();
     }
-    if (puedeReintentar && !medidorPro && (state.propuestasFallidas ?? 0) > 0 && !(state.propuestasCreadas ?? 0)) {
+    // schema_failed: la propuesta ni siquiera llegó a ejecutarse (no cuenta en propuestasFallidas)
+    if (puedeReintentar && !medidorPro && !state.workoutUpdated && ((state.propuestasFallidas ?? 0) > 0 || (result.stopReason === 'schema_failed' && pedidoDePlan)) && !(state.propuestasCreadas ?? 0)) {
       result = await reintentarConPro();
     }
     await flushing;

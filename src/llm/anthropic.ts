@@ -1,11 +1,13 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { LlmInput, LlmProvider, LlmToolCall, LlmTurn } from './types';
-import { mapAnthropicStopReason, mapAnthropicUsage, toAnthropicMessages, toAnthropicSystem, toAnthropicTools } from './anthropicConvert';
+import { admiteSinRazonamiento, mapAnthropicStopReason, mapAnthropicUsage, toAnthropicMessages, toAnthropicSystem, toAnthropicTools } from './anthropicConvert';
 
 import { ANTHROPIC_DEFAULT_MODEL } from './config';
 
 export function createAnthropicProvider(apiKey: string, model = ANTHROPIC_DEFAULT_MODEL, opts: { thinking?: 'adaptive' | 'off'; effort?: 'low' | 'medium' | 'high' | 'auto' } = {}): LlmProvider {
   const client = new Anthropic({ apiKey });
+  // LLM_THINKING=off no vale para Sonnet ni Opus: siempre razonan y el esfuerzo es lo único que lo limita
+  const sinRazonar = opts.thinking === 'off' && admiteSinRazonamiento(model);
 
   return {
     name: 'anthropic',
@@ -19,9 +21,9 @@ export function createAnthropicProvider(apiKey: string, model = ANTHROPIC_DEFAUL
       const stream = client.messages.stream({
         model,
         // El razonamiento consume salida: con 8000 Haiku en esfuerzo alto se quedaba sin margen y cortaba la respuesta
-        max_tokens: input.maxTokensDuro ?? (opts.thinking === 'off' ? input.maxTokens : Math.max(input.maxTokens, 16000)),
+        max_tokens: input.maxTokensDuro ?? (sinRazonar ? input.maxTokens : Math.max(input.maxTokens, 16000)),
         cache_control: { type: 'ephemeral' },
-        ...(opts.thinking === 'off' ? { thinking: { type: 'disabled' as const } } : {}),
+        ...(sinRazonar ? { thinking: { type: 'disabled' as const } } : {}),
         system: toAnthropicSystem(input.system),
         messages: toAnthropicMessages(input.messages) as Anthropic.MessageParam[],
         // Sin herramientas (resúmenes de un solo turno) la API rechaza tool_choice

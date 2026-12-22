@@ -140,7 +140,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
             <span v-else-if="serie.PosibleRecord" class="pr-tag pr-tag--posible">¿PR?<span class="sr-only"> posible récord</span></span>
             <span v-if="textoRir(serie.Rir)" class="rir-tag">{{ textoRir(serie.Rir) }}</span>
             <span v-if="serie.Pendiente" class="pend-tag">Pendiente</span>
-            <template v-if="medida.usaPes">{{ cargaTotal }} kg en total</template>
+            <template v-if="medida.usaPes">{{ String(cargaTotal).replace('.', ',') }} kg en total</template>
             <span v-if="serie.DescansoSeg != null" class="descanso" title="Descanso propio de esta serie"><Timer :size="15" :stroke-width="2" />{{ textoDescanso(serie.DescansoSeg) }}</span>
           </p>
           </div>

@@ -48,8 +48,13 @@ export async function executeToolCalls(calls: LlmToolCall[], exec: ToolExecutor,
 }
 
 /** Texto de cierre cuando el modelo no terminó limpiamente. */
-export function closingNote(stopReason: ToolLoopResult['stopReason'], text: string): string {
+export function closingNote(stopReason: ToolLoopResult['stopReason'], text: string, huboHerramientas = false): string {
   if (stopReason === 'max_tokens') return '\n\n_(Respuesta cortada por límite de longitud. Pídeme que continúe.)_';
+  if (stopReason === 'schema_failed') {
+    // Con acciones ya hechas, «pídemela otra vez» invitaría a duplicarlas
+    const aviso = huboHerramientas ? 'No he podido terminar la última acción. Revisa lo que ya está hecho y dime qué falta.' : 'No he podido completar esa acción. Pídemela otra vez.';
+    return `${text.trim() ? '\n\n' : ''}_(${aviso})_`;
+  }
   if (stopReason === 'refusal') return text.trim() ? '' : 'No puedo ayudarte con esa petición.';
   if (stopReason === 'iteration_cap') return '\n\n_(He alcanzado el límite de acciones en un mismo mensaje. Revisa el entreno y dime si falta algo.)_';
   return '';
@@ -80,6 +85,8 @@ export async function runToolLoop(opts: {
   let text = '';
   let usage = EMPTY_USAGE;
   let iterations = 0;
+  let huboHerramientas = false;
+  let reintentosEsquema = 0;
   let stopReason: ToolLoopResult['stopReason'] = 'end';
 
   const emit = (delta: string) => {
@@ -106,7 +113,14 @@ export async function runToolLoop(opts: {
     usage = addUsage(usage, turn.usage);
     stopReason = turn.stopReason;
 
+    // Llamada que no cumplió su esquema: se descarta el turno y se repite UNA vez con los mismos mensajes (no se ejecutó nada)
+    if (turn.stopReason === 'schema_failed' && reintentosEsquema < 1 && iterations < max) {
+      reintentosEsquema++;
+      continue;
+    }
+
     if (turn.stopReason === 'tool_use' && turn.toolCalls.length > 0) {
+      huboHerramientas = true;
       messages.push(turn.assistant);
       const results = await executeToolCalls(turn.toolCalls, opts.exec, opts.onPhase ? phase : undefined);
       messages.push(results);
@@ -119,11 +133,11 @@ export async function runToolLoop(opts: {
     }
     // end, max_tokens (nunca se ejecutan tool calls truncadas) o refusal
     if (stopReason === 'tool_use') stopReason = 'end';
-    messages.push(turn.assistant);
+    if (stopReason !== 'schema_failed') messages.push(turn.assistant);
     break;
   }
 
-  const note = closingNote(stopReason, text);
+  const note = closingNote(stopReason, text, huboHerramientas);
   if (note) emit(note);
   return { text, stopReason, iterations, usage, messages };
 }

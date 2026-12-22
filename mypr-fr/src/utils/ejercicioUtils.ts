@@ -11,6 +11,15 @@ export const formatearTexto = (texto: string): string => {
         .join(' ');
 };
 
+/**
+ * Nombre que se guarda al editar: si no se ha cambiado, el que había; si se ha cambiado, solo se pone en mayúscula la
+ * inicial de cada palabra y el resto queda como se ha escrito («Curl barra EZ», «Remo TRX»).
+ */
+export const nombreAlEditar = (escrito: string, anterior: string): string => {
+    if (escrito === anterior || escrito.trim() === anterior) return anterior;
+    return escrito.trim().replace(/(^|\s)(\p{Ll})/gu, (_, antes: string, letra: string) => antes + letra.toLocaleUpperCase('es'));
+};
+
 // Interfaz para el nuevo ejercicio
 export interface NuevoEjercicio {
     Nom: string;

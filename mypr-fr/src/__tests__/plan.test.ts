@@ -170,18 +170,20 @@ describe('formato', () => {
     expect(resumenPortada(conBloque).detalle).toBe('Semana 3 de 6 · Acumulación · 1 de 3 sesiones');
     expect(resumenPortada({ ...conBloque, bloque: null }).estado).toBe('propuesta');
     const proximo = normalizarEstadoPlan({ bloque: { nombre: 'B', fase: 'previo', semanaActual: null, totalSemanas: 4, fechaInicio: '2027-01-04' } });
-    expect(resumenPortada(proximo)).toMatchObject({ estado: 'proximo', detalle: 'Empieza el lun 4 ene' });
+    expect(resumenPortada(proximo, '2027-01-01')).toMatchObject({ estado: 'proximo', detalle: 'Empieza el lun 4 ene' });
     const fin = normalizarEstadoPlan({ bloque: { nombre: 'B', fase: 'terminado', semanaActual: null, totalSemanas: 4 } });
     expect(resumenPortada(fin).estado).toBe('terminado');
   });
 
   it('textos de Hyrox, semanas y fechas', () => {
-    expect(textoHyrox({ fecha: '2027-03-14', categoria: 'Open', semanasRestantes: 12 })).toBe('Hyrox 14 mar · Open · faltan 12 semanas');
-    expect(textoHyrox({ fecha: '2027-03-14', categoria: '', semanasRestantes: null })).toBe('Hyrox 14 mar');
+    expect(textoHyrox({ fecha: '2027-03-14', categoria: 'Open', semanasRestantes: 12 }, '2027-01-01')).toBe('Hyrox 14 mar · Open · faltan 12 semanas');
+    expect(textoHyrox({ fecha: '2027-03-14', categoria: '', semanasRestantes: null }, '2026-12-22')).toBe('Hyrox 14 mar 2027');
+    expect(textoHyrox({ fecha: '2027-03-14', categoria: '', semanasRestantes: null }, '2027-01-01')).toBe('Hyrox 14 mar');
     const b = normalizarEstadoPlan(RAW).bloque!;
     expect(etiquetaSemana(b.semanas[1], 3)).toBe('Semana 2, Acumulación, RIR 2, 2 de 3 sesiones');
     expect(etiquetaSemana(b.semanas[2], 3)).toContain('semana actual');
-    expect(fechaConDia('2027-01-04')).toBe('lun 4 ene');
+    expect(fechaConDia('2027-01-04', '2027-01-01')).toBe('lun 4 ene');
+    expect(fechaConDia('2027-01-04', '2026-12-22')).toBe('lun 4 ene 2027');
   });
 
   it('textoActualizado', () => {

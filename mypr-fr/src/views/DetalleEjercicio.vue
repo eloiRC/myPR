@@ -15,6 +15,10 @@ import JudgeLights from '../components/JudgeLights.vue';
 import BottomSheet from '../components/BottomSheet.vue';
 import GrupoChips from '../components/listas/GrupoChips.vue';
 import { kgDisplay } from '../utils/segmentos';
+import { fechaFilaEntreno } from '../utils/constancia';
+import { fechaCorta, fechaLocal } from '../utils/rango';
+import { nombreAlEditar } from '../utils/ejercicioUtils';
+import UltimasSesiones from '../components/listas/UltimasSesiones.vue';
 import ControlMedida from '../components/ControlMedida.vue';
 import {
   medidaDe, mismaMedida, marcaDisplay, marcaTexto, rotuloMarca, tituloMarca, nombreMarca, unidadMarca, marcaDeFila, type Unitat,
@@ -90,6 +94,11 @@ const error = ref('');
 const editando = ref(false);
 const cargadoCompleto = computed(() => ejercicio.value !== null && gruposMusculares.value.length > 0);
 const errorEdicion = ref('');
+// Aviso tras guardar un cambio de medida (el servidor recalcula las cargas)
+const avisoEdicion = ref('');
+// Evita una segunda edición (y su recálculo) mientras la primera está en curso
+const guardando = ref(false);
+const hoy = fechaLocal();
 const ejercicioEditado = ref<{ Nom: string; unitat: Unitat; usaPes: boolean }>({ Nom: '', unitat: 'reps', usaPes: true });
 // Cómo se mide el ejercicio (guardado): define unidad del récord y de las gráficas
 const medida = computed(() => medidaDe(ejercicio.value));
@@ -148,7 +157,7 @@ const gruposActuales = computed<string[]>(() => {
 });
 
 const guardarEdicionEjercicio = async () => {
-  if (!ejercicio.value) return;
+  if (!ejercicio.value || guardando.value) return;
   if (!ejercicioEditado.value.Nom.trim()) {
     errorEdicion.value = 'El nombre no puede estar vacío'; return;
   }
@@ -160,10 +169,14 @@ const guardarEdicionEjercicio = async () => {
   if (!descansoAceptable(d)) {
     errorEdicion.value = `El descanso debe ser 0 (sin descanso) o estar entre ${DURACION_MIN_SEG} y ${DURACION_MAX_SEG} s`; return;
   }
+  // Antes de enviar: al recargar, el formulario ya se compara con la medida nueva
+  const cambiaMedida = medidaCambiada.value;
+  guardando.value = true;
+  errorEdicion.value = '';
   try {
-    await datos.editarEjercicio({
+    const resp = await datos.editarEjercicio({
       exerciciId: ejercicio.value.ExerciciId,
-      nom: ejercicioEditado.value.Nom.trim(),
+      nom: nombreAlEditar(ejercicioEditado.value.Nom, ejercicio.value.Nom),
       grupsMusculars: groups,
       descansoSeg: d,
       unitat: ejercicioEditado.value.unitat,
@@ -171,8 +184,15 @@ const guardarEdicionEjercicio = async () => {
     });
     await loadEjercicio();
     editando.value = false;
+    // Un Worker antiguo responde recalculat aunque la medida sea la misma
+    if (cambiaMedida && resp?.recalculat) {
+      avisoEdicion.value = 'Historial recalculado con la nueva medida';
+      setTimeout(() => { avisoEdicion.value = ''; }, 3000);
+    }
   } catch (e: any) {
     errorEdicion.value = e.message || 'Error al guardar';
+  } finally {
+    guardando.value = false;
   }
 };
 
@@ -236,6 +256,12 @@ const descansoTexto = computed(() => ejercicio.value?.DescansoSeg != null
   ? textoDescanso(ejercicio.value.DescansoSeg)
   : `${textoDescanso(restTimer.duracionSeg.value)} · por defecto`);
 
+// Etiqueta del eje X: «21 dic» (con año si no es el actual)
+const etiquetaFecha = (seg: number) => {
+  const f = fechaLocal(new Date(seg * 1000));
+  return fechaCorta(f, f.slice(0, 4) !== hoy.slice(0, 4));
+};
+
 // Datos para la gráfica de PR
 const chartData = computed(() => {
   if (!historialPesos.value.length) return null;
@@ -243,13 +269,7 @@ const chartData = computed(() => {
   // Sort by date ascending and map to labels and data
   const sortedData = [...historialPesos.value].sort((a, b) => a.Data - b.Data);
   
-  const labels = sortedData.map(h => {
-    const fecha = new Date(h.Data * 1000);
-    return fecha.toLocaleDateString('es-ES', { 
-      day: 'numeric',
-      month: 'short'
-    });
-  });
+  const labels = sortedData.map(h => etiquetaFecha(h.Data));
   
   const data = sortedData.map(marcaDeFila);
   
@@ -268,13 +288,7 @@ const chartDataCarga = computed(() => {
   // Sort by date ascending and map to labels and data
   const sortedData = [...historialCarga.value].sort((a, b) => a.Data - b.Data);
   
-  const labels = sortedData.map(h => {
-    const fecha = new Date(h.Data * 1000);
-    return fecha.toLocaleDateString('es-ES', { 
-      day: 'numeric',
-      month: 'short'
-    });
-  });
+  const labels = sortedData.map(h => etiquetaFecha(h.Data));
   
   const data = sortedData.map(h => h.CargaTotal);
   
@@ -290,13 +304,17 @@ const chartDataCarga = computed(() => {
 const chartOptions = computed(() => roundedChartOptions({
   yTitle: `${nombreMarca(medida.value)} (${unidadMarca(medida.value)})`,
   tooltipLabel: (v) => `${nombreMarca(medida.value)}: ${marcaTexto(v, medida.value)}`,
+  datos: chartData.value?.datasets[0].data ?? [],
+  // Sin peso la marca son reps, segundos o metros: nunca medias unidades en el eje
+  entero: !medida.value.usaPes,
 }));
 
 // Opciones para la gráfica de carga
-const chartOptionsCarga = roundedChartOptions({
+const chartOptionsCarga = computed(() => roundedChartOptions({
   yTitle: 'Carga total (kg)',
-  tooltipLabel: (v) => `Carga: ${v} kg`,
-});
+  tooltipLabel: (v) => `Carga: ${String(Math.round(v * 10) / 10).replace('.', ',')} kg`,
+  datos: chartDataCarga.value?.datasets[0].data ?? [],
+}));
 
 // Cargar los datos del ejercicio
 const loadEjercicio = async () => {
@@ -307,6 +325,7 @@ const loadEjercicio = async () => {
 
   try {
     isLoading.value = true;
+    error.value = '';
     const exerciciId = Number(route.params.id);
 
     const [ejercicioData, historialPesosData, historialCargaData] = await Promise.all([
@@ -356,20 +375,6 @@ const volverAEjercicios = () => {
   if (hayCambios() && !confirm('Hay cambios sin guardar. ¿Salir de todas formas?')) return;
   router.push('/ejercicios');
 };
-// Formatear la fecha para mostrarla en formato legible
-const formatDate = (timestamp: number): string => {
-  if (!timestamp) return '-';
-  
-  const date = new Date(timestamp * 1000);
-  if (isNaN(date.getTime())) return '-';
-  
-  return date.toLocaleDateString('es-ES', {
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-  });
-};
-
 // Cargar los datos al montar el componente
 onMounted(loadEjercicio);
 </script>
@@ -406,6 +411,9 @@ onMounted(loadEjercicio);
         </button>
       </section>
       <p v-if="errorArchivo" class="error-message" role="alert">{{ errorArchivo }}</p>
+      <div role="status" aria-live="polite">
+        <p v-if="avisoEdicion" class="toast toast-success">{{ avisoEdicion }}</p>
+      </div>
 
       <!-- Marcador del récord -->
       <section class="hero" aria-label="Récord personal">
@@ -437,7 +445,7 @@ onMounted(loadEjercicio);
         <button type="button" class="fila-pr" @click="verDetalleEntreno(ejercicio.entrenoPr.EntrenoId)">
           <span class="fila-pr-texto">
             <span class="fila-pr-nombre">{{ ejercicio.entrenoPr.Nom }}</span>
-            <span class="fila-pr-fecha">{{ formatDate(ejercicio.entrenoPr.Data) }}</span>
+            <span class="fila-pr-fecha">{{ fechaFilaEntreno(ejercicio.entrenoPr.Data, hoy) }}</span>
           </span>
           <span class="fila-pr-carga">
             <SegDisplay :value="kgDisplay(ejercicio.entrenoPr.CargaTotal)" tone="muted" :label="`Carga total ${kgDisplay(ejercicio.entrenoPr.CargaTotal).replace('.', ',')} kg`" class="fila-pr-seg" />
@@ -448,6 +456,8 @@ onMounted(loadEjercicio);
       </section>
       <p v-else-if="record.valor > 0" class="sin-pr">Récord sin entreno asociado</p>
       <p v-else class="sin-pr">Este ejercicio aún no tiene un PR registrado.</p>
+
+      <UltimasSesiones :exercici-id="ejercicio.ExerciciId" :medida="medida" />
 
       <!-- Gráfica de evolución -->
       <div class="chart-panel">
@@ -501,7 +511,7 @@ onMounted(loadEjercicio);
         <div v-if="errorEdicion" class="error-message" role="alert">{{ errorEdicion }}</div>
         <div class="form-actions">
           <button type="button" @click="cerrarEdicion" class="btn btn-secondary">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar</button>
+          <button type="submit" class="btn btn-primary" :disabled="guardando">{{ guardando ? 'Guardando…' : 'Guardar' }}</button>
         </div>
       </form>
     </BottomSheet>

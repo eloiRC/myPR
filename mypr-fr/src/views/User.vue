@@ -102,67 +102,70 @@ onMounted(() => {
   <div class="page perfil">
     <h1 class="sr-only">Mi perfil</h1>
 
-    <section class="panel cuenta" aria-label="Cuenta">
-      <div class="cuenta-mono" aria-hidden="true">{{ inicial }}</div>
-      <div class="cuenta-datos">
+    <section class="grupo" aria-labelledby="grupo-entreno">
+      <h2 id="grupo-entreno" class="grupo-titulo">Entreno</h2>
+      <TemporizadorDescanso />
+      <Vibracion />
+      <PreguntarRir />
+      <AjustesWidget />
+    </section>
 
-        <h2 class="cuenta-email">{{ email }}</h2>
+    <section v-if="coachHabilitado" class="grupo" aria-labelledby="grupo-entrenador">
+      <h2 id="grupo-entrenador" class="grupo-titulo">Entrenador</h2>
+      <ModeloEntrenador />
+      <ConsumoEntrenador />
+      <MemoriaEntrenador ref="memoria" @entrevista="abrirEntrevista" />
+    </section>
+
+    <section class="grupo" aria-labelledby="grupo-cuenta">
+      <h2 id="grupo-cuenta" class="grupo-titulo">Cuenta</h2>
+
+      <div class="panel cuenta">
+        <div class="cuenta-mono" aria-hidden="true">{{ inicial }}</div>
+        <p class="cuenta-email"><span class="sr-only">Correo: </span>{{ email }}</p>
       </div>
-      <button type="button" class="cuenta-salir" @click="cerrarSesion">
-        <LogOut :size="18" :stroke-width="2" aria-hidden="true" />
-        <span>Cerrar sesión</span>
-      </button>
-    </section>
 
-    <TemporizadorDescanso />
+      <section v-if="!esNativo" class="panel" aria-labelledby="datos-h">
+        <h3 id="datos-h" class="panel-title">Datos</h3>
+        <p class="datos-desc">
+          Un archivo JSON con todo tu historial: entrenos, ejercicios y series.
+        </p>
+        <button type="button" class="btn btn-secondary datos-btn" :disabled="isLoading"
+          :aria-describedby="error ? 'datos-error' : undefined" @click="descargarHistorial">
+          <Download :size="18" :stroke-width="2.25" aria-hidden="true" />
+          {{ isLoading ? 'Descargando...' : 'Descargar historial' }}
+        </button>
+        <p v-if="error" id="datos-error" class="datos-error" role="alert">{{ error }}</p>
+      </section>
 
-    <Vibracion />
-
-    <PreguntarRir />
-
-    <AjustesWidget />
-
-    <ModeloEntrenador v-if="coachHabilitado" />
-
-    <ConsumoEntrenador v-if="coachHabilitado" />
-
-    <MemoriaEntrenador v-if="coachHabilitado" ref="memoria" @entrevista="abrirEntrevista" />
-
-    <section v-if="!esNativo" class="panel" aria-labelledby="datos-h">
-      <h2 id="datos-h" class="panel-title">Datos</h2>
-      <p class="datos-desc">
-        Un archivo JSON con todo tu historial: entrenos, ejercicios y series.
-      </p>
-      <button type="button" class="btn btn-secondary datos-btn" :disabled="isLoading"
-        :aria-describedby="error ? 'datos-error' : undefined" @click="descargarHistorial">
-        <Download :size="18" :stroke-width="2.25" aria-hidden="true" />
-        {{ isLoading ? 'Descargando...' : 'Descargar historial' }}
-      </button>
-      <p v-if="error" id="datos-error" class="datos-error" role="alert">{{ error }}</p>
-    </section>
-
-    <section class="panel" aria-labelledby="sesiones-h">
-      <h2 id="sesiones-h" class="panel-title">Sesiones</h2>
-      <p class="datos-desc">
-        Si has perdido un dispositivo o has entrado en uno que no es tuyo, cierra todas las sesiones. Tendrás que volver a iniciar sesión.
-      </p>
-      <button v-if="!confirmandoTodos" type="button" class="btn btn-secondary datos-btn"
-        :aria-describedby="errorTodos ? 'sesiones-error' : undefined" @click="confirmandoTodos = true">
-        <MonitorOff :size="18" :stroke-width="2.25" aria-hidden="true" />
-        Cerrar sesión en todos los dispositivos
-      </button>
-      <div v-else class="sesiones-confirma" role="group" aria-label="Confirmar cierre de todas las sesiones">
-        <p class="sesiones-aviso">Se cerrará tu sesión aquí y en todos los demás dispositivos. ¿Continuar?</p>
-        <div class="sesiones-acciones">
-          <button type="button" class="btn btn-danger" :disabled="cerrandoTodos" @click="cerrarEnTodos">
-            {{ cerrandoTodos ? 'Cerrando...' : 'Sí, cerrar todas' }}
-          </button>
-          <button type="button" class="btn btn-secondary" :disabled="cerrandoTodos" @click="confirmandoTodos = false">
-            Cancelar
-          </button>
+      <section class="panel" aria-labelledby="sesiones-h">
+        <h3 id="sesiones-h" class="panel-title">Sesiones</h3>
+        <p class="datos-desc">
+          Si has perdido un dispositivo o has entrado en uno que no es tuyo, cierra todas las sesiones. Tendrás que volver a iniciar sesión.
+        </p>
+        <button v-if="!confirmandoTodos" type="button" class="btn btn-secondary datos-btn"
+          :aria-describedby="errorTodos ? 'sesiones-error' : undefined" @click="confirmandoTodos = true">
+          <MonitorOff :size="18" :stroke-width="2.25" aria-hidden="true" />
+          Cerrar sesión en todos los dispositivos
+        </button>
+        <div v-else class="sesiones-confirma" role="group" aria-label="Confirmar cierre de todas las sesiones">
+          <p class="sesiones-aviso">Se cerrará tu sesión aquí y en todos los demás dispositivos. ¿Continuar?</p>
+          <div class="sesiones-acciones">
+            <button type="button" class="btn btn-danger" :disabled="cerrandoTodos" @click="cerrarEnTodos">
+              {{ cerrandoTodos ? 'Cerrando...' : 'Sí, cerrar todas' }}
+            </button>
+            <button type="button" class="btn btn-secondary" :disabled="cerrandoTodos" @click="confirmandoTodos = false">
+              Cancelar
+            </button>
+          </div>
         </div>
-      </div>
-      <p v-if="errorTodos" id="sesiones-error" class="datos-error" role="alert">{{ errorTodos }}</p>
+        <p v-if="errorTodos" id="sesiones-error" class="datos-error" role="alert">{{ errorTodos }}</p>
+      </section>
+
+      <button type="button" class="btn btn-secondary cuenta-salir" @click="cerrarSesion">
+        <LogOut :size="18" :stroke-width="2" aria-hidden="true" />
+        Cerrar sesión
+      </button>
     </section>
   </div>
   <!-- Al terminar cada respuesta se recarga la memoria: así se ve lo que la entrevista ha guardado -->
@@ -177,27 +180,27 @@ onMounted(() => {
   color: var(--n6); text-transform: uppercase; letter-spacing: 0.12em;
 }
 
-.cuenta { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.875rem; align-items: center; }
+.grupo-titulo {
+  margin: 0 0 0.6rem; padding-bottom: 0.35rem; border-bottom: 1px solid var(--n3);
+  font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--n8);
+}
+.grupo { margin-bottom: 0.5rem; }
+
+.cuenta { display: flex; align-items: center; gap: 0.875rem; }
 .cuenta-mono {
-  grid-row: span 2; display: grid; place-items: center; width: 3.25rem; height: 3.25rem;
+  display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex-shrink: 0;
   background: var(--well-bg); border: 1px solid var(--n4); border-radius: var(--radius-md);
   box-shadow: var(--well-shadow); color: var(--n8);
-  font-family: var(--font-display); font-size: 2rem; font-weight: 700; line-height: 1;
+  font-family: var(--font-display); font-size: 1.6rem; font-weight: 700; line-height: 1;
 }
-.cuenta-datos { display: flex; flex-direction: column; min-width: 0; }
-.cuenta-rotulo { font-family: var(--font-display); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--n6); }
 .cuenta-email {
-  margin: 0;
+  margin: 0; min-width: 0;
   font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; letter-spacing: 0.04em;
   color: var(--n8); overflow-wrap: anywhere; line-height: 1.15;
 }
-.cuenta-salir {
-  grid-column: 2; justify-self: start; display: inline-flex; align-items: center; gap: 0.4rem;
-  min-height: var(--touch-min); padding: 0 0.5rem; margin-left: -0.5rem;
-  background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer; color: var(--n7);
-  font-family: var(--font-display); font-size: 0.9rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-}
-.cuenta-salir:hover { color: var(--led-red); background: var(--led-red-dim); }
+/* Lo último de la página */
+.cuenta-salir { width: 100%; min-height: var(--touch-min); display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; }
+.cuenta-salir:hover:not(:disabled) { color: var(--led-red); background: var(--led-red-dim); border-color: var(--led-red); }
 
 .datos-desc { margin: 0 0 0.75rem; font-size: 0.875rem; color: var(--n7); }
 .datos-btn { width: 100%; }
@@ -206,6 +209,6 @@ onMounted(() => {
 .datos-error { margin: 0.75rem 0 0; font-size: 0.875rem; color: var(--led-red); }
 
 @media (min-width: 768px) {
-  .datos-btn { width: auto; }
+  .datos-btn, .cuenta-salir { width: auto; }
 }
 </style>

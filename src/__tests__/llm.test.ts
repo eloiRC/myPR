@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { LlmMessage, LlmProvider, LlmTurn, LlmInput } from '../llm/types';
 import { EMPTY_USAGE, addUsage, formatUsage } from '../llm/types';
 import {
-  toAnthropicMessages, toAnthropicSystem, toAnthropicTools, mapAnthropicStopReason, mapAnthropicUsage,
+  toAnthropicMessages, toAnthropicSystem, toAnthropicTools, admiteSinRazonamiento, mapAnthropicStopReason, mapAnthropicUsage,
 } from '../llm/anthropicConvert';
 import {
   toOpenAiMessages, toOpenAiTools, accumulateToolCallDeltas, finalizeToolCalls, mapOpenAiFinishReason, mapOpenAiUsage,
@@ -289,14 +289,15 @@ describe('modelo elegido por el usuario', () => {
     expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'k' }, null).model).toBe('claude-haiku-5-5');
     expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'k' }, 'no-existe').model).toBe('claude-haiku-5-5');
   });
-  it('catálogo reducido: Haiku, Sonnet, DeepSeek Flash y DeepSeek Pro', () => {
-    expect(MODEL_CATALOG.map(m => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5', 'deepseek-v4.1-flash', 'deepseek-v4-pro']);
+  it('catálogo reducido: Haiku, Sonnet (5.6 y el 5.5 retirado), DeepSeek Flash y DeepSeek Pro', () => {
+    expect(MODEL_CATALOG.map(m => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'deepseek-v4.1-flash', 'deepseek-v4-pro']);
   });
   it('Haiku va directo y adaptativo con tope medio aunque el global esté apagado', () => {
     expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'a', LLM_THINKING: 'off' }, 'claude-haiku-5-5')).toMatchObject({ provider: 'anthropic', thinking: 'adaptive', effort: 'medium', apiKey: 'a' });
   });
   it('Sonnet va directo (Anthropic), adaptativo y esfuerzo medio, y sin coste real en el uso', () => {
     expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'a' }, 'claude-sonnet-5-5')).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-5-5', thinking: 'adaptive', effort: 'medium' });
+    expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'a', LLM_THINKING: 'off' }, 'claude-sonnet-5-6')).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-5-6', thinking: 'adaptive', effort: 'medium' });
     expect(mapAnthropicUsage({ input_tokens: 1, output_tokens: 1 } as any).costeRealUsd).toBeUndefined();
   });
   it('OpenRouter: DeepSeek Flash (usuario 13) y Pro con su enrutado automático', () => {
@@ -376,5 +377,34 @@ describe('entrevista', () => {
     expect(INTERVIEW_TOOL_DEFS.map(t => t.name).sort()).toEqual(['delete_memory', 'save_memory', 'suggest_replies', 'update_memory']);
     expect(INTERVIEW_PERSONA).toContain('suggest_replies');
     expect(buildInterviewContext({ dateLabel: '1/11/2026', nowSec: 0, memories: [] })).toContain('entrevista');
+  });
+});
+
+describe('modelos 5.6: motivos de parada y razonamiento', () => {
+  it('traduce los motivos nuevos y avisa sin ejecutar nada', () => {
+    expect(mapAnthropicStopReason('schema_enforcement_failed')).toBe('schema_failed');
+    expect(mapAnthropicStopReason('model_context_window_exceeded')).toBe('max_tokens');
+    expect(closingNote('schema_failed', '')).toContain('No he podido completar');
+  });
+  it('solo Haiku puede ir sin razonamiento', () => {
+    expect(admiteSinRazonamiento('claude-haiku-5-5')).toBe(true);
+    for (const m of ['claude-sonnet-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6']) expect(admiteSinRazonamiento(m)).toBe(false);
+  });
+  it('esquema fallido: repite una vez con los mismos mensajes y sigue', async () => {
+    const seen: LlmInput[] = [];
+    const provider = fakeProvider([{ stopReason: 'schema_failed', toolCalls: [{ id: 'x', name: 't', args: {} }] }, { text: 'Hecho.', stopReason: 'end' }], seen);
+    let n = 0;
+    const r = await runToolLoop({ provider, input: baseInput, onText: () => {}, exec: async () => { n++; return { content: '{}', isError: false }; } });
+    expect([r.stopReason, r.text, r.iterations, n]).toEqual(['end', 'Hecho.', 2, 0]);
+    expect(seen[1].messages).toEqual(seen[0].messages);
+  });
+  it('esquema fallido dos veces: avisa, y si ya hubo acciones no invita a repetirlas', async () => {
+    const exec = async () => ({ content: '{}', isError: false });
+    const a = await runToolLoop({ provider: fakeProvider([{ stopReason: 'schema_failed' }]), input: baseInput, onText: () => {}, exec });
+    expect([a.stopReason, a.iterations]).toEqual(['schema_failed', 2]);
+    expect(a.text).toContain('Pídemela otra vez');
+    const b = await runToolLoop({ provider: fakeProvider([{ stopReason: 'tool_use', toolCalls: [{ id: 'a', name: 't', args: {} }] }, { stopReason: 'schema_failed' }]), input: baseInput, onText: () => {}, exec });
+    expect(b.text).toContain('Revisa lo que ya está hecho');
+    expect(b.text).not.toContain('Pídemela otra vez');
   });
 });

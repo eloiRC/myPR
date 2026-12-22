@@ -21,7 +21,7 @@ import FilaEntreno from '../components/listas/FilaEntreno.vue';
 import UltimosSieteDias from '../components/principal/UltimosSieteDias.vue';
 import TarjetaCompararPortada from '../components/principal/TarjetaCompararPortada.vue';
 import TarjetaPlanPortada from '../components/plan/TarjetaPlanPortada.vue';
-import { fechaLocal } from '../utils/rango';
+import { fechaLocal, textoPeriodo } from '../utils/rango';
 import { diaLargo, fechaFilaEntreno } from '../utils/constancia';
 
 const authStore = useAuthStore();
@@ -63,19 +63,8 @@ const entrenosOrdenados = computed(() => {
   return [...entrenos.value].sort((a, b) => b.Data - a.Data);
 });
 
-// Formatear la fecha para mostrarla en formato legible
-const formatDate = (timestamp: number): string => {
-  if (!timestamp) return '-';
-  
-  const date = new Date(timestamp * 1000);
-  if (isNaN(date.getTime())) return '-';
-  
-  return date.toLocaleDateString('es-ES', {
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-  });
-};
+// Fechas del período de la lista: «22 nov – 22 dic»
+const periodoTexto = computed(() => textoPeriodo(fechaLocal(new Date(fechaInicio.value * 1000)), fechaLocal(new Date(fechaFin.value * 1000)), hoyLocal.value));
 
 // «Martes 22 de diciembre», bajo el título
 const fechaHoy = computed(() => {
@@ -347,7 +336,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVis
       </div>
 
       <p class="rango" v-if="fechaInicio > 0 && fechaFin > 0">
-        {{ formatDate(fechaInicio) }} <span aria-hidden="true">—</span><span class="sr-only">hasta</span> {{ formatDate(fechaFin) }}
+        {{ periodoTexto }}
       </p>
     </div>
 
@@ -363,7 +352,7 @@ onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVis
     </div>
 
     <div v-else-if="entrenos.length === 0" class="vacio">
-      <SegDisplay value="0.0" tone="muted" label="Sin carga en el período" class="vacio-seg" />
+      <SegDisplay value="0,0" tone="muted" label="Sin carga en el período" class="vacio-seg" />
       <p class="vacio-texto">Sin entrenos en este período.</p>
       <button type="button" @click="crearNuevoEntreno" class="btn btn-primary btn-lg" :disabled="creando">Nuevo entreno</button>
     </div>

@@ -66,7 +66,7 @@ onMounted(cargar);
 
 <template>
   <section class="panel modelo" aria-labelledby="modelo-h">
-    <h2 id="modelo-h" class="panel-title">Modelo del entrenador</h2>
+    <h3 id="modelo-h" class="panel-title">Modelo del entrenador</h3>
     <p class="modelo-desc">Elige qué IA responde en el chat y cuál crea el plan. Los precios son en dólares por millón de tokens (entrada / salida); la velocidad es la media medida aquí en tus conversaciones.</p>
 
     <p v-if="cargando" class="modelo-estado" role="status">Cargando…</p>

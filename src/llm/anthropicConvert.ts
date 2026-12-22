@@ -54,10 +54,16 @@ export function toAnthropicSystem(system: LlmInput['system']) {
   return system.volatile.trim() ? [stable, { type: 'text' as const, text: system.volatile }] : [stable];
 }
 
+/** Solo Haiku admite apagar el razonamiento: Sonnet y Opus (5.5 y 5.6) devuelven 400 con thinking "disabled" */
+export const admiteSinRazonamiento = (model: string): boolean => model.startsWith('claude-haiku');
+
 export function mapAnthropicStopReason(reason: string | null | undefined): LlmStopReason {
   switch (reason) {
     case 'tool_use': return 'tool_use';
-    case 'max_tokens': return 'max_tokens';
+    case 'max_tokens':
+    case 'model_context_window_exceeded': return 'max_tokens';
+    // Modelos 5.6: la llamada a la herramienta no cumplió su esquema. No se ejecuta nada de ese turno
+    case 'schema_enforcement_failed': return 'schema_failed';
     case 'refusal': return 'refusal';
     default: return 'end'; // end_turn, stop_sequence, pause_turn
   }

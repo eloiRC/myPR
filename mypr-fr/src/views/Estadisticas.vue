@@ -165,8 +165,8 @@ watch([datos, actuales, refrescando], () => {
       >
         <template #controles>
           <div class="modos" role="group" aria-label="Medir grupos por">
-            <button type="button" class="modo" :class="{ activa: modoGrupos === 'series' }" :aria-pressed="modoGrupos === 'series'" @click="modoGrupos = 'series'">Series</button>
-            <button type="button" class="modo" :class="{ activa: modoGrupos === 'volumen' }" :aria-pressed="modoGrupos === 'volumen'" @click="modoGrupos = 'volumen'">Volumen</button>
+            <button type="button" class="tab-sobria" :aria-pressed="modoGrupos === 'series'" @click="modoGrupos = 'series'">Series</button>
+            <button type="button" class="tab-sobria" :aria-pressed="modoGrupos === 'volumen'" @click="modoGrupos = 'volumen'">Volumen</button>
           </div>
         </template>
       </BarrasGrupos>
@@ -212,11 +212,6 @@ watch([datos, actuales, refrescando], () => {
 .contenido .gr { margin-bottom: 0.75rem; }
 .revision { margin-top: 0.5rem; }
 
-/* Interruptor ranurado, igual que el del período de la portada */
-.modos { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin-bottom: 0.7rem; background: var(--well-bg); border: 1px solid var(--border-control); border-radius: var(--radius-md); box-shadow: var(--well-shadow); }
-.modo { flex: 1 1 auto; min-height: var(--touch-min); padding: 0 0.7rem; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--n6); font-family: var(--font-display); font-size: 0.9rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
-.modo:hover:not(.activa) { color: var(--n8); background: var(--n3); }
-.modo.activa { background: var(--n3); border-color: var(--led-amber); color: var(--led-amber); box-shadow: var(--bevel); }
-.modo:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 2px; }
+.modos { display: flex; flex-wrap: wrap; margin-bottom: 0.5rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 </style>

@@ -9,7 +9,7 @@ onMounted(() => { void ajustesWidget.sincronizar(); });
 
 <template>
   <section v-if="ajustesWidget.nativo" class="panel wdg" aria-labelledby="wdg-h">
-    <h2 id="wdg-h" class="panel-title">Widget del entreno</h2>
+    <h3 id="wdg-h" class="panel-title">Widget del entreno</h3>
     <SwitchRow id="wdg-ocultar" label="Ocultar pesos en el widget"
       hint="Solo «Serie 24/25» y el botón Hecha, sin ejercicio ni pesos"
       :model-value="ajustesWidget.ocultarPesos.value" @update:model-value="ajustesWidget.setOcultarPesos($event)" />

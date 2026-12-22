@@ -22,6 +22,8 @@ export interface CatalogModel {
   routing?: Routing;
   /** Razonamiento previo (Anthropic): sustituye al global LLM_THINKING para este modelo */
   thinking?: 'adaptive' | 'off';
+  /** Ya no se ofrece a quien no lo tenga elegido; quien lo tiene lo conserva (selector y funcionamiento) */
+  retirado?: boolean;
 }
 
 export interface Routing {
@@ -42,8 +44,11 @@ const DEEPSEEK_ROUTING: Routing = { quantizations: ['fp8', 'bf16', 'unknown'], m
 export const MODEL_CATALOG: CatalogModel[] = [
   // Haiku: razonamiento adaptativo con tope medio (en alto agotaba la salida y cortaba la respuesta)
   { id: 'claude-haiku-5-5', model: 'claude-haiku-5-5', route: 'anthropic', label: 'Claude Haiku 5.5', group: 'Anthropic', inputPrice: 0.1, outputPrice: 0.5, cacheReadPrice: 0.01, note: 'Razonamiento adaptativo', effort: 'medium', thinking: 'adaptive' },
-  // Sonnet 5.5: 2 / 10 USD por MTok, lectura de caché 0,10 (5 % de la entrada). Sin thinking desactivado ni tool_choice forzado (dan 400)
-  { id: 'claude-sonnet-5-5', model: 'claude-sonnet-5-5', route: 'anthropic', label: 'Claude Sonnet 5.5', group: 'Anthropic', inputPrice: 2, outputPrice: 10, cacheReadPrice: 0.1, note: 'Razonamiento adaptativo · medio', effort: 'medium', thinking: 'adaptive' },
+  // Sonnet 5.6 (2026-12-21): 2 / 10 USD por MTok, lectura de caché 0,10. Siempre razona (adaptativo), sin tool_choice forzado, y da 400
+  // si se edita el historial que precede a un bloque thinking: el bucle de herramientas solo añade mensajes (ver loop.ts)
+  { id: 'claude-sonnet-5-6', model: 'claude-sonnet-5-6', route: 'anthropic', label: 'Claude Sonnet 5.6', group: 'Anthropic', inputPrice: 2, outputPrice: 10, cacheReadPrice: 0.1, note: 'Razonamiento adaptativo · medio', effort: 'medium', thinking: 'adaptive' },
+  // Sonnet 5.5 (sustituido por el 5.6): 2 / 10 USD por MTok, lectura de caché 0,10 (5 % de la entrada). Sin thinking desactivado ni tool_choice forzado (dan 400)
+  { id: 'claude-sonnet-5-5', model: 'claude-sonnet-5-5', route: 'anthropic', label: 'Claude Sonnet 5.5', group: 'Anthropic', inputPrice: 2, outputPrice: 10, cacheReadPrice: 0.1, note: 'Razonamiento adaptativo · medio', effort: 'medium', thinking: 'adaptive', retirado: true },
   // DeepSeek V4.1 Flash 1017: 0,10 / 0,40 y caché 0,002 USD por MTok (OpenRouter /api/v1/models, 2026-12-19).
   // Se mantiene el 1017 (el que usa hoy el usuario 13); existe un 1214 más caro (0,15 / 0,60) pendiente de evaluar.
   { id: 'deepseek-v4.1-flash', model: 'deepseek/deepseek-v4.1-flash-1017', route: 'openrouter', label: 'DeepSeek V4.1 Flash', group: 'DeepSeek', inputPrice: 0.1, outputPrice: 0.4, cacheReadPrice: 0.002, note: 'Razonamiento adaptativo; fuera de hora punta', routing: DEEPSEEK_ROUTING },
@@ -51,6 +56,10 @@ export const MODEL_CATALOG: CatalogModel[] = [
   // https://openrouter.ai/api/v1/models el 2026-12-19 (docs/research/coach-v2-precios-y-busqueda-2026-12-19.md).
   { id: 'deepseek-v4-pro', model: 'deepseek/deepseek-v4-pro-0813', route: 'openrouter', label: 'DeepSeek V4 Pro', group: 'DeepSeek', inputPrice: 0.66, outputPrice: 1.98, cacheReadPrice: 0.022, note: 'Razonamiento adaptativo; más capaz, más caro que Flash', routing: DEEPSEEK_ROUTING },
 ];
+
+/** Modelos que ve un usuario en el selector: los vigentes y, si tiene elegido uno retirado, también ese */
+export const modelosOfrecidos = (...elegidos: (string | null | undefined)[]): CatalogModel[] =>
+  MODEL_CATALOG.filter(m => !m.retirado || elegidos.includes(m.id));
 
 export const DEFAULT_MODEL_ID = 'claude-haiku-5-5';
 

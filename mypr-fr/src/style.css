@@ -210,6 +210,43 @@ body::before {
   color: var(--n6);
 }
 
+/* Selector discreto (rango, orden, vistas): sin caja, para que no pese más que los datos. El activo se distingue por
+   el subrayado (forma), además del tono. --tab-marca cambia el color del subrayado (tinta en Comparar). */
+.tab-sobria {
+  position: relative;
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  padding: 0 0.6rem;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--n6);
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab-sobria::after {
+  content: '';
+  position: absolute;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 7px;
+  height: 2px;
+  border-radius: 1px;
+}
+.tab-sobria:hover:not(:disabled) { color: var(--n8); }
+.tab-sobria[aria-pressed='true'] { color: var(--n8); }
+.tab-sobria[aria-pressed='true']::after { background: var(--tab-marca, var(--led-amber)); }
+.tab-sobria:focus-visible { outline: 2px solid var(--judge-white); outline-offset: -2px; }
+.tab-sobria:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (forced-colors: active) {
+  .tab-sobria[aria-pressed='true']::after { background: Highlight; }
+}
+
 /* Paneles de chapa: fondo n1, borde n3, bisel superior */
 .card {
   background: var(--n1);

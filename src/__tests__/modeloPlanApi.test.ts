@@ -52,6 +52,23 @@ describe('modelo del plan: API con la migración 0022', () => {
     env.COACH_USER_IDS = '99';
     expect((await post('/api/updateLlmModel', { planModelId: 'auto' })).status).toBe(403);
   });
+
+  it('ofrece Sonnet 5.6; el 5.5 solo lo ve quien ya lo tenía, sin cambiarle la elección', async () => {
+    const ids = async () => { const b = (await post('/api/getLlmModels')).body; return { sel: b.selected, plan: b.selectedPlan, ids: b.models.map((m: any) => m.id) as string[] }; };
+    let r = await ids();
+    expect(r.ids).toContain('claude-sonnet-5-6');
+    expect(r.ids).not.toContain('claude-sonnet-5-5');
+    await post('/api/updateLlmModel', { modelId: 'claude-sonnet-5-5' });
+    r = await ids();
+    expect(r.sel).toBe('claude-sonnet-5-5');
+    expect(r.ids).toContain('claude-sonnet-5-5');
+    await post('/api/updateLlmModel', { modelId: 'claude-sonnet-5-6', planModelId: 'claude-sonnet-5-5' });
+    r = await ids();
+    expect([r.sel, r.plan]).toEqual(['claude-sonnet-5-6', 'claude-sonnet-5-5']);
+    expect(r.ids).toContain('claude-sonnet-5-5');
+    await post('/api/updateLlmModel', { planModelId: 'auto' });
+    expect((await ids()).ids).not.toContain('claude-sonnet-5-5');
+  });
 });
 
 describe('modelo del plan: sin la migración 0022', () => {

@@ -6,7 +6,7 @@ import BuscadorSelect from './BuscadorSelect.vue';
 import { RIR_OPCIONES, admiteRirUnitat } from '../composables/useRir';
 import { formatKgInput } from '../utils/pesoFormula';
 import { DURACIONES_PRESET, DURACION_MIN_SEG, DURACION_MAX_SEG, descansoAceptable, textoDescanso } from '../composables/useRestTimer';
-import { parseKgEscrito, resolverKgAlSalir, sumarKg, sumarReps, PASO_KG } from '../utils/kgInput';
+import { parseKgEscrito, resolverKgAlEnviar, sumarKg, sumarReps, PASO_KG } from '../utils/kgInput';
 import { ejerciciosSeleccionables } from '../utils/archivado';
 import {
   medidaDe, mismaMedida, validarSerie, textoSerie, nombreUnitat, pasoCantidad, cantidadInicial, cargaDe, type Medida,
@@ -61,6 +61,10 @@ const rirActivo = (v: number) => (v === 4 ? (rirLocal.value ?? -1) >= 4 : rirLoc
 // Si el padre cambia los valores iniciales (prefill, ejercicio recién creado...) los reflejamos
 watch(() => props.ejercicioId, v => { ejercicioIdLocal.value = v; });
 watch(() => props.kg, v => { kgLocal.value = v; });
+// Texto del campo de peso aparte del número: mientras se escribe («82,» o «82.5») no se reformatea; solo cuando el
+// peso cambia por otra vía (botones ±, prefill…) se vuelve a escribir, con coma.
+const kgCampo = ref(formatKgInput(props.kg));
+watch(kgLocal, (kg) => { if (parseKgEscrito(kgCampo.value) !== kg) kgCampo.value = formatKgInput(kg); }, { flush: 'sync' });
 watch(() => props.reps, v => { repsLocal.value = v; });
 
 // Al elegir otro ejercicio con otra medida los campos se reinician (8 reps no son 8 segundos); si hay una
@@ -103,20 +107,23 @@ const ajustarKg = (delta: number) => { kgLocal.value = sumarKg(kgLocal.value, de
 const ajustarReps = (delta: number) => { repsLocal.value = sumarReps(repsLocal.value, delta); errorLocal.value = ''; };
 
 const onKgInput = (e: Event) => {
-  const num = parseKgEscrito((e.target as HTMLInputElement).value);
+  kgCampo.value = (e.target as HTMLInputElement).value;
+  const num = parseKgEscrito(kgCampo.value);
   if (num !== null) kgLocal.value = num;
   errorLocal.value = '';
 };
 
+// Al salir se resuelve la fórmula o se normaliza («82.5» → «82,5»). Lo que no vale se queda a la vista: restaurar el
+// peso anterior haría que «Guardar» lo enviara sin que se note.
 const onKgBlur = (e: Event) => {
   const el = e.target as HTMLInputElement;
-  const res = resolverKgAlSalir(el.value, kgLocal.value);
-  if (res.tipo === 'formula') {
-    kgLocal.value = res.valor;
+  const res = resolverKgAlEnviar(el.value);
+  if (res.ok) {
+    kgLocal.value = res.kg;
+    kgCampo.value = res.texto;
     el.value = res.texto;
-  } else if (res.tipo === 'invalida') {
-    el.value = res.texto;
-    errorLocal.value = 'Fórmula inválida. Ejemplo: =10x2+25';
+  } else if (el.value.trim().startsWith('=')) {
+    errorLocal.value = res.error;
   }
 };
 
@@ -146,6 +153,15 @@ const enviar = () => {
   if (!ejercicioIdLocal.value) {
     errorLocal.value = 'Elige un ejercicio';
     return;
+  }
+  if (medida.value.usaPes) {
+    const peso = resolverKgAlEnviar(kgCampo.value);
+    if (!peso.ok) {
+      errorLocal.value = peso.error;
+      return;
+    }
+    kgLocal.value = peso.kg;
+    kgCampo.value = peso.texto;
   }
   const fallo = validarSerie(kgEfectivo.value, repsLocal.value, medida.value);
   if (fallo) {
@@ -179,7 +195,7 @@ const enviar = () => {
         <label class="rotulo" :for="`${uid}-kg`">Peso (kg)</label>
         <div class="stepper">
           <button type="button" @click="ajustarKg(-PASO_KG)" aria-label="Restar 2,5 kg"><Minus :size="20" :stroke-width="2.5" /></button>
-          <input :id="`${uid}-kg`" type="text" inputmode="decimal" :value="formatKgInput(kgLocal)" @input="onKgInput" @blur="onKgBlur" title="Admite fórmulas, p. ej. =20x2+20">
+          <input :id="`${uid}-kg`" type="text" inputmode="decimal" :value="kgCampo" @input="onKgInput" @blur="onKgBlur" title="Admite fórmulas, p. ej. =20x2+20">
           <button type="button" @click="ajustarKg(PASO_KG)" aria-label="Sumar 2,5 kg"><Plus :size="20" :stroke-width="2.5" /></button>
         </div>
       </div>
@@ -192,7 +208,7 @@ const enviar = () => {
         </div>
       </div>
     </div>
-    <div v-if="medida.usaPes && kgLocal > 0 && repsLocal > 0" class="total"><span class="rotulo">Total</span><span class="total-valor">{{ cargaCalculada }} kg</span></div>
+    <div v-if="medida.usaPes && kgLocal > 0 && repsLocal > 0" class="total"><span class="rotulo">Total</span><span class="total-valor">{{ String(cargaCalculada).replace('.', ',') }} kg</span></div>
     <div v-if="mode === 'editar' && admiteRir" class="campo">
       <span class="rotulo" :id="`${uid}-rir`">RIR (opcional)</span>
       <div class="descanso-presets" role="group" :aria-labelledby="`${uid}-rir`">

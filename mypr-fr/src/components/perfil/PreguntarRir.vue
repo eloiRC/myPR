@@ -8,7 +8,7 @@ const { preguntarRir, setPreguntarRir } = usePreguntarRir();
 
 <template>
   <section class="panel" aria-labelledby="rir-h">
-    <h2 id="rir-h" class="panel-title">Esfuerzo (RIR)</h2>
+    <h3 id="rir-h" class="panel-title">Esfuerzo (RIR)</h3>
     <SwitchRow id="rir-preguntar" label="Preguntar RIR al marcar"
       hint="Tras marcar una serie, 0 1 2 3 4+ para anotar cuántas reps te sobraban"
       :model-value="preguntarRir" @update:model-value="setPreguntarRir($event)" />

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 // Cabecera del bloque: nombre, objetivo, fecha de competición y barra de semanas (cada celda con su tipo escrito).
 import { computed, useId } from 'vue';
-import { fechaCorta } from '../../utils/coachResumen';
+import { fechaLocal, textoPeriodo } from '../../utils/rango';
 import { etiquetaSemana, letraTipo, nombreTipo, textoHyrox, fechaConDia, type Bloque } from '../../utils/bloque';
 
 const props = defineProps<{ bloque: Bloque }>();
 const idTitulo = `plan-cab-${useId()}`;
 const OBJETIVOS: Record<string, string> = { hipertrofia: 'Hipertrofia', fuerza: 'Fuerza', hyrox: 'Hyrox', mixto: 'Mixto', mantenimiento: 'Mantenimiento', reentrada: 'Reentrada' };
 const objetivo = computed(() => OBJETIVOS[props.bloque.objetivo] ?? props.bloque.objetivo);
-const fechas = computed(() => (props.bloque.fechaInicio && props.bloque.fechaFin ? `${fechaCorta(props.bloque.fechaInicio)} – ${fechaCorta(props.bloque.fechaFin)}` : ''));
+const fechas = computed(() => (props.bloque.fechaInicio && props.bloque.fechaFin ? textoPeriodo(props.bloque.fechaInicio, props.bloque.fechaFin, fechaLocal()) : ''));
 const subtitulo = computed(() => {
   const b = props.bloque;
   const p: string[] = [];

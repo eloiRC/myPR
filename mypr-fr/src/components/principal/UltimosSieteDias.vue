@@ -26,6 +26,7 @@ const tot = computed(() => totalesCeldas(celdas.value));
 const antes = computed(() => totalesVentanaAnterior(props.resumen.dias, hoy.value, props.resumen.desde, props.resumen.hoy));
 /** La instantánea es de un día anterior (sin red o sin refrescar) */
 const desfasado = computed(() => props.resumen.hoy < hoy.value);
+const fechaDatos = computed(() => fechaCorta(props.resumen.hoy, props.resumen.hoy.slice(0, 4) !== hoy.value.slice(0, 4)));
 /** Instantánea tan antigua que no cubre ni un día de la ventana: no se afirma «0 sesiones» */
 const sinInfo = computed(() => ventanaSinInfo(celdas.value));
 const sinEntrenar = computed(() => !sinInfo.value && tot.value.sesiones === 0);
@@ -91,7 +92,7 @@ const records = computed(() => props.resumen.prs.ultimos7);
       </li>
     </ul>
 
-    <p v-if="desfasado" class="ult-nota">Datos del {{ fechaCorta(resumen.hoy) }}</p>
+    <p v-if="desfasado" class="ult-nota">Datos del {{ fechaDatos }}</p>
     <p v-else-if="sinEntrenar" class="ult-nota">{{ textoUltimo }}</p>
 
     <dl v-if="!sinInfo" class="ult-pie">
@@ -109,7 +110,7 @@ const records = computed(() => props.resumen.prs.ultimos7);
       <div>
         <dt>{{ nombreMes(resumen.hoy) }}</dt>
         <dd>{{ resumen.entrenosMes }} {{ resumen.entrenosMes === 1 ? 'entreno' : 'entrenos' }}</dd>
-        <dd class="sub">{{ desfasado ? `hasta el ${fechaCorta(resumen.hoy)}` : 'hasta hoy' }}</dd>
+        <dd class="sub">{{ desfasado ? `hasta el ${fechaDatos}` : 'hasta hoy' }}</dd>
       </div>
     </dl>
   </section>

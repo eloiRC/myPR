@@ -3,7 +3,7 @@ export function evaluarFormulaPeso(input: string): number | null {
   if (!trimmed.startsWith('=')) return null;
   const expr = trimmed.slice(1).trim();
   if (!expr) return null;
-  const normalized = expr.replace(/x/g, '*').replace(/÷/g, '/');
+  const normalized = expr.replace(/x/g, '*').replace(/÷/g, '/').replace(/,/g, '.');
   if (!/^[\d+\-*/().\s]+$/.test(normalized)) return null;
   let balance = 0;
   for (const c of normalized) {
@@ -22,5 +22,5 @@ export function evaluarFormulaPeso(input: string): number | null {
 }
 
 export function formatKgInput(kg: number): string {
-  return kg === 0 ? '' : String(kg);
+  return kg === 0 ? '' : String(kg).replace('.', ',');
 }

@@ -59,8 +59,8 @@ const previo = computed(() => {
     <header class="cab">
       <h2 :id="idTitulo" class="tit">Récords</h2>
       <div class="vistas" role="group" aria-label="Qué récords ver">
-        <button type="button" class="vista" :class="{ activa: vista === 'rango' }" :aria-pressed="vista === 'rango'" @click="elegirVista('rango')">En estas fechas</button>
-        <button type="button" class="vista" :class="{ activa: vista === 'siempre' }" :aria-pressed="vista === 'siempre'" @click="elegirVista('siempre')">Siempre</button>
+        <button type="button" class="tab-sobria" :aria-pressed="vista === 'rango'" @click="elegirVista('rango')">En estas fechas</button>
+        <button type="button" class="tab-sobria" :aria-pressed="vista === 'siempre'" @click="elegirVista('siempre')">Siempre</button>
       </div>
     </header>
 
@@ -117,16 +117,12 @@ const previo = computed(() => {
 .records { padding: 0.85rem; margin-bottom: 0.75rem; background: var(--n1); border: 1px solid var(--n3); border-radius: var(--radius-lg); box-shadow: var(--bevel); }
 .cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem; margin-bottom: 0.6rem; }
 .tit { margin: 0; font-family: var(--font-display); font-size: 0.9rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--n6); }
-/* Interruptor ranurado, igual que el del período de la portada */
-.vistas { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--well-bg); border: 1px solid var(--border-control); border-radius: var(--radius-md); box-shadow: var(--well-shadow); }
-.vista { min-height: var(--touch-min); padding: 0 0.7rem; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--n6); font-family: var(--font-display); font-size: 0.9rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
-.vista:hover:not(.activa) { color: var(--n8); background: var(--n3); }
-.vista.activa { background: var(--n3); border-color: var(--led-amber); color: var(--led-amber); box-shadow: var(--bevel); }
+.vistas { display: flex; flex-wrap: wrap; }
 .tipos { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.6rem; }
 .tipo { min-height: var(--touch-min); padding: 0 0.8rem; border: 1px solid var(--n4); border-radius: var(--radius-md); background: transparent; color: var(--n7); font-family: var(--font-display); font-size: 0.9rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
 .tipo:hover:not(.activa) { color: var(--n8); background: var(--n3); }
 .tipo.activa { background: var(--n3); border-color: var(--led-amber); color: var(--led-amber); }
-.vista:focus-visible, .tipo:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 2px; }
+.tipo:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 2px; }
 .nota { margin: 0 0 0.5rem; font-size: 0.8rem; color: var(--n6); }
 .buscar { display: block; margin-bottom: 0.6rem; }
 .buscar input { width: 100%; min-height: var(--touch-min); padding: 0 0.75rem; box-sizing: border-box; background: var(--n2); border: 1px solid var(--border-control); border-radius: var(--radius-md); color: var(--n8); font: inherit; }
@@ -152,5 +148,5 @@ const previo = computed(() => {
 .btn-sec:focus-visible, .mas:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 2px; }
 .primeras { margin: 0.7rem 0 0; font-size: 0.85rem; color: var(--n7); overflow-wrap: anywhere; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-@media (forced-colors: active) { .vista.activa, .tipo.activa { outline: 2px solid Highlight; } }
+@media (forced-colors: active) { .tipo.activa { outline: 2px solid Highlight; } }
 </style>

@@ -26,7 +26,7 @@ onMounted(cargar);
 
 <template>
   <section class="panel consumo" aria-labelledby="consumo-h">
-    <h2 id="consumo-h" class="panel-title">Consumo del entrenador IA</h2>
+    <h3 id="consumo-h" class="panel-title">Consumo del entrenador IA</h3>
 
     <p v-if="cargando" class="consumo-estado" role="status">Cargando…</p>
     <p v-else-if="error" class="consumo-error" role="alert">{{ error }}</p>

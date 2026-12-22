@@ -17,7 +17,7 @@ describe('fórmulas de peso', () => {
   });
   it('formatea el kg (0 → vacío)', () => {
     expect(formatKgInput(0)).toBe('');
-    expect(formatKgInput(22.5)).toBe('22.5');
+    expect(formatKgInput(22.5)).toBe('22,5');
   });
 });
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { fechaFilaEntreno } from '../../utils/constancia';
+import { fechaLocal } from '../../utils/rango';
 // Datos del entreno (hoja inferior): resumen, reparto por músculo, fecha, descripción y puntuación.
 import { ref, computed } from 'vue';
 import { Star } from 'lucide-vue-next';
@@ -24,7 +26,7 @@ const guardando = ref(false);
 const error = ref('');
 
 const ejerciciosUnicos = computed(() => new Set(props.series.map(s => s.ExerciciId)).size);
-const fecha = computed(() => new Date(props.entreno.Data * 1000).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }));
+const fecha = computed(() => fechaFilaEntreno(props.entreno.Data, fechaLocal()));
 
 const musculoStats = computed(() => {
   const stats = new Map<string, { series: number; reps: number; carga: number }>();
@@ -80,7 +82,7 @@ const MODOS = [['series', 'Series'], ['reps', 'Reps'], ['carga', 'Carga (kg)']] 
 <template>
   <div class="datos">
     <div class="resumen">
-      <div class="stat"><span class="num">{{ entreno.CargaTotal }}<small> t</small></span><span class="rotulo">Peso total</span></div>
+      <div class="stat"><span class="num">{{ String(entreno.CargaTotal).replace('.', ',') }}<small> t</small></span><span class="rotulo">Peso total</span></div>
       <div class="stat"><span class="num">{{ series.length }}</span><span class="rotulo">Series</span></div>
       <div class="stat"><span class="num">{{ ejerciciosUnicos }}</span><span class="rotulo">Ejercicios</span></div>
       <div v-if="tiempo" class="stat"><span class="num">{{ tiempo }}</span><span class="rotulo">Tiempo</span></div>
@@ -93,7 +95,7 @@ const MODOS = [['series', 'Series'], ['reps', 'Reps'], ['carga', 'Carga (kg)']] 
       <div v-for="m in musculoStats" :key="m.nom" class="barra-fila">
         <span class="barra-nombre">{{ m.nom }}</span>
         <span class="pista"><span class="relleno" :style="{ width: m.pct + '%' }"></span></span>
-        <span class="barra-valor">{{ modoGrafico === 'carga' ? m.carga + ' kg' : m[modoGrafico] }}</span>
+        <span class="barra-valor">{{ modoGrafico === 'carga' ? String(m.carga).replace('.', ',') + ' kg' : m[modoGrafico] }}</span>
       </div>
     </section>
 

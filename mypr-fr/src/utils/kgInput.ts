@@ -21,7 +21,7 @@ export function resolverKgAlSalir(raw: string, actual: number): ResultadoKgBlur 
   const limpio = raw.trim();
   if (!limpio.startsWith('=')) return { tipo: 'nada' };
   const resultado = evaluarFormulaPeso(limpio);
-  if (resultado !== null) return { tipo: 'formula', valor: resultado, texto: String(resultado) };
+  if (resultado !== null) return { tipo: 'formula', valor: resultado, texto: String(resultado).replace('.', ',') };
   return { tipo: 'invalida', texto: formatKgInput(actual) };
 }
 
@@ -31,4 +31,22 @@ export function sumarKg(kg: number, delta: number): number {
 
 export function sumarReps(reps: number, delta: number): number {
   return Math.max(0, Math.round(reps + delta));
+}
+
+export type ResultadoKgEnviar = { ok: true; kg: number; texto: string } | { ok: false; error: string };
+
+/**
+ * Al guardar (también con Intro, que no dispara `blur`): lo que vale es lo que se ve en el campo. Resuelve fórmulas y
+ * comas; si está vacío o no es un número, devuelve el aviso en lugar de guardar el peso anterior.
+ */
+export function resolverKgAlEnviar(raw: string): ResultadoKgEnviar {
+  const limpio = raw.trim();
+  if (!limpio) return { ok: false, error: 'Escribe el peso.' };
+  if (limpio.startsWith('=')) {
+    const valor = evaluarFormulaPeso(limpio);
+    return valor === null ? { ok: false, error: 'Fórmula inválida. Ejemplo: =10x2+25' } : { ok: true, kg: valor, texto: formatKgInput(valor) };
+  }
+  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(limpio)) return { ok: false, error: 'Peso no válido.' };
+  const kg = Number(limpio.replace(',', '.'));
+  return { ok: true, kg, texto: formatKgInput(kg) };
 }

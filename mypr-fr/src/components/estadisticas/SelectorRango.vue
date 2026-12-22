@@ -74,12 +74,12 @@ const aplicar = async () => {
   <div class="selector" :class="`tono-${tono}`">
     <div class="sel-grupo" role="group" :aria-label="etiqueta">
       <button
-        v-for="o in opciones" :key="o.valor" type="button" class="sel-btn"
+        v-for="o in opciones" :key="o.valor" type="button" class="tab-sobria sel-btn"
         :class="{ active: modelValue === o.valor }" :aria-pressed="modelValue === o.valor" :aria-label="o.nombre"
         @click="emit('update:modelValue', o.valor)"
       >{{ o.etiqueta }}</button>
       <button
-        type="button" class="sel-btn sel-cal" :class="{ active: esPersonalizado }" :aria-pressed="esPersonalizado"
+        type="button" class="tab-sobria sel-btn sel-cal" :class="{ active: esPersonalizado }" :aria-pressed="esPersonalizado"
         aria-label="Elegir fechas" aria-haspopup="dialog" @click="abierta = true"
       ><CalendarRange :size="20" aria-hidden="true" /></button>
     </div>
@@ -107,42 +107,11 @@ const aplicar = async () => {
 </template>
 
 <style scoped>
-/* Mismo dibujo que el interruptor de período de Entrenos: carriles ranurados, la posición activa se enciende */
-.sel-grupo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 2px;
-  padding: 3px;
-  background: var(--well-bg);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-md);
-  box-shadow: var(--well-shadow);
-}
-.sel-btn {
-  flex: 1 1 auto;
-  min-width: max-content;
-  min-height: var(--touch-min);
-  padding: 0 0.25rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--n6);
-  font-family: var(--font-display);
-  font-size: 0.95rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  cursor: pointer;
-}
+/* Fila discreta (ver .tab-sobria): con muy poco ancho o texto ampliado, los botones pasan a la línea siguiente */
+.sel-grupo { display: flex; flex-wrap: wrap; align-items: stretch; border-bottom: 1px solid var(--n3); }
+.sel-btn { flex: 1 1 auto; min-width: max-content; padding: 0 0.25rem; }
 .sel-cal { flex: 0 0 var(--touch-min); min-width: var(--touch-min); display: grid; place-items: center; padding: 0; }
-.sel-btn:hover:not(.active) { color: var(--n8); background: var(--n3); }
-.sel-btn.active { background: var(--n3); box-shadow: var(--bevel); }
-.tono-lima .sel-btn.active { border-color: var(--led-amber); color: var(--led-amber); }
-.tono-tinta .sel-btn.active { border-color: var(--n8); color: var(--n8); }
-.sel-btn:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; }
-/* Con muy poco ancho o con el texto ampliado, los botones pasan a la línea siguiente en vez de solaparse */
+.tono-tinta { --tab-marca: var(--n8); }
 
 .hoja-fechas { display: grid; gap: 0.85rem; padding: 0.25rem 0 0.75rem; }
 .campo { display: grid; gap: 0.3rem; font-family: var(--font-display); font-size: 0.9rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--n7); }

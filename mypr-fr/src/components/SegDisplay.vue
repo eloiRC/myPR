@@ -46,7 +46,8 @@ const TODOS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
         <polygon v-for="s in TODOS" :key="s" :points="SEG[s]" :class="segmentosDe(c.char).includes(s) ? 'on' : 'off'" />
       </svg>
       <svg v-else-if="c.tipo === 'punto'" class="seg-cell seg-cell--narrow" viewBox="0 0 16 100" aria-hidden="true">
-        <rect x="1" y="81" width="14" height="14" class="on" />
+        <!-- Coma decimal: cuadro con rabo hacia abajo a la izquierda; ocupa el mismo ancho que ocupaba el punto -->
+        <polygon points="1,76 15,76 15,90 7,104 0,104 5,90 1,90" class="on coma" />
       </svg>
       <svg v-else-if="c.tipo === 'dospuntos'" class="seg-cell seg-cell--narrow" viewBox="0 0 16 100" aria-hidden="true">
         <rect x="1" y="26" width="14" height="14" class="on" />

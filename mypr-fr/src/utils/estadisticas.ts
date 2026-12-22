@@ -1,7 +1,7 @@
 // Lógica pura de la página Estadísticas: contrato de /api/getEstadisticas, caché local, calendario, récords y grupos.
 // Sin reloj ni DOM (el «hoy» y el almacenamiento llegan por parámetro). Ver docs/DISENO-estadisticas-comparar.md §3 y §5.2.
 import { claveRango, diasEntre, domingoDe, esFechaValida, esPreset, fechaCorta, lunesDe, type Rango, type SeleccionRango } from './rango';
-import { formatoToneladas } from './constancia';
+import { fechaLista, formatoToneladas } from './constancia';
 import { textoCantidad, textoRecord, type Medida, type Unitat } from './medidas';
 
 /* ----------------------------- Contrato §5.2 ----------------------------- */
@@ -284,7 +284,7 @@ export function filasRecordsRango(resp: Pick<RespEstadisticas, 'records' | 'ejer
     const m: Medida = e ? medidaDeEj(e) : { unitat: 'reps', usaPes: true };
     const marca = textoMarca(r.marca, m);
     const mejora = mejoraTexto(r.marca, r.previa, m);
-    const partes = [fechaCorta(r.fecha, r.fecha.slice(0, 4) !== hoy.slice(0, 4))];
+    const partes = [fechaLista(r.fecha, hoy)];
     if (mejora) partes.push(mejora);
     if (r.veces > 1) partes.push(`${r.veces} veces`);
     const nombre = e?.nombre ?? 'Ejercicio eliminado';
@@ -301,7 +301,7 @@ export function filasRecordsSiempre(records: RecordSiempre[], hoy: string): Fila
   return records.map((r) => {
     const m = medidaDeEj(r);
     const marca = textoMarca(r.marca, m);
-    const detalle = `Desde ${fechaCorta(r.fecha, r.fecha.slice(0, 4) !== hoy.slice(0, 4))}`;
+    const detalle = `Desde ${fechaLista(r.fecha, hoy)}`;
     return {
       ejercicioId: r.ejercicioId, nombre: r.nombre, archivado: r.archivado, tipo: tipoDeMedida(m), marca, fecha: r.fecha,
       detalle, accesible: `${r.nombre}: ${marca}, ${detalle.toLowerCase()}${r.archivado ? ', archivado' : ''}`,

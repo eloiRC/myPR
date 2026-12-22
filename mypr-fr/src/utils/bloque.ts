@@ -4,8 +4,8 @@
 // Contrato real: docs/DISENO-coach-bloques.md §10.1 (GET /api/block, confirm y discard). Los campos que falten o vengan con otra forma
 // se sustituyen por valores neutros: una respuesta rara nunca rompe la pantalla.
 import { apiFetch, ApiError } from '../services/api';
-import { desplazamientoLocalMin, diaSemanaLunes } from './constancia';
-import { fechaCorta } from './coachResumen';
+import { desplazamientoLocalMin, fechaLista } from './constancia';
+import { fechaCorta } from './rango';
 
 // ---------- Tipos ----------
 
@@ -427,11 +427,9 @@ export const LETRA_TIPO: Record<TipoSemana, string> = { acumulacion: 'A', intens
 export const nombreTipo = (t: TipoSemana | null): string => (t ? NOMBRE_TIPO[t] : 'Semana');
 export const letraTipo = (t: TipoSemana | null): string => (t ? LETRA_TIPO[t] : '·');
 
-const DIAS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
-/** «lun 4 ene» a partir de YYYY-MM-DD */
-export function fechaConDia(fecha: string): string {
-  if (!fecha) return '';
-  return `${DIAS[diaSemanaLunes(fecha)]} ${fechaCorta(fecha)}`;
+/** «lun 4 ene» a partir de YYYY-MM-DD, con año cuando no es el de `hoy` */
+export function fechaConDia(fecha: string, hoy: string = fechaLocalHoy()): string {
+  return fecha ? fechaLista(fecha, hoy) : '';
 }
 
 /** «10-12» (o «10» si el rango es un solo valor) */
@@ -464,13 +462,13 @@ export function geometriaBarra(v: Pick<VolumenGrupo, 'hecho' | 'min' | 'max'>): 
 }
 
 /** «Semana 3 de 6 · Acumulación · 1 de 3 sesiones» (tarjeta de la portada) */
-export function resumenPortada(estado: EstadoPlan | null): { titulo: string; detalle: string; estado: 'sin_plan' | 'bloque' | 'propuesta' | 'proximo' | 'terminado' } {
+export function resumenPortada(estado: EstadoPlan | null, hoy: string = fechaLocalHoy()): { titulo: string; detalle: string; estado: 'sin_plan' | 'bloque' | 'propuesta' | 'proximo' | 'terminado' } {
   const b = estado?.bloque ?? null;
   if (!b) {
     if (estado?.propuesta) return { titulo: 'Propuesta pendiente', detalle: 'Revísala y actívala cuando quieras', estado: 'propuesta' };
     return { titulo: 'Sin plan', detalle: 'Crea uno con el entrenador', estado: 'sin_plan' };
   }
-  if (b.fase === 'proximo') return { titulo: b.nombre, detalle: `Empieza el ${fechaConDia(b.fechaInicio)}`, estado: 'proximo' };
+  if (b.fase === 'proximo') return { titulo: b.nombre, detalle: `Empieza el ${fechaConDia(b.fechaInicio, hoy)}`, estado: 'proximo' };
   if (b.fase === 'terminado') return { titulo: b.nombre, detalle: 'Bloque terminado: planifica el siguiente', estado: 'terminado' };
   const e = b.estaSemana;
   const tipo = e?.tipo ?? b.semanas.find((s) => s.n === b.semanaActual)?.tipo ?? null;
@@ -481,8 +479,8 @@ export function resumenPortada(estado: EstadoPlan | null): { titulo: string; det
 }
 
 /** «Hyrox 14 mar · Open · faltan 12 semanas» */
-export function textoHyrox(h: NonNullable<Bloque['hyrox']>): string {
-  const partes = [`Hyrox ${fechaCorta(h.fecha)}`];
+export function textoHyrox(h: NonNullable<Bloque['hyrox']>, hoy: string = fechaLocalHoy()): string {
+  const partes = [`Hyrox ${fechaCorta(h.fecha, h.fecha.slice(0, 4) !== hoy.slice(0, 4))}`];
   if (h.categoria) partes.push(h.categoria);
   if (h.semanasRestantes !== null && h.semanasRestantes > 0) partes.push(`faltan ${h.semanasRestantes} ${h.semanasRestantes === 1 ? 'semana' : 'semanas'}`);
   return partes.join(' · ');

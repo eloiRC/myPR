@@ -286,6 +286,15 @@ export const getResumenEntrenos = z.object({
   tzOffsetMin: z.number().int().min(-840).max(840).optional()
 })
 
+// Lista de ejercicios y últimas sesiones de uno. tzOffsetMin fija el día local para decidir qué series cuentan como hechas
+export const getExercicis = z.object({
+  tzOffsetMin: z.number().int().min(-840).max(840).optional()
+})
+export const getUltimasSesiones = z.object({
+  exerciciId: z.number().int().min(1),
+  tzOffsetMin: z.number().int().min(-840).max(840).optional()
+})
+
 // Consumo del coach IA: ?meses=N (1..60, por defecto 12)
 // Bloques de entrenamiento: lectura del bloque activo y botones Activar / Descartar de la tarjeta de propuesta
 export const blockQuery = z.object({

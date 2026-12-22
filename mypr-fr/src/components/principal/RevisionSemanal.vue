@@ -41,8 +41,8 @@ const grupos = computed(() => (datos.value?.volumen ?? []).slice(0, 6));
     <div class="cab">
       <h2 :id="idTitulo" class="titulo">Revisión semanal</h2>
       <div class="selector" role="group" aria-label="Semana a revisar">
-        <button type="button" class="sel" :class="{ activo: semana === 'anterior' }" :aria-pressed="semana === 'anterior'" :disabled="ocupado" @click="elegir('anterior')">Semana pasada</button>
-        <button type="button" class="sel" :class="{ activo: semana === 'actual' }" :aria-pressed="semana === 'actual'" :disabled="ocupado" @click="elegir('actual')">Esta semana</button>
+        <button type="button" class="tab-sobria" :aria-pressed="semana === 'anterior'" :disabled="ocupado" @click="elegir('anterior')">Semana pasada</button>
+        <button type="button" class="tab-sobria" :aria-pressed="semana === 'actual'" :disabled="ocupado" @click="elegir('actual')">Esta semana</button>
       </div>
     </div>
 
@@ -121,11 +121,8 @@ const grupos = computed(() => (datos.value?.volumen ?? []).slice(0, 6));
 .revision { margin-top: 0.75rem; }
 .cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.6rem; }
 .titulo { margin: 0; font-family: var(--font-display); font-size: 0.85rem; font-weight: 700; color: var(--n6); text-transform: uppercase; letter-spacing: 0.12em; }
-.selector { display: flex; gap: 2px; padding: 3px; background: var(--well-bg); border: 1px solid var(--border-control); border-radius: var(--radius-md); }
-.sel { min-height: var(--touch-min); padding: 0 0.7rem; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--n6); font-family: var(--font-display); font-size: 0.85rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
-.sel.activo { background: var(--n3); border-color: var(--led-amber); color: var(--led-amber); }
-.sel:disabled { opacity: 0.5; cursor: not-allowed; }
-.sel:focus-visible, summary:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; }
+.selector { display: flex; flex-wrap: wrap; }
+summary:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 1px; }
 .estado { display: flex; align-items: center; gap: 0.5rem; margin: 0; color: var(--n7); }
 .punto { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--led-amber); animation: pulso 1.2s ease-in-out infinite; }
 @keyframes pulso { 50% { opacity: 0.3; } }

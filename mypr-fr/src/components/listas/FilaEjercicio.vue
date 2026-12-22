@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Pencil } from 'lucide-vue-next';
 import SegDisplay from '../SegDisplay.vue';
 import { marcaDisplay, marcaTexto, rotuloMarca, MEDIDA_DEFECTO, type Medida } from '../../utils/medidas';
 
@@ -7,7 +6,7 @@ import { marcaDisplay, marcaTexto, rotuloMarca, MEDIDA_DEFECTO, type Medida } fr
 // archivado: ejercicio ya no disponible (se muestra apagado, con su historial intacto).
 // medida: cómo se mide el ejercicio; el récord es el peso (kg) o, sin peso, la cantidad (reps, seg o m).
 withDefaults(defineProps<{ nombre: string; pr: number; grupos: string[]; archivado?: boolean; medida?: Medida }>(), { medida: () => MEDIDA_DEFECTO });
-const emit = defineEmits<{ (e: 'abrir'): void; (e: 'editar'): void }>();
+const emit = defineEmits<{ (e: 'abrir'): void }>();
 </script>
 
 <template>
@@ -27,9 +26,6 @@ const emit = defineEmits<{ (e: 'abrir'): void; (e: 'editar'): void }>();
         </template>
         <span v-else class="fe-sinpr">sin PR</span>
       </span>
-    </button>
-    <button type="button" class="fe-edit" :aria-label="`Editar ${nombre}`" @click="emit('editar')">
-      <Pencil :size="18" />
     </button>
   </div>
 </template>
@@ -52,7 +48,7 @@ const emit = defineEmits<{ (e: 'abrir'): void; (e: 'editar'): void }>();
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.7rem 0.5rem 0.7rem 1rem;
+  padding: 0.7rem 1rem;
   background: none;
   border: none;
   color: inherit;
@@ -101,18 +97,5 @@ const emit = defineEmits<{ (e: 'abrir'): void; (e: 'editar'): void }>();
 .fe-seg { font-size: 1.6rem; }
 .fe-unidad { font-family: var(--font-display); font-size: 0.9rem; font-weight: 700; color: var(--n6); text-transform: uppercase; line-height: 1; }
 .fe-sinpr { font-family: var(--font-display); font-size: 0.85rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--n6); }
-.fe-edit {
-  width: var(--touch-min);
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  background: none;
-  border: none;
-  border-left: 1px solid var(--n3);
-  color: var(--n6);
-  cursor: pointer;
-  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
-}
-.fe-edit:hover { color: var(--n8); background: var(--n3); }
-.fe-main:focus-visible, .fe-edit:focus-visible { outline: 2px solid var(--judge-white); outline-offset: -2px; }
+.fe-main:focus-visible { outline: 2px solid var(--judge-white); outline-offset: -2px; }
 </style>

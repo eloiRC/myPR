@@ -29,7 +29,7 @@ export type LlmMessage =
   | LlmAssistantMessage
   | { role: 'tool_results'; results: { id: string; content: string; isError: boolean }[] };
 
-export type LlmStopReason = 'end' | 'tool_use' | 'max_tokens' | 'refusal';
+export type LlmStopReason = 'end' | 'tool_use' | 'max_tokens' | 'refusal' | 'schema_failed';
 
 export interface LlmUsage {
   inputTokens: number;

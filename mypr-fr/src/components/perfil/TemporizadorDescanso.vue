@@ -71,7 +71,7 @@ onMounted(() => {
 
 <template>
   <section class="panel tmp" aria-labelledby="tmp-h">
-    <h2 id="tmp-h" class="panel-title">Temporizador de descanso</h2>
+    <h3 id="tmp-h" class="panel-title">Temporizador de descanso</h3>
 
     <SwitchRow id="rest-on" label="Activar temporizador" :model-value="rest.habilitado.value"
       @update:model-value="rest.setHabilitado($event)" />

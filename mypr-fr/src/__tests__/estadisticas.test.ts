@@ -134,9 +134,9 @@ describe('récords', () => {
   it('filas del rango: más reciente primero, con veces y marca completa', () => {
     const f = filasRecordsRango(r, '2026-12-21');
     expect(f.map((x) => x.nombre)).toEqual(['Sentadilla', 'Plancha', 'Press Banca']);
-    expect(f[0]).toMatchObject({ marca: '100 kg × 5', detalle: '12 dic · +5 kg' });
+    expect(f[0]).toMatchObject({ marca: '100 kg × 5', detalle: 'sáb 12 dic · +5 kg' });
     expect(f[1].marca).toBe('1:45 min');
-    expect(f[2].detalle).toBe('1 dic · +7,5 kg · 3 veces');
+    expect(f[2].detalle).toBe('mar 1 dic · +7,5 kg · 3 veces');
   });
   it('un ejercicio que ya no existe se llama «Ejercicio eliminado»', () => {
     const f = filasRecordsRango({ records: r.records, ejercicios: [] }, '2026-12-21');
