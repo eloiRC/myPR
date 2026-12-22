@@ -65,7 +65,9 @@ const resumenVoz = computed(() =>
       <li v-for="c in celdas" :key="c.fecha" class="dia" :class="[`n${c.nivel}`, { hoy: c.hoy, lit: c.entrenos > 0, sd: c.sinDatos }]">
         <span class="sr-only">{{ etiquetaCelda(c) }}</span>
         <span class="dia-letra" aria-hidden="true">{{ INICIALES_SEMANA[diaSemanaLunes(c.fecha)] }}</span>
-        <span class="forma" aria-hidden="true"></span>
+        <span class="dia-barras" aria-hidden="true">
+          <i v-for="n in 4" :key="n" :class="{ on: c.nivel >= 5 - n }"></i>
+        </span>
         <span class="num" aria-hidden="true">{{ Number(c.fecha.slice(8)) }}</span>
       </li>
     </ul>
@@ -111,21 +113,16 @@ const resumenVoz = computed(() =>
 .ult-nada { font-family: var(--font-display); font-size: 1.9rem; font-weight: 700; color: var(--n6); vertical-align: middle; margin-right: 0.3rem; }
 
 .ult-dias { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.2rem; }
-.dia { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; min-width: 0; }
+.dia { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.35rem; min-width: 0; }
 .dia-letra { font-family: var(--font-display); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.06em; color: var(--n6); line-height: 1; }
-.forma { position: relative; display: block; width: 100%; max-width: 2.4rem; aspect-ratio: 1; }
-.forma::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--seg-off); }
+.dia-barras { display: flex; flex-direction: column; gap: 3px; width: 70%; max-width: 2.6rem; }
+.dia-barras i { display: block; height: 6px; background: var(--seg-off); border-radius: 1px; box-sizing: border-box; }
+.dia-barras i.on { background: var(--n7); }
 .num { font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--n7); line-height: 1; }
-/* Entrenado: rombo (la forma distingue sin depender del color); el nivel de series lo hace más lleno */
-.dia.lit .forma::before { border-radius: 25%; transform: rotate(45deg) scale(0.74); background: var(--n7); opacity: 0.55; }
-.dia.lit.n2 .forma::before { opacity: 0.7; transform: rotate(45deg) scale(0.78); }
-.dia.lit.n3 .forma::before { opacity: 0.85; transform: rotate(45deg) scale(0.84); }
-.dia.lit.n4 .forma::before { opacity: 1; transform: rotate(45deg) scale(0.9); }
-/* Hoy: aro lima, siempre a la derecha */
-.dia.hoy .forma::after { content: ''; position: absolute; inset: -0.2rem; border-radius: 50%; border: 2px solid var(--led-amber); }
+/* Hoy: barras y letra en lima, siempre a la derecha */
+.dia.hoy .dia-barras i.on { background: var(--led-amber); }
 .dia.hoy .dia-letra, .dia.hoy .num { color: var(--led-amber); }
-.dia.hoy.lit .forma::before { background: var(--led-amber); }
-.dia.sd .forma::before { background: transparent; border: 1px dashed var(--n5); }
+.dia.sd .dia-barras i { background: transparent; border: 1px dashed var(--n5); }
 
 .ult-nota { margin: 0.8rem 0 0; font-size: 0.85rem; color: var(--n7); }
 .ult-pie { margin: 0.8rem 0 0; font-size: 0.9rem; color: var(--n7); overflow-wrap: anywhere; }
