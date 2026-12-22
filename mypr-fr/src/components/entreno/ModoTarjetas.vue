@@ -22,8 +22,10 @@ interface Props {
   medidaDe?: (serie: any) => Medida;
   /** Serie a la que se ofrece el RIR (null = ninguna) */
   rirSerieId?: number | null;
+  /** Serie que el usuario acaba de marcar (dibuja el check) */
+  recienId?: number | null;
 }
-const props = withDefaults(defineProps<Props>(), { medidaDe: undefined, rirSerieId: null });
+const props = withDefaults(defineProps<Props>(), { medidaDe: undefined, rirSerieId: null, recienId: null });
 const emit = defineEmits<{
   (e: 'elegirRir', rir: number): void;
   (e: 'omitirRir'): void;
@@ -110,7 +112,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
   <div v-if="serie" class="modo-tarjetas">
     <div class="area" @touchstart.passive="onTouchStart" @touchmove.passive="onTouchMove" @touchend="onTouchEnd">
       <Transition :name="direccion === 'next' ? 'slide-next' : 'slide-prev'" mode="out-in">
-        <div :key="serie.SerieId" class="tarjeta" :class="{ 'tarjeta--hecha': hecha(serie.SerieId) }" @click="onCardTap">
+        <div :key="serie.SerieId" class="tarjeta" :class="{ 'tarjeta--hecha': hecha(serie.SerieId), 'tarjeta--recien': recienId === serie.SerieId && hecha(serie.SerieId) }" @click="onCardTap">
           <div class="cuerpo">
           <button type="button" class="ejercicio" @click.stop="emit('irEjercicio', serie.ExerciciId)">{{ nombreDe(serie) }}</button>
           <ul v-if="gruposDe(serie).length" class="chips" aria-label="Músculos">
@@ -283,6 +285,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
 .hecha { font-size: 1.3rem; }
 .editar { padding: 0; }
 
+
+@media (prefers-reduced-motion: no-preference) {
+  .tarjeta--recien .seg-enorme { animation: atenuar-seg var(--mov-largo) var(--mov-curva); }
+  .tarjeta--recien .hecha-tag :deep(path) { animation: mov-check var(--mov-largo) var(--mov-curva); }
+}
+@keyframes atenuar-seg { from { color: var(--led-amber); } }
 
 .slide-next-enter-active, .slide-next-leave-active, .slide-prev-enter-active, .slide-prev-leave-active { transition: transform 0.24s ease, opacity 0.24s ease; }
 .slide-next-enter-from { transform: translateX(40%); opacity: 0; }

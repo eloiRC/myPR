@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import BottomNav from './components/BottomNav.vue';
 import DeshacerToast from './components/DeshacerToast.vue';
 import IndicadorOffline from './components/IndicadorOffline.vue';
@@ -10,8 +10,11 @@ import { iniciarHechaNativa } from './composables/useHechaNativa';
 import { useOnline } from './composables/useOnline';
 import { useOffline } from './composables/useOffline';
 import { useDeshacer } from './composables/useDeshacer';
+import { useTransicionPantalla, limpiarTransicion } from './composables/useTransicionPantalla';
 
 const route = useRoute();
+const principal = ref<HTMLElement | null>(null);
+useTransicionPantalla(useRouter(), principal);
 const auth = useAuthStore();
 const restTimer = useRestTimer();
 iniciarHechaNativa(); // APK: ejecuta las órdenes «Hecha» de la notificación del descanso
@@ -29,7 +32,7 @@ watch(() => auth.isAuthenticated, (ok) => { if (ok) restTimer.cargarDesdeServido
 
 <template>
   <div class="app-shell" :class="{ 'con-indicador': indicador.tipo !== 'oculto' }">
-    <main class="app-main">
+    <main ref="principal" class="app-main" @animationend="limpiarTransicion">
       <router-view />
     </main>
     <BottomNav v-if="!hideNav()" />
@@ -47,6 +50,8 @@ watch(() => auth.isAuthenticated, (ok) => { if (ok) restTimer.cargarDesdeServido
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  /* La entrada lateral de la vista no abre scroll horizontal; «clip» (no «hidden») para no romper las bandas sticky */
+  overflow-x: clip;
   background-color: var(--bg-primary);
   color: var(--text-primary);
 }

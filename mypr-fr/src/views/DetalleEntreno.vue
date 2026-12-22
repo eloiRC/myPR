@@ -39,6 +39,7 @@ import { useRestTimer, empujarProxima } from '../composables/useRestTimer';
 import { registrarEjecutorVista } from '../composables/useHechaNativa';
 import { haptico } from '../native/haptico';
 import { useCoachAcceso } from '../composables/useCoachAcceso';
+import { useRecienMarcada } from '../composables/useRecienMarcada';
 
 const authStore = useAuthStore();
 
@@ -142,6 +143,8 @@ const serieActualIdx = ref(0);
 const serieIdVista = ref<number | null>(null);
 const vistaRestaurada = ref(false);
 const completadasMap = ref<Record<number, boolean>>({});
+// Serie recién marcada por el usuario (solo esa anima el check)
+const { recien, anotar: anotarMarca, olvidar: olvidarMarca } = useRecienMarcada();
 
 // Tiempo de sesión: de la primera a la última serie marcada (los instantes se recuerdan por entreno)
 const marcasSesion = ref<MarcasSesion | null>(null);
@@ -319,6 +322,7 @@ const toggleCompletadoCard = async (serieId: number, opciones: { sinDescansoSiUl
   // Un único instante para la duración local y para la hora real que se guarda en el servidor
   const ahoraMs = opciones.tsMs ?? Date.now();
   setLocal(newState);
+  anotarMarca(serieId, currentState, newState, !opciones.sinDescansoSiUltima);
   ultimaMarcada = newState ? serieId : null;
   if (newState) marcasSesion.value = registrarMarca(entrenoId.value, Math.floor(ahoraMs / 1000));
   else if (!series.value.some(s => isCompletada(s.SerieId))) { borrarMarcas(entrenoId.value); marcasSesion.value = null; }
@@ -351,6 +355,7 @@ const toggleCompletadoCard = async (serieId: number, opciones: { sinDescansoSiUl
     return true;
   } catch {
     setLocal(currentState);
+    olvidarMarca();
     if (rirOferta.value === serieId) cerrarRir();
     restaurarMarcas(entrenoId.value, marcasPrevias);
     marcasSesion.value = marcasPrevias;
@@ -404,6 +409,9 @@ watch([modoVisualizacion, () => serieActual.value?.SerieId], () => {
 watch(() => series.value.length, (n) => {
   if (serieActualIdx.value >= n) serieActualIdx.value = Math.max(0, n - 1);
 });
+
+// Al cambiar de modo, de tarjeta o de entreno la fila o tarjeta se monta de nuevo: no debe repetir la animación
+watch([modoVisualizacion, serieActualIdx, entrenoId], olvidarMarca);
 
 // ---------- Cargas de datos ----------
 // Una sola fuente de verdad: la vista local (instantánea del servidor + cola de cambios). Se pinta al instante desde ahí
@@ -1046,6 +1054,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
                 :medida="medidaDeSerie(f.serie)"
                 :n="f.n"
                 :completada="isCompletada(f.serie.SerieId)"
+                :recien="recien === f.serie.SerieId"
                 :actual="f.serie.SerieId === pendiente?.SerieId"
                 @toggle="toggleCompletadoCard"
                 @edit="abrirEdicion"
@@ -1069,6 +1078,7 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
         :medida-de="medidaDeSerie"
         :grupos-de="gruposMuscularesDeSerie"
         :rir-serie-id="rirOferta"
+        :recien-id="recien"
         @elegir-rir="elegirRir"
         @omitir-rir="resolverRir"
         @update:indice="serieActualIdx = $event"

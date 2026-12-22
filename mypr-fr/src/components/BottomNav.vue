@@ -2,18 +2,18 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { Dumbbell, ListChecks, UserRound } from 'lucide-vue-next';
+import { seccionDe } from '../utils/movimiento';
 
 const route = useRoute();
 
 const items = [
-  { to: '/entrenos', label: 'Entrenos', icon: Dumbbell, prefijos: ['/entrenos', '/entreno/', '/estadisticas', '/comparar', '/plan'] },
-  { to: '/ejercicios', label: 'Ejercicios', icon: ListChecks, prefijos: ['/ejercicios', '/ejercicio/'] },
-  { to: '/user', label: 'Perfil', icon: UserRound, prefijos: ['/user'] },
+  { to: '/entrenos', label: 'Entrenos', icon: Dumbbell },
+  { to: '/ejercicios', label: 'Ejercicios', icon: ListChecks },
+  { to: '/user', label: 'Perfil', icon: UserRound },
 ];
 
-const activo = computed(() => {
-  return items.find(i => i.prefijos.some(p => route.path === p || route.path.startsWith(p)))?.to;
-});
+const activo = computed(() => seccionDe(route.path));
+const indice = computed(() => items.findIndex(i => i.to === activo.value));
 </script>
 
 <template>
@@ -29,6 +29,8 @@ const activo = computed(() => {
       <component :is="item.icon" class="bottom-nav-icon" :size="22" :stroke-width="2" aria-hidden="true" />
       <span class="bottom-nav-label">{{ item.label }}</span>
     </router-link>
+    <!-- Recién insertado no transiciona: al cargar aparece ya en su sitio -->
+    <span v-if="indice >= 0" class="bottom-nav-marca" :style="{ transform: `translateX(${indice * 100}%)` }" aria-hidden="true"></span>
   </nav>
 </template>
 
@@ -73,13 +75,22 @@ const activo = computed(() => {
 .bottom-nav-item:hover { color: var(--n8); }
 /* Activo: ámbar LED y una barra en el borde superior, como el piloto encendido de una consola */
 .bottom-nav-item.active { color: var(--led-amber); }
-.bottom-nav-item.active::before {
-  content: '';
+/* Un tercio de la barra: desplazarla el 100 % de su ancho la lleva a la pestaña siguiente, mida lo que mida */
+.bottom-nav-marca {
   position: absolute;
   top: -1px;
-  left: 28%;
-  right: 28%;
+  left: 0;
+  width: calc(100% / 3);
   height: 3px;
+  pointer-events: none;
+}
+.bottom-nav-marca::before {
+  content: '';
+  position: absolute;
+  inset: 0 28%;
   background: var(--led-amber);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bottom-nav-marca { transition: transform var(--mov-medio) var(--mov-curva); }
 }
 </style>

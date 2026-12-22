@@ -18,12 +18,14 @@ interface Props {
   /** Número de serie dentro de su ejercicio */
   n: number;
   completada?: boolean;
+  /** La acaba de marcar el usuario: dibuja el check */
+  recien?: boolean;
   /** Es la siguiente serie pendiente (la del bloque «ahora») */
   actual?: boolean;
   /** Cómo se mide el ejercicio de la serie; por defecto repeticiones con peso */
   medida?: Medida;
 }
-const props = withDefaults(defineProps<Props>(), { completada: false, actual: false, medida: () => MEDIDA_DEFECTO });
+const props = withDefaults(defineProps<Props>(), { completada: false, recien: false, actual: false, medida: () => MEDIDA_DEFECTO });
 
 const emit = defineEmits<{
   (e: 'toggle', serieId: number): void;
@@ -182,7 +184,7 @@ const resumenAria = computed(() =>
   <div
     ref="fila"
     class="fila"
-    :class="{ 'fila--hecha': completada, 'fila--actual': actual && !completada, 'fila--levantada': levantada }"
+    :class="{ 'fila--hecha': completada, 'fila--recien': recien && completada, 'fila--actual': actual && !completada, 'fila--levantada': levantada }"
     :style="estilo"
     :draggable="conRaton"
     :data-serie-id="serie.SerieId"
@@ -328,6 +330,11 @@ const resumenAria = computed(() =>
 .luz--hecha { border-color: var(--judge-white); background: var(--judge-white); }
 
 .fila--hecha .kg, .fila--hecha .reps { color: var(--n7); }
+@media (prefers-reduced-motion: no-preference) {
+  .fila--recien .kg, .fila--recien .reps { animation: atenuar var(--mov-largo) var(--mov-curva); }
+  .fila--recien .luz :deep(path) { animation: mov-check var(--mov-largo) var(--mov-curva); }
+}
+@keyframes atenuar { from { color: var(--n8); } }
 /* Fila destino del arrastre: n6 sobre lima tenue da 4,45:1; n7 sube el contraste */
 .fila.serie-drop-target .fila-num, .fila.serie-drop-target .uds, .fila.serie-drop-target .por { color: var(--n7); }
 

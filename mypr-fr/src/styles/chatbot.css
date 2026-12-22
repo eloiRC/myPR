@@ -257,9 +257,11 @@
 /* ---- Aviso con la hoja cerrada ---- */
 .working-pill {
   position: fixed;
-  left: 50%;
+  /* Centrada con márgenes, no con transform: así al pulsarla se hunde sin desplazarse */
+  inset-inline: 0;
+  width: fit-content;
+  margin-inline: auto;
   bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 0.5rem);
-  transform: translateX(-50%);
   z-index: 900;
   min-height: 36px;
   display: inline-flex;

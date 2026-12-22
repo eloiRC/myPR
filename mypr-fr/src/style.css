@@ -98,6 +98,15 @@
   --shadow-lg: 0 0 0 1px var(--n4);
   --scrim: rgba(0, 0, 0, 0.65);
 
+  /* Movimiento (DESIGN.md, «Movimiento»): sin rebotes */
+  --mov-pulsar: 100ms;
+  --mov-corto: 180ms;
+  --mov-medio: 220ms;
+  --mov-largo: 260ms;
+  --mov-curva: cubic-bezier(0.22, 1, 0.36, 1);
+  --mov-desplazamiento: 24px;
+  --pulsado-escala: 0.97;
+
   --space-page-x: 1rem;
   --space-footer: 1.5rem;
   --max-content: 44rem;
@@ -272,7 +281,7 @@ body::before {
   align-items: center;
   gap: 1rem;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, scale var(--mov-pulsar) var(--mov-curva);
 }
 
 .list-card:hover {
@@ -366,7 +375,7 @@ body::before {
   cursor: pointer;
   border: 1px solid transparent;
   min-height: var(--touch-min);
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.08s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, scale var(--mov-pulsar) var(--mov-curva);
 }
 
 /* Foco visible para teclado en todos los controles */
@@ -399,10 +408,6 @@ textarea:-webkit-autofill {
   -webkit-text-fill-color: var(--n8);
   box-shadow: 0 0 0 1000px var(--n0) inset;
   caret-color: var(--n8);
-}
-
-.btn:active:not(:disabled) {
-  transform: translateY(1px);
 }
 
 .btn:disabled {
@@ -809,6 +814,29 @@ textarea.prompt-input:focus {
     font-size: 16px;
   }
 }
+
+/* Lo ancho se encoge menos: con 0.97 el borde se retira ~6 px y un toque justo ahí se perdería */
+:where(.list-card, .pulsable) { --pulsado-escala: 0.985; }
+
+/* Respuesta al toque, única para toda la app: lo pulsable se hunde. Se usa `scale` (no `transform`) para no pisar posiciones,
+   y no mueve lo de alrededor. `.pulsable` es para tarjetas cuyo enlace cubre toda la superficie. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a[href], [role='button'], .pulsable) { transition: scale var(--mov-pulsar) var(--mov-curva); }
+  :where(button, a[href], [role='button'], .list-card, .pulsable):active:where(:not(:disabled, [aria-disabled='true'])) {
+    scale: var(--pulsado-escala);
+  }
+
+  /* Cambio de pantalla (la clase la pone useTransicionPantalla en el contenedor de la vista) */
+  .mov-avanzar { animation: mov-avanzar var(--mov-medio) var(--mov-curva); }
+  .mov-volver { animation: mov-volver var(--mov-medio) var(--mov-curva); }
+  .mov-fundido { animation: mov-fundido var(--mov-corto) var(--mov-curva); }
+}
+@keyframes mov-avanzar { from { opacity: 0; transform: translateX(var(--mov-desplazamiento)); } }
+@keyframes mov-volver { from { opacity: 0; transform: translateX(calc(-1 * var(--mov-desplazamiento))); } }
+@keyframes mov-fundido { from { opacity: 0; } }
+
+/* Serie recién marcada: el check se dibuja (trazo de Lucide, ~23 u.) y las cifras pasan a su tono de «hecha» */
+@keyframes mov-check { from { stroke-dasharray: 24; stroke-dashoffset: -24; } to { stroke-dasharray: 24; stroke-dashoffset: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   *,

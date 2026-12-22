@@ -24,10 +24,10 @@ export ANDROID_HOME=/c/Users/eloir/AppData/Local/Android/Sdk
 cd /c/Users/eloir/Documents/projectes/myPR/mypr-fr
 yarn cap:sync                 # = yarn build:apk && cap sync android (web con --mode apk, URL del API de .env.apk)
 cd android
-./gradlew assembleDebug       # APK en app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease     # El que se instala: app/build/outputs/apk/release/app-release.apk (assembleDebug solo para chrome://inspect)
 ```
 
-PowerShell equivalente: `$env:JAVA_HOME='C:\Users\eloir\jdk21'; $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"; fnm exec --using 24 yarn cap:sync; .\android\gradlew.bat -p android assembleDebug`.
+PowerShell equivalente: `$env:JAVA_HOME='C:\Users\eloir\jdk21'; $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"; fnm exec --using 24 yarn cap:sync; .\android\gradlew.bat -p android assembleRelease`.
 
 Antes de instalar encima de una versión anterior, sube `appVersionCode` (y `appVersionName`) en `mypr-fr/android/variables.gradle`: es el único sitio.
 
@@ -37,7 +37,7 @@ Iconos y splash: `yarn apk:assets` los regenera desde la marca (`scripts/logo/gl
 
 1. Móvil: Ajustes > Acerca del teléfono > pulsar 7 veces «Número de compilación»; después Opciones de desarrollador > Depuración por USB.
 2. Conectar por USB y aceptar la huella RSA. Comprobar: `adb devices` (debe salir `device`).
-3. `adb install -r mypr-fr/android/app/build/outputs/apk/debug/app-debug.apk`
+3. `adb install -r mypr-fr/android/app/build/outputs/apk/release/app-release.apk`
    - `-r` reinstala conservando datos, solo si la firma es la misma (por eso la clave fija).
    - Si dice `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, hay una versión firmada con otra clave: `adb uninstall com.eloirebollo.mypr` (borra los datos locales).
 

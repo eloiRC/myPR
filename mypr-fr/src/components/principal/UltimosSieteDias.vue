@@ -45,7 +45,7 @@ const pie = computed(() => {
 </script>
 
 <template>
-  <section class="ult" :class="{ vacia: sinEntrenar }" aria-labelledby="ult-titulo">
+  <section class="ult pulsable" :class="{ vacia: sinEntrenar }" aria-labelledby="ult-titulo">
     <header class="ult-cab">
       <h2 id="ult-titulo" class="ult-tit">
         <RouterLink to="/estadisticas" class="ult-enlace">
@@ -103,7 +103,6 @@ const pie = computed(() => {
   color: var(--n8);
 }
 .ult:hover { border-color: var(--n5); }
-.ult:active { transform: translateY(1px); }
 .ult:has(.ult-enlace:focus-visible) { outline: 2px solid var(--judge-white); outline-offset: 2px; }
 
 .ult-cab { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.9rem; }

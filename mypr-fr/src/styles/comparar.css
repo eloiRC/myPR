@@ -44,10 +44,9 @@
   background: var(--n1); color: var(--n8);
   font-family: var(--font-display); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; line-height: 1.1;
   text-align: center; cursor: pointer; overflow-wrap: anywhere;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, scale var(--mov-pulsar) var(--mov-curva);
 }
 .cmp-btn:hover:not(:disabled) { background: var(--n3); border-color: var(--n5); }
-.cmp-btn:active:not(:disabled) { transform: translateY(1px); }
 .cmp-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .cmp-btn.principal { background: var(--n8); border-color: var(--n8); color: var(--n0); }
 .cmp-btn.principal:hover:not(:disabled) { background: var(--n7); border-color: var(--n7); }

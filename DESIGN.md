@@ -266,10 +266,10 @@ Esquinas de hardware: 3 px en campos, chips y botones de icono; 4 px en botones,
 ## Components
 
 ### Buttons
-Rótulo condensado en mayúsculas sobre esquina de hardware; se hunde 1 px al pulsar.
+Rótulo condensado en mayúsculas sobre esquina de hardware; se hunde al pulsar (ver «Movimiento»).
 - **Shape:** casi recto (4 px), alto mínimo de 44 px; grande de 52 px.
 - **Primary:** lima con texto carbón. Uno por vista: la acción viva (Hecha, Terminar, Enviar).
-- **Hover / Focus:** lima oscuro; foco de teclado con contorno lima de 2 px y 2 px de separación; `translateY(1px)` al pulsar; deshabilitado al 55 %.
+- **Hover / Focus:** lima oscuro; foco de teclado con contorno lima de 2 px y 2 px de separación; deshabilitado al 55 %.
 - **Secondary:** chapa `n1` con borde `n4`; hover `n3` con borde `n5`.
 - **Danger:** relleno coral tenue, texto coral, borde coral. **Quiet danger:** solo texto coral, para que borrar no compita con la principal.
 - **Icon button:** 44 × 44 px, sin fondo, icono Lucide `n7`; hover `n3`.
@@ -299,6 +299,13 @@ Display de 7 segmentos dibujado en SVG, en caja de 60 × 100 con segmentos hexag
 
 ### Judge Lights (signature)
 Tres pilotos circulares: apagados en `n2` con aro `n5`, encendidos en tinta de jueces. Al batir un récord se encienden en secuencia (escalonado de 0.22 s, encendido en seco con `steps`), sin animación con reduced-motion. Con rótulo se alojan en una caja hundida `n0`.
+
+### Movimiento
+Corto, seco y sin rebotes (100-260 ms, curva `--mov-curva`); solo transform y opacity (más trazo y color al marcar una serie). Tiempos en los tokens `--mov-*` de `style.css`; con `prefers-reduced-motion` no hay movimiento.
+- **Cambio de pantalla:** entrar en un nivel más profundo desliza la vista nueva 24 px desde la derecha con fundido; volver, desde la izquierda; entre pestañas, solo fundido. Login, registro, carga inicial y cambios de query no animan. La vista se monta al momento (`utils/movimiento.ts`). Los elementos `position: fixed` dentro de una vista se recolocan mientras dura la entrada: no mostrarlos nada más montar.
+- **Barra inferior:** el indicador lima se desliza de una pestaña a otra.
+- **Serie hecha:** solo al marcarla el usuario, el check se dibuja y las cifras cambian de tono.
+- **Respuesta al toque:** botones, enlaces y tarjetas pulsables se hunden a `scale: var(--pulsado-escala)`, definido una sola vez. Las tarjetas con enlace que las cubre usan `.pulsable`.
 
 ### State Vocabulary
 Un vocabulario de estado fijo para cada serie: **pendiente** (aro `n5` vacío), **en curso** (luz y borde lima), **hecha** (disco de tinta con check, cifras atenuadas a `n7`; en tarjetas, etiqueta «HECHA»), **PR** (etiqueta con contorno de tinta de jueces). La tira del marcador repite el código: `n3` pendiente, lima en curso (celda de 10 px), tinta hecha (6 px). Además es la navegación del entreno: la banda es fija arriba, tocar o arrastrar sobre la tira lleva a esa serie (scroll en lista, tarjeta en tarjetas), un cursor más alto marca la que se está viendo, los tramos de distinto ejercicio se separan con un hueco y una etiqueta con el nombre acompaña al dedo. El descanso ocupa la segunda lectura de la banda (toca para iniciar o pausar; −15/+15/cerrar cuelgan bajo la banda sin empujar el contenido) y el tiempo de sesión se consulta en Datos del entreno. Ambos relojes sobreviven a recargar la página.
