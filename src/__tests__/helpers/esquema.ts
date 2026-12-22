@@ -64,3 +64,9 @@ export const esquemaCon0021 = () => [...esquemaCon0020(), ...sentenciasMigracion
 
 /** Esquema con 0014 a 0022 aplicadas (Users.LlmModelPlan). */
 export const esquemaCon0022 = () => [...esquemaCon0021(), ...sentenciasMigracion('0022_users_llm_model_plan.sql')];
+
+/** Esquema con 0014 a 0023 aplicadas (Series.FetaEl: hora real en que se marcó cada serie). */
+export const esquemaCon0023 = () => [...esquemaCon0022(), ...sentenciasMigracion('0023_series_feta_el.sql')];
+
+/** Esquema con 0014 a 0024 aplicadas (ComparaPerfil y ComparaRelacion). */
+export const esquemaCon0024 = () => [...esquemaCon0023(), ...sentenciasMigracion('0024_comparar.sql')];

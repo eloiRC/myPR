@@ -1,0 +1,114 @@
+/* Comparar — estética actual de la app (tokens de style.css; docs/DISENO-estadisticas-comparar.md §1.1, §4.7).
+   Tarjetas oscuras con borde --n3 y acciones en tinta (--n8): aquí el lima significa «tú» y el azul, la otra persona.
+   Las clases llevan el prefijo cmp- y solo las usa la página Comparar (se importa desde views/Comparar.vue). */
+
+.cmp-card {
+  background: var(--n1);
+  border: 1px solid var(--n3);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--bevel);
+  padding: 1rem;
+  margin-top: 0.75rem;
+  min-width: 0;
+}
+.cmp-card.cmp-hero { padding: 1.25rem 1rem; }
+.cmp-titulo {
+  margin: 0 0 0.6rem;
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--n6);
+}
+.cmp-grande {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 6.5vw, 1.9rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--n8);
+  overflow-wrap: anywhere;
+}
+.cmp-texto { margin: 0.5rem 0 0; font-size: 0.95rem; line-height: 1.4; color: var(--n7); overflow-wrap: anywhere; }
+.cmp-nota { margin: 0.6rem 0 0; font-size: 0.85rem; line-height: 1.35; color: var(--n6); overflow-wrap: anywhere; }
+.cmp-error { margin: 0.6rem 0 0; font-size: 0.9rem; line-height: 1.35; color: var(--led-red); overflow-wrap: anywhere; }
+
+/* Botones: como .btn de la app; la acción principal en tinta (nunca lima: el lima es «tú») */
+.cmp-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  min-height: var(--touch-min); padding: 0.55rem 1.1rem;
+  border: 1px solid var(--n4); border-radius: var(--radius-md);
+  background: var(--n1); color: var(--n8);
+  font-family: var(--font-display); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; line-height: 1.1;
+  text-align: center; cursor: pointer; overflow-wrap: anywhere;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+}
+.cmp-btn:hover:not(:disabled) { background: var(--n3); border-color: var(--n5); }
+.cmp-btn:active:not(:disabled) { transform: translateY(1px); }
+.cmp-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.cmp-btn.principal { background: var(--n8); border-color: var(--n8); color: var(--n0); }
+.cmp-btn.principal:hover:not(:disabled) { background: var(--n7); border-color: var(--n7); }
+.cmp-btn.suave { background: var(--n1); border-color: var(--n4); color: var(--n8); }
+.cmp-btn.peligro { background: var(--led-red-dim); border-color: var(--led-red); color: var(--led-red); }
+.cmp-btn.peligro:hover:not(:disabled) { background: var(--led-red-dim); border-color: var(--led-red); }
+.cmp-btn.discreto-peligro { background: transparent; border-color: transparent; color: var(--led-red); }
+.cmp-btn.discreto-peligro:hover:not(:disabled) { background: var(--led-red-dim); border-color: transparent; }
+.cmp-btn.ancho { width: 100%; }
+.cmp-btn:focus-visible, .cmp-icono:focus-visible, .cmp-seg button:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 2px; }
+.cmp-icono {
+  width: var(--touch-min); height: var(--touch-min); flex-shrink: 0; display: grid; place-items: center;
+  background: var(--n1); border: 1px solid var(--n3); border-radius: var(--radius-md); color: var(--n7); cursor: pointer;
+}
+.cmp-icono:hover { background: var(--n3); color: var(--n8); }
+.cmp-fila-botones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
+.cmp-fila-botones > .cmp-btn { flex: 1 1 9rem; }
+.cmp-columna-botones { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
+
+/* Interruptor segmentado: mismo dibujo que SelectorRango (carriles ranurados), activo con tinta */
+.cmp-seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--well-bg); border: 1px solid var(--border-control); border-radius: var(--radius-md); box-shadow: var(--well-shadow); }
+.cmp-seg button {
+  flex: 1 1 auto; min-height: var(--touch-min); padding: 0 0.9rem; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--n6);
+  font-family: var(--font-display); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; white-space: nowrap;
+}
+.cmp-seg button:hover:not([aria-pressed="true"]) { color: var(--n8); background: var(--n3); }
+.cmp-seg button[aria-pressed="true"] { background: var(--n3); border-color: var(--n8); color: var(--n8); box-shadow: var(--bevel); }
+
+/* Campos y casillas */
+.cmp-campo { display: block; margin-top: 0.9rem; }
+.cmp-campo > span { display: block; margin-bottom: 0.3rem; font-family: var(--font-display); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--n6); }
+.cmp-campo input[type="text"] {
+  width: 100%; min-height: var(--touch-min); padding: 0.65rem 1rem; border: 1px solid var(--border-control); border-radius: var(--radius-sm);
+  background: var(--n0); color: var(--n8); font: inherit; font-size: 1rem;
+}
+.cmp-campo input[type="text"]:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 2px; }
+.cmp-campo input[aria-invalid="true"] { border-color: var(--led-red); }
+.cmp-codigo-campo input[type="text"] { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 1.2rem; letter-spacing: 0.12em; text-transform: uppercase; }
+.cmp-casilla { display: flex; align-items: flex-start; gap: 0.7rem; margin-top: 0.9rem; min-height: var(--touch-min); cursor: pointer; font-size: 0.95rem; line-height: 1.35; color: var(--n8); }
+.cmp-casilla input { flex-shrink: 0; width: 1.4rem; height: 1.4rem; margin: 0.1rem 0 0; accent-color: var(--n8); }
+.cmp-casilla small { display: block; margin-top: 0.15rem; font-size: 0.82rem; color: var(--n6); }
+
+/* Lista de lo que se comparte */
+.cmp-lista { margin: 0.5rem 0 0; padding: 0 0 0 1.1rem; font-size: 0.9rem; line-height: 1.45; color: var(--n7); }
+.cmp-lista li { margin-bottom: 0.15rem; overflow-wrap: anywhere; }
+
+/* Trama del «otro»: rayas diagonales de cortes duros (la forma distingue aunque no se vea el color) */
+.cmp-trama { background: repeating-linear-gradient(135deg, var(--cmp-otro) 0 4px, transparent 4px 7px); }
+.cmp-lleno { background: var(--cmp-yo); }
+
+/* Tablas alternativas (fuente exacta de los gráficos) */
+.cmp-tabla { width: 100%; margin-top: 0.7rem; border-collapse: collapse; font-size: 0.9rem; }
+.cmp-tabla caption { text-align: left; padding-bottom: 0.4rem; font-size: 0.82rem; color: var(--n6); }
+.cmp-tabla th, .cmp-tabla td { padding: 0.4rem 0.35rem; border-bottom: 1px solid var(--n3); text-align: right; font-variant-numeric: tabular-nums; color: var(--n8); overflow-wrap: anywhere; }
+.cmp-tabla th:first-child, .cmp-tabla td:first-child { text-align: left; }
+.cmp-tabla thead th { font-family: var(--font-display); font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--n7); }
+.cmp-tabla-envuelta { overflow-x: auto; }
+
+.cmp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+@media (forced-colors: active) {
+  .cmp-trama { background: repeating-linear-gradient(135deg, CanvasText 0 4px, transparent 4px 7px); }
+  .cmp-lleno { background: CanvasText; }
+}

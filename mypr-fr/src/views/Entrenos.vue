@@ -18,19 +18,22 @@ import { ChevronLeft, ChevronRight, Plus, ExternalLink, Trash2 } from 'lucide-vu
 import SegDisplay from '../components/SegDisplay.vue';
 import BottomSheet from '../components/BottomSheet.vue';
 import FilaEntreno from '../components/listas/FilaEntreno.vue';
-import MarcadoresConstancia from '../components/principal/MarcadoresConstancia.vue';
-import TiraSemanal from '../components/principal/TiraSemanal.vue';
-import CalendarioConstancia from '../components/principal/CalendarioConstancia.vue';
-import BarrasGrupos from '../components/principal/BarrasGrupos.vue';
-import RevisionSemanal from '../components/principal/RevisionSemanal.vue';
+import UltimosSieteDias from '../components/principal/UltimosSieteDias.vue';
+import TarjetaCompararPortada from '../components/principal/TarjetaCompararPortada.vue';
 import TarjetaPlanPortada from '../components/plan/TarjetaPlanPortada.vue';
+import { fechaLocal } from '../utils/rango';
 
 const authStore = useAuthStore();
-// Revisión semanal del entrenador IA: solo con acceso al coach
+// El Plan del entrenador IA: solo con acceso al coach
 const { coachHabilitado } = useCoachAcceso();
 
-// Resumen de constancia (marcadores, semana, calendario y grupos); la lista de abajo sigue por período
+// Resumen de la portada («Últimos 7 días» y estado de Comparar); la lista de abajo sigue por período
 const { resumen, cargando: cargandoResumen, error: errorResumen, cargar: cargarResumen } = useResumenEntrenos();
+// Día local del dispositivo (la ventana de 7 días termina siempre en hoy, aunque la instantánea sea de otro día)
+const hoyLocal = ref(fechaLocal());
+// Con la lista ya en pantalla (p. ej. un primer entreno creado sin red) no se muestra el vacío aunque el resumen guardado diga 0
+const hayEntrenos = computed(() => !resumen.value || resumen.value.entrenosTotal > 0 || entrenos.value.length > 0);
+const primerEntreno = computed(() => !!resumen.value && resumen.value.entrenosTotal === 0 && entrenos.value.length === 0);
 
 // Definir la interfaz para un entreno
 interface Entreno {
@@ -182,9 +185,11 @@ const verDetalleEntreno = (entrenoId: number) => {
 };
 
 // «Nuevo entreno»: el entreno de hoy (uno solo; si no hay red se crea en el dispositivo y se envía al volver)
+const creando = ref(false);
 const crearNuevoEntreno = async () => {
+  if (creando.value) return;
   try {
-    isLoading.value = true;
+    creando.value = true;
     // Siempre un entreno nuevo (encolado: sin red también); «el de hoy» solo lo resuelve /entreno/actual
     const cola = colaRequerida();
     const alta = nuevaAltaEntreno({ nomLocal: 'Entreno' });
@@ -196,7 +201,7 @@ const crearNuevoEntreno = async () => {
     avisar(err.message || 'Error al crear nuevo entreno');
     console.error('Error al crear entreno:', err);
   } finally {
-    isLoading.value = false;
+    creando.value = false;
   }
 };
 
@@ -260,14 +265,27 @@ const eliminarDesdeMenu = () => {
 };
 
 // Inicializar el rango de fechas al montar el componente
+// El «hoy» del dispositivo se renueva al volver a la app y a medianoche (también sin red)
+const refrescarHoy = () => { hoyLocal.value = fechaLocal(); };
+const alVolverVisible = () => { if (document.visibilityState === 'visible') refrescarHoy(); };
+let timerMedianoche: ReturnType<typeof setTimeout> | null = null;
+const programarMedianoche = () => {
+  if (timerMedianoche) clearTimeout(timerMedianoche);
+  const ahora = new Date();
+  const sig = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + 1, 0, 0, 1);
+  timerMedianoche = setTimeout(() => { refrescarHoy(); cargarResumen(); programarMedianoche(); }, Math.max(1000, sig.getTime() - ahora.getTime()));
+};
 let quitarVacia: (() => void) | null = null;
 onMounted(() => {
+  refrescarHoy();
+  document.addEventListener('visibilitychange', alVolverVisible);
+  programarMedianoche();
   // Cola vacía: lo confirmado cambia la constancia (racha, calendario) y la lista; se vuelve a pedir al servidor
-  quitarVacia = offline.alVaciarse(() => { cargarResumen(); void loadEntrenos(); });
+  quitarVacia = offline.alVaciarse(() => { refrescarHoy(); cargarResumen(); void loadEntrenos(); });
   cargarResumen();
   actualizarRangoFechas('30d');
 });
-onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); });
+onUnmounted(() => { document.removeEventListener('visibilitychange', alVolverVisible); if (timerMedianoche) clearTimeout(timerMedianoche); quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); });
 </script>
 
 <template>
@@ -275,49 +293,39 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
     <header class="marcador">
       <div class="marcador-top">
         <h1>Mis entrenos</h1>
-        <button type="button" @click="crearNuevoEntreno" class="btn btn-primary btn-sm" :disabled="isLoading">
-          <Plus :size="16" aria-hidden="true" /> Nuevo entreno
-        </button>
       </div>
-
     </header>
 
     <div role="status" aria-live="polite"><p v-if="aviso" class="aviso-pasajero">{{ aviso }}</p></div>
 
-    <!-- Resumen de constancia -->
-    <div v-if="cargandoResumen" class="cargando" role="status" aria-live="polite">
-      <div class="sk sk-marc"></div>
-      <div class="sk sk-tira"></div>
-      <div class="sk sk-cal"></div>
+    <!-- 1. Últimos 7 días (la tarjeta entera abre /estadisticas) -->
+    <div v-if="cargandoResumen && !resumen" class="cargando" role="status" aria-live="polite">
+      <div class="sk sk-ult"></div>
       <span class="sr-only">Cargando resumen...</span>
     </div>
     <div v-else-if="errorResumen && !resumen" class="state-box error" role="alert">
       <p>{{ errorResumen }}</p>
       <button type="button" @click="cargarResumen" class="btn">Reintentar</button>
     </div>
-    <div v-else-if="resumen && resumen.entrenosTotal === 0" class="vacio">
+    <div v-else-if="primerEntreno" class="vacio">
       <SegDisplay value="0" tone="muted" label="Sin entrenos" class="vacio-seg" />
       <p class="vacio-texto">Aún no hay entrenos: empieza el primero.</p>
-      <button type="button" @click="crearNuevoEntreno" class="btn btn-primary btn-lg">Crear tu primer entreno</button>
+      <button type="button" @click="crearNuevoEntreno" class="btn btn-primary btn-lg" :disabled="creando">Crear tu primer entreno</button>
     </div>
     <template v-else-if="resumen">
       <p v-if="errorResumen" class="aviso-resumen" role="status">
         {{ errorResumen }}
         <button type="button" class="aviso-reintento" @click="cargarResumen">Reintentar</button>
       </p>
-      <MarcadoresConstancia
-        :racha="resumen.racha.actual" :mejor-racha="resumen.racha.mejor" :min-dias="resumen.racha.minDias"
-        :entrenos-mes="resumen.entrenosMes" :prs30="resumen.prs.ultimos30" :hoy="resumen.hoy"
-      />
-      <TiraSemanal :hoy="resumen.hoy" :dias="resumen.dias" />
-      <CalendarioConstancia :hoy="resumen.hoy" :dias="resumen.dias" />
-      <BarrasGrupos :grupos="resumen.grupos" :series-distintas="resumen.seriesDistintas" />
-      <TarjetaPlanPortada v-if="coachHabilitado" />
-      <RevisionSemanal v-if="coachHabilitado" />
+      <UltimosSieteDias :resumen="resumen" :hoy-local="hoyLocal" />
     </template>
 
+    <!-- 2 y 3. Plan y Comparar: no dependen de que el resumen cargue (Comparar necesita su campo) -->
+    <TarjetaPlanPortada v-if="coachHabilitado" />
+    <TarjetaCompararPortada v-if="resumen?.comparar" :comparar="resumen.comparar" />
+
     <!-- Lista de entrenos por período -->
-    <div v-if="!resumen || resumen.entrenosTotal > 0" class="lista-cab">
+    <div v-if="hayEntrenos" class="lista-cab">
       <div class="switch" role="group" aria-label="Período">
         <button type="button" class="switch-nav" @click="navegarTiempo('anterior')" :disabled="isLoading" aria-label="Período anterior"><ChevronLeft :size="20" /></button>
         <button type="button" class="switch-btn" :class="{ active: rangoSeleccionado === '7d' }" :aria-pressed="rangoSeleccionado === '7d'" @click="actualizarRangoFechas('7d', diasDesplazamiento)">7 días</button>
@@ -331,7 +339,7 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
       </p>
     </div>
 
-    <template v-if="!resumen || resumen.entrenosTotal > 0">
+    <template v-if="hayEntrenos">
     <div v-if="isLoading" class="cargando" role="status" aria-live="polite">
       <div class="sk sk-fila" v-for="n in 3" :key="n"></div>
       <span class="sr-only">Cargando entrenos...</span>
@@ -345,7 +353,7 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
     <div v-else-if="entrenos.length === 0" class="vacio">
       <SegDisplay value="0.0" tone="muted" label="Sin carga en el período" class="vacio-seg" />
       <p class="vacio-texto">Sin entrenos en este período.</p>
-      <button @click="crearNuevoEntreno" class="btn btn-primary btn-lg">Crear tu primer entreno</button>
+      <button type="button" @click="crearNuevoEntreno" class="btn btn-primary btn-lg" :disabled="creando">Nuevo entreno</button>
     </div>
 
     <div v-else>
@@ -365,6 +373,11 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
     </div>
     </template>
 
+    <!-- Botón flotante extendido (con el vacío ya hay un botón propio) -->
+    <button v-if="hayEntrenos" type="button" class="btn btn-primary fab" @click="crearNuevoEntreno" :disabled="creando">
+      <Plus :size="20" aria-hidden="true" /> Nuevo entreno
+    </button>
+
     <BottomSheet :open="menuEntreno !== null" :title="menuEntreno?.Nom" @close="menuEntreno = null">
       <div class="acciones" v-if="menuEntreno">
         <button type="button" class="accion" @click="abrirDesdeMenu">
@@ -379,7 +392,17 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
 </template>
 
 <style scoped>
-.entrenos { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 1.5rem); }
+.entrenos { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 5.5rem); }
+
+/* Botón flotante: el botón primario de la app, extendido, sobre la barra inferior */
+.fab {
+  position: fixed; z-index: 800;
+  right: max(1rem, calc(50% - var(--max-content) / 2 + 1rem));
+  bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 1rem);
+  max-width: calc(100vw - 2rem);
+  min-height: var(--touch-min);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
 
 .aviso-pasajero { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; background: var(--n2); border: 1px solid var(--n5); border-radius: var(--radius-md); color: var(--n8); }
 .marcador { margin-bottom: 0.9rem; }
@@ -392,8 +415,8 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 0.75rem;
-  margin-bottom: 0;
 }
 .marcador h1 {
   margin: 0;
@@ -409,6 +432,7 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
 .switch {
   display: flex;
   align-items: stretch;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
   background: var(--well-bg);
@@ -429,7 +453,7 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
   text-transform: uppercase;
   cursor: pointer;
 }
-.switch-btn { flex: 1; white-space: nowrap; }
+.switch-btn { flex: 1 1 auto; min-width: 0; padding: 0 0.25rem; white-space: nowrap; }
 .switch-nav { width: var(--touch-min); display: grid; place-items: center; flex-shrink: 0; }
 .switch-btn:hover:not(.active), .switch-nav:hover:not(:disabled) { color: var(--n8); background: var(--n3); }
 .switch-btn.active {
@@ -463,9 +487,7 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
   border-radius: var(--radius-lg);
   animation: pulso 1.4s ease-in-out infinite;
 }
-.sk-marc { height: 8.5rem; margin-bottom: 0.75rem; }
-.sk-tira { height: 6rem; margin-bottom: 0.75rem; }
-.sk-cal { height: 20rem; margin-bottom: 1.25rem; }
+.sk-ult { height: 11rem; margin-bottom: 0.75rem; }
 .sk-fila { height: 4rem; margin-bottom: 0.5rem; }
 @keyframes pulso { 50% { opacity: 0.5; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
@@ -483,6 +505,7 @@ onUnmounted(() => { quitarVacia?.(); if (avisoTimer) clearTimeout(avisoTimer); }
   background: var(--n1);
   border: 1px solid var(--n3);
   border-radius: var(--radius-lg);
+  margin-bottom: 0.75rem;
   text-align: center;
 }
 .vacio-seg { font-size: 3.5rem; }

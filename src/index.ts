@@ -8,7 +8,7 @@ import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie'
 import { COOKIE_SESION, CABECERA_RENOVADO, EMITIR_COOKIE_WEB } from './sesion'
 import { crearSesion, validarSesion, revocarSesion, revocarSesionesDe, claveLogin, loginBloqueado, loginFallido, loginCorrecto } from './sesiones'
-import { resolverDataCliente } from './offline'
+import { resolverDataCliente, resolverFetaEl } from './offline'
 import { calcularResumen, diaLocal } from './resumen'
 import { COACH_EXERCISES_SQL } from './coachSql'
 import { cargaDe, columnaMarca, medidaDe, validarSerie, sqlCarga, MEDIDA_DEFECTO, type Medida } from './medidas'
@@ -28,6 +28,8 @@ import { listActiveMemories, listAllMemories, insertMemory, updateMemory as upda
 import { createOrGetJob, getJob, updateJobText, setJobPhase, finishJob, failJob, normalizeRequestId, shouldFlush, respuestasRapidasRespaldo, phaseForTool, phaseThinkingPlan, touchJob, effectiveJobView, decideJobRun, PHASE_THINKING, PHASE_WRITING, RETRY_ABORT_MESSAGE } from './chatJobs'
 import { incrementosDeMemoria } from './progresion'
 import { SERIE_VALIDA_SQL } from './coachResumen'
+import { registrarRutasEstadisticas } from './estadisticas/rutas'
+import { registrarRutasComparar } from './comparar/rutas'
 import { analyzeTraining, formatSeriesHoy, type HistoryRow, type ExerciseRow, type SerieHoyRow } from './coachAnalysis'
 
 /** Lo mínimo que usan los helpers de BD: sirve tanto el contexto de Hono como `{ env }` desde la cola. */
@@ -54,7 +56,7 @@ type Bindings = {
   LLM_MODEL?: string;
 }
 
-type AppEnv = { Bindings: Bindings; Variables: { jwtPayload: any; sid?: string; viaCookie?: boolean } }
+export type AppEnv = { Bindings: Bindings; Variables: { jwtPayload: any; sid?: string; viaCookie?: boolean } }
 const app = new Hono<AppEnv>()
 
 app.use(logger())
@@ -155,11 +157,11 @@ export async function leerModeloPlan(db: D1Database, userId: number): Promise<st
   }
 }
 
-const columnaFaltante = (e: unknown): 'Rir' | 'PlanKg' | 'PlanReps' | null => {
-  const m = /(?:no such column:?\s*(?:Series\.)?|no column named\s+)(Rir|PlanKg|PlanReps)/i.exec(String((e as any)?.message ?? e))
+const columnaFaltante = (e: unknown): 'Rir' | 'PlanKg' | 'PlanReps' | 'FetaEl' | null => {
+  const m = /(?:no such column:?\s*(?:Series\.)?|no column named\s+)(Rir|PlanKg|PlanReps|FetaEl)/i.exec(String((e as any)?.message ?? e))
   if (!m) return null
   const n = m[1].toLowerCase()
-  return n === 'rir' ? 'Rir' : n === 'plankg' ? 'PlanKg' : 'PlanReps'
+  return n === 'rir' ? 'Rir' : n === 'fetael' ? 'FetaEl' : n === 'plankg' ? 'PlanKg' : 'PlanReps'
 }
 
 /** Serie ya existente con ese clientId del usuario (reintento de una creación), con la carga actual de su entreno. */
@@ -459,21 +461,32 @@ app.post('/api/editSerie', zValidator('json', editSerie), async (c) => {
 
 //toggle serie completada
 app.post('/api/toggleSerieCompletada', zValidator('json', toggleSerieCompletada), async (c) => {
-  const { serieId, completada, rir } = await c.req.json();
+  const { serieId, completada, rir, fetaEl } = await c.req.json();
   const userId = await c.get('jwtPayload').UserId;
   try {
     // rir: ausente = no tocar (cliente antiguo o marca nativa), null = borrar, 0-10 = fijar
-    const soloMarca = () => c.env.DB.prepare('UPDATE Series SET Completada=? WHERE SerieId=? AND UserId=? RETURNING Completada').bind(completada ? 1 : 0, serieId, userId).run()
+    // FetaEl (hora real de la marca): desmarcar la borra; marcar guarda la del cliente si es válida y, si no, no toca la columna
+    // (mejor sin dato que con un dato falso: cambiar el RIR de una serie vieja o un cliente antiguo no inventan una hora)
+    const ahoraSeg = Math.floor(Date.now() / 1000)
+    const feta = completada ? resolverFetaEl(fetaEl, ahoraSeg) : null
+    const columnas: { col: string; sql: string; valor: number | null }[] = [{ col: 'Completada', sql: 'Completada=?', valor: completada ? 1 : 0 }]
+    if (rir !== undefined) columnas.push({ col: 'Rir', sql: 'Rir=?', valor: rir })
+    if (!completada) columnas.push({ col: 'FetaEl', sql: 'FetaEl=NULL', valor: null })
+    else if (feta !== null) columnas.push({ col: 'FetaEl', sql: 'FetaEl=?', valor: feta })
     let result
-    if (rir === undefined) result = await soloMarca()
-    else {
+    // Sin alguna columna opcional (0019 o 0023 sin aplicar) la marca no se pierde: se repite sin esa columna
+    for (;;) {
       try {
-        result = await c.env.DB.prepare('UPDATE Series SET Completada=?, Rir=? WHERE SerieId=? AND UserId=? RETURNING Completada').bind(completada ? 1 : 0, rir, serieId, userId).run()
+        const usadas = columnas.filter(x => x.sql.includes('?'))
+        result = await c.env.DB.prepare(`UPDATE Series SET ${columnas.map(x => x.sql).join(', ')} WHERE SerieId=? AND UserId=? RETURNING Completada`)
+          .bind(...usadas.map(x => x.valor), serieId, userId).run()
+        break
       } catch (e) {
-        // Sin la columna Rir (0019 sin aplicar) la marca no se pierde: se guarda sin RIR
-        if (!sinColumnaRir(e)) throw e
-        console.warn('Series.Rir no existe: aplica la migracion 0019')
-        result = await soloMarca()
+        const falta = columnaFaltante(e)
+        const i = falta && falta !== 'PlanKg' && falta !== 'PlanReps' ? columnas.findIndex(x => x.col === falta) : -1
+        if (i < 1) throw e
+        console.warn(`Series.${falta} no existe: aplica la migracion pendiente (0019 o 0023). Se guarda la marca sin ese dato`)
+        columnas.splice(i, 1)
       }
     }
     if (!result.results || result.results.length === 0) {
@@ -1642,6 +1655,10 @@ app.onError((err, c) => {
 })
 
 
+
+// Estadísticas y Comparar (módulos propios): se registran después del middleware de /api/*
+registrarRutasEstadisticas(app)
+registrarRutasComparar(app)
 
 // Worker con dos puntos de entrada: HTTP (Hono) y consumidor de la cola de generación del coach
 export { app }

@@ -1,0 +1,40 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<title>MyPR · Entreno · Opción 3 · Ejercicios arriba y series con ajuste rápido</title>
+<style>
+:root{--bg:#FFF6EC;--ink:#2A1D16;--var:#6B5548;--dark:#3B2A4D;--lav:#E7E0FF;--mint:#CDEFD8;--rose:#FFD9E2;--sun:#FFE6A0;--sky:#D3E4FF;--pur:#4B34A6}
+*{box-sizing:border-box}body{margin:0;background:#EADFD3;font-family:Figtree,system-ui,sans-serif;color:var(--ink);display:flex;justify-content:center}
+.app{width:100%;max-width:420px;min-height:100vh;background:var(--bg);position:relative;padding-bottom:130px}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.top{display:flex;align-items:center;gap:10px;padding:16px 16px 6px}.ib{width:44px;height:44px;border-radius:16px;background:#fff;display:grid;place-items:center;box-shadow:0 1px 3px #0002}.top h1{flex:1;font-size:28px;margin:0 4px;font-weight:800;letter-spacing:-1px}
+.sum{display:flex;gap:8px;margin:0 16px 12px}.sum span{flex:1;background:#fff;border-radius:20px;padding:8px 12px;font-size:12px;font-weight:700;color:var(--var)}.sum b{display:block;font-size:20px;color:var(--ink);letter-spacing:-.5px}
+.tabs{display:flex;gap:10px;overflow-x:auto;padding:0 16px 8px;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.tb{flex:0 0 150px;border-radius:28px;padding:12px 14px;position:relative;opacity:.85}.tb.on{opacity:1;outline:3px solid var(--dark)}.tb b{display:block;font-size:15px;font-weight:800;letter-spacing:-.3px;line-height:1.1}.tb small{font-size:12px;font-weight:700;color:var(--var)}
+.tb .r{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;background:conic-gradient(var(--pur) 0 75%,#ffffffaa 75% 100%)}.tb .r i{width:24px;height:24px;border-radius:50%;background:inherit;background:#fff;display:grid;place-items:center;font-style:normal}
+.tb.add{display:grid;place-items:center;background:#fff;flex:0 0 64px;opacity:1}
+.head{margin:10px 16px 10px;display:flex;align-items:center;gap:8px}.head h2{margin:0;font-size:24px;font-weight:800;letter-spacing:-.6px;flex:1}.more{height:38px;padding:0 14px;border-radius:99px;background:var(--dark);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center}
+.list{margin:0 16px}.s{display:grid;grid-template-columns:34px 1fr 64px;gap:10px;align-items:center;background:#fff;border-radius:30px 30px 30px 10px;padding:10px 10px 10px 12px;margin-bottom:10px}
+.n{width:34px;height:34px;border-radius:12px;background:var(--lav);display:grid;place-items:center;font-weight:800;font-size:14px}
+.ctrl{display:flex;gap:8px}.c{flex:1;background:#F6F0E8;border-radius:20px;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 6px}.c i{width:34px;height:34px;border-radius:50%;background:#fff;display:grid;place-items:center;font-style:normal;font-size:18px;font-weight:800;box-shadow:0 1px 2px #0002}.c div{text-align:center;line-height:1}.c b{font-size:20px;font-weight:800;letter-spacing:-.6px}.c small{display:block;font-size:11px;font-weight:700;color:var(--var);margin-top:2px}
+.ok{width:64px;height:64px;border-radius:50%;background:#F0E8DD;display:grid;place-items:center;color:var(--var)}
+.s.d{background:#ffffffaa}.s.d .ok{background:var(--pur);color:#fff}.s.d .n{background:var(--pur);color:#fff}.s.d .c b{opacity:.6}
+.s.cur{outline:3px solid var(--dark)}.s.cur .ok{background:var(--dark);color:#fff}
+.rirb{margin:-2px 0 10px 44px;display:flex;gap:6px;background:#ffffffb0;border-radius:22px;padding:8px}.rirb span{align-self:center;font-size:12px;font-weight:800;margin:0 4px}.rirb b{flex:1;height:36px;border-radius:99px;background:#fff;display:grid;place-items:center;font-size:14px}.rirb b.sel{background:var(--rose)}
+.addset{margin:0 16px;height:52px;border-radius:99px;border:2px dashed #a89686;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800;color:var(--var)}
+.dock{position:fixed;left:0;right:0;bottom:16px;display:flex;justify-content:center;pointer-events:none}.dk{pointer-events:auto;width:calc(100% - 32px);max-width:388px;height:68px;border-radius:99px;background:var(--dark);color:#fff;display:flex;align-items:center;padding:0 8px 0 22px;gap:12px;box-shadow:0 8px 24px #3B2A4D55}
+.dk b{font-size:26px;font-weight:800;letter-spacing:-1px}.dk span{font-size:12px;opacity:.75;line-height:1.1}.dk .sk{height:44px;padding:0 16px;border-radius:99px;background:var(--sun);color:#3B2F00;font-weight:800;display:flex;align-items:center;font-size:14px}
+.dk .ch{margin-left:auto;display:flex;gap:6px;align-items:center}.dk .sq{width:44px;height:44px;border-radius:50%;background:#ffffff22;display:grid;place-items:center}
+</style></head><body><div class="app">
+<div class="top"><div class="ib"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></div><h1>Torso</h1><div class="ib"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h13l-3 4 3 4H5"/></svg></div></div>
+<div class="sum"><span>Series<b>2/8</b></span><span>Tiempo<b>38 min</b></span><span>Volumen<b>1,3 t</b></span></div>
+<div class="tabs"><div class="tb on" style="background:var(--lav)"><div class="r"><i>2/4</i></div><b>Press<br>banca</b><small>Pecho</small></div><div class="tb" style="background:var(--mint)"><div class="r" style="background:conic-gradient(var(--pur) 0 0%,#ffffffaa 0 100%)"><i>0/3</i></div><b>Remo con<br>barra</b><small>Espalda</small></div><div class="tb" style="background:var(--rose)"><b>Press<br>militar</b><small>Hombro</small></div><div class="tb add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div>
+<div class="head"><h2>Press banca</h2><span class="more">Ver más ›</span></div>
+<div class="list">
+<div class="s d"><span class="n">1</span><div class="ctrl"><div class="c"><i>−</i><div><b>80</b><small>kg</small></div><i>+</i></div><div class="c"><i>−</i><div><b>8</b><small>reps</small></div><i>+</i></div></div><div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div></div>
+<div class="s d"><span class="n">2</span><div class="ctrl"><div class="c"><i>−</i><div><b>80</b><small>kg</small></div><i>+</i></div><div class="c"><i>−</i><div><b>8</b><small>reps</small></div><i>+</i></div></div><div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div></div>
+<div class="s cur"><span class="n">3</span><div class="ctrl"><div class="c"><i>−</i><div><b>82,5</b><small>kg</small></div><i>+</i></div><div class="c"><i>−</i><div><b>8</b><small>reps</small></div><i>+</i></div></div><div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div></div>
+<div class="rirb"><span>RIR</span><b>0</b><b>1</b><b class="sel">2</b><b>3</b><b>4+</b></div>
+<div class="s"><span class="n">4</span><div class="ctrl"><div class="c"><i>−</i><div><b>82,5</b><small>kg</small></div><i>+</i></div><div class="c"><i>−</i><div><b>8</b><small>reps</small></div><i>+</i></div></div><div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div></div>
+</div>
+<div class="addset"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Añadir serie</div>
+<div class="dock"><div class="dk"><div><b>01:24</b><br><span>descanso</span></div><div class="ch"><span class="sk">Saltar</span><div class="sq"><svg viewBox="0 0 24 24"><path d="M5 5h14v10H10l-5 4z"/></svg></div></div></div></div>
+</div></body></html>

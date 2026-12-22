@@ -140,6 +140,8 @@ export interface OpMarcarSerie extends OpBase {
   previa?: boolean;
   /** RIR opcional (0-10). Ausente = no tocar (los clientes y colas antiguas no lo traen); null = borrar */
   rir?: number | null;
+  /** Instante real (ms epoch) en que se marcó como hecha. Ausente = sin dato (colas y clientes antiguos); al desmarcar no existe */
+  fetaEl?: number;
 }
 export interface OpFijarOrden extends OpBase { kind: 'fijarOrdenSeries'; entrenoId: number; serieIds: number[] }
 

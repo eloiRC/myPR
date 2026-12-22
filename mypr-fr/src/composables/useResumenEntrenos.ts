@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { apiFetch } from '../services/api';
-import { desplazamientoLocalMin, type ResumenEntrenos } from '../utils/constancia';
+import { desplazamientoLocalMin, resumenParaGuardar, type ResumenEntrenos } from '../utils/constancia';
 import { useOffline } from './useOffline';
 import { refrescarLectura, esFalloDeRed } from '../offline/glue';
 
@@ -25,7 +25,8 @@ export function useResumenEntrenos() {
     if (resumen.value === null) {
       try {
         const guardado = (await offline.cola.value?.db.leerSnapshot())?.resumen as ResumenEntrenos | null | undefined;
-        if (guardado && id === ultima && resumen.value === null) resumen.value = guardado;
+        // Una copia antigua puede traer el apodo: se descarta al leer
+        if (guardado && id === ultima && resumen.value === null) resumen.value = resumenParaGuardar(guardado);
       } catch { /* sin instantánea: se pide al servidor */ }
     }
     cargando.value = resumen.value === null; // al refrescar no se vuelve al esqueleto
@@ -36,7 +37,7 @@ export function useResumenEntrenos() {
       const c = offline.cola.value;
       if (c) {
         let fresco: ResumenEntrenos | null = null;
-        await refrescarLectura(c, async () => { fresco = await pedir(); return { tipo: 'resumen' as const, datos: fresco }; });
+        await refrescarLectura(c, async () => { fresco = await pedir(); return { tipo: 'resumen' as const, datos: resumenParaGuardar(fresco) }; });
         r = fresco as unknown as ResumenEntrenos;
       } else r = await pedir();
       if (id === ultima) resumen.value = r;

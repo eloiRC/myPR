@@ -148,6 +148,13 @@ describe('aplicarRespuestaServidor', () => {
     expect(v.series.map(x => x.SerieId)).toEqual([10, alta.localId]);
   });
 
+  it('el resumen guardado nunca lleva el apodo de la otra persona de Comparar', () => {
+    const r = aplicarRespuestaServidor(snap(), { tipo: 'resumen', datos: { hoy: '2026-12-16', comparar: { activas: 1, porConfirmar: 1, apodo: 'Marta' } } }).snapshot.resumen as any;
+    expect(r.comparar).toEqual({ activas: 1, porConfirmar: 1 });
+    expect(JSON.stringify(r)).not.toContain('Marta');
+    expect(aplicarRespuestaServidor(snap(), { tipo: 'resumen', datos: null }).snapshot.resumen).toBeNull();
+  });
+
   it('catálogos, ajustes y resumen se sustituyen enteros', () => {
     const s = snap();
     expect(aplicarRespuestaServidor(s, { tipo: 'ejercicios', datos: [EJERCICIOS[0]] }).snapshot.ejercicios).toHaveLength(1);

@@ -1,6 +1,7 @@
 // Modelo de lectura: «instantánea del servidor + cola aplicada encima». Nunca se sustituye a ciegas.
 // Todo son funciones puras sobre datos (sin IndexedDB, sin red): la cola y las vistas las llaman.
 import { cargaDe, marcaDe, medidaDe } from '../utils/medidas';
+import { resumenParaGuardar } from '../utils/constancia';
 import { canonDe } from './outbox';
 import type { EjercicioRow, EntrenoRow, KindSnapshot, MapaIds, Operacion, SerieRow, Snapshot } from './tipos';
 
@@ -184,7 +185,8 @@ export function aplicarRespuestaServidor(snapshot: Snapshot, resp: RespuestaServ
     case 'ejercicios': s.ejercicios = resp.datos.slice(); return { snapshot: s, sucias: ['ejercicios'] };
     case 'grupos': s.grupos = resp.datos.slice(); return { snapshot: s, sucias: ['grupos'] };
     case 'ajustes': s.ajustes = resp.datos; return { snapshot: s, sucias: ['ajustes'] };
-    case 'resumen': s.resumen = resp.datos; return { snapshot: s, sucias: ['resumen'] };
+    // Defensa en profundidad: del resumen nunca se guarda el apodo de la otra persona de Comparar
+    case 'resumen': s.resumen = resp.datos && typeof resp.datos === 'object' ? resumenParaGuardar(resp.datos as any) : resp.datos; return { snapshot: s, sucias: ['resumen'] };
     case 'entrenos': {
       const dentro = (e: EntrenoRow) => e.Data >= resp.desde && e.Data <= resp.hasta;
       const quitados = new Set(snapshot.entrenos.filter(dentro).map(e => e.EntrenoId));

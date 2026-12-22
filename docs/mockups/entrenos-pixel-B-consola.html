@@ -1,0 +1,37 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MyPR · Entrenos · Pixel B (consola pastel oscura)</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#272541;--panel:#35325A;--ink:#F4EEFF;--line:#9D92E0;--mint:#9FEAC8;--pink:#FFB3D1;--but:#FFE08A;--sky:#9CD3FF;--lav:#C9B5FF}
+*{box-sizing:border-box}body{margin:0;background:#16142a;font-family:'VT323',monospace;font-size:22px;color:var(--ink);display:flex;justify-content:center}
+.app{width:100%;max-width:420px;min-height:100vh;background:var(--bg);padding:20px 18px 40px;background-image:linear-gradient(#ffffff08 1px,transparent 1px);background-size:100% 4px}
+h1,h2,.pt{font-family:'Press Start 2P',monospace;font-weight:400}
+.px{margin:4px;background:var(--panel);box-shadow:0 -4px 0 0 var(--line),0 4px 0 0 var(--line),-4px 0 0 0 var(--line),4px 0 0 0 var(--line),0 8px 0 0 #00000066}
+.top{display:flex;justify-content:space-between;align-items:center;margin:4px 4px 22px}h1{font-size:14px;line-height:1.5;margin:0;color:var(--mint)}
+.btn{font-family:'Press Start 2P',monospace;font-size:9px;padding:11px 12px;background:var(--mint);color:#1d1b33;box-shadow:0 -4px 0 0 #1d1b33,0 4px 0 0 #1d1b33,-4px 0 0 0 #1d1b33,4px 0 0 0 #1d1b33;margin:4px}
+.card{padding:14px;margin-bottom:24px}.card h2{font-size:10px;margin:0 0 12px;display:flex;justify-content:space-between;color:var(--but)}
+.hud{display:grid;gap:10px;margin-bottom:12px}.hr{display:grid;grid-template-columns:80px 1fr 56px;align-items:center;gap:8px;font-size:20px}
+.hb{height:14px;background:#1d1b33;box-shadow:inset 0 0 0 2px var(--line)}.hb u{display:block;height:100%;background:repeating-linear-gradient(90deg,var(--c) 0 8px,transparent 8px 10px)}
+.hr b{font-family:'Press Start 2P',monospace;font-size:10px;font-weight:400;text-align:right}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:16px;color:#cfc6f5}
+.d i{display:block;height:24px;margin-top:3px;background:#1d1b33;box-shadow:inset 0 0 0 2px var(--line)}.d.on i{background:var(--pink)}.d.on.b i{background:var(--sky)}.d.t i{outline:3px solid var(--but)}
+.cta{margin-top:12px;text-align:right;color:var(--mint);font-size:20px}
+.plan .lv{display:flex;justify-content:space-between;font-size:20px}.xp{height:16px;background:#1d1b33;margin:8px 0;box-shadow:inset 0 0 0 2px var(--line)}.xp u{display:block;height:100%;width:17%;background:var(--lav)}
+.vs{display:block;text-align:center;font-family:'Press Start 2P',monospace;font-size:10px;padding:14px;background:linear-gradient(90deg,var(--mint) 50%,var(--sky) 50%);color:#1d1b33;margin:4px 4px 24px;box-shadow:0 -4px 0 0 #1d1b33,0 4px 0 0 #1d1b33,-4px 0 0 0 #1d1b33,4px 0 0 0 #1d1b33}
+.sect{font-family:'Press Start 2P',monospace;font-size:9px;color:var(--pink);margin:0 4px 14px}
+.it{padding:12px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center}.it small{opacity:.7;font-size:18px}.chip{font-family:'Press Start 2P',monospace;font-size:8px;color:#1d1b33;background:var(--but);padding:6px}
+</style></head><body><div class="app">
+<div class="top"><h1>MIS<br>ENTRENOS</h1><div class="btn">+ NUEVO</div></div>
+<div class="px card"><h2>ÚLTIMOS 7 DÍAS <span>▶</span></h2>
+<div class="hud"><div class="hr"><span>Sesiones</span><div class="hb"><u style="--c:var(--mint);width:80%"></u></div><b>4/5</b></div>
+<div class="hr"><span>Series</span><div class="hb"><u style="--c:var(--pink);width:62%"></u></div><b>38</b></div>
+<div class="hr"><span>Volumen</span><div class="hb"><u style="--c:var(--sky);width:74%"></u></div><b>12t</b></div></div>
+<div class="days"><div class="d on">L<i></i></div><div class="d">M<i></i></div><div class="d on b">X<i></i></div><div class="d on">J<i></i></div><div class="d">V<i></i></div><div class="d on">S<i></i></div><div class="d t">D<i></i></div></div>
+<div class="cta">RESUMEN Y ESTADÍSTICAS ▶</div></div>
+<div class="px card plan"><h2>PLAN ▶</h2><div class="lv"><span>Hyrox + Fuerza</span><span>SEM 1/6</span></div><div class="xp"><u></u></div><div style="font-size:20px">Siguiente: <b style="color:var(--mint)">Torso</b></div></div>
+<a class="vs">COMPARAR ▶ VS</a>
+<div class="sect">TUS ENTRENOS</div>
+<div class="px it"><div><div class="pt" style="font-size:10px;margin-bottom:6px">Hyrox · Estaciones</div><small>ayer · 9 ejercicios · 1h 12m</small></div><span class="chip">PR</span></div>
+<div class="px it"><div><div class="pt" style="font-size:10px;margin-bottom:6px">Piernas</div><small>vie 18 · 7 ejercicios · 58m</small></div></div>
+<div class="px it"><div><div class="pt" style="font-size:10px;margin-bottom:6px">Torso</div><small>mié 16 · 6 ejercicios · 49m</small></div></div>
+</div></body></html>

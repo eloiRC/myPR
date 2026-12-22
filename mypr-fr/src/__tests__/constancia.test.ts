@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
-  nivelDeSeries, construirCalendario, construirSemana, etiquetaCelda, etiquetaRacha, diasEntrenados, segmentosEncendidos,
-  lunesDe, diaSemanaLunes, diaCorto, leerModoCalendario, guardarModoCalendario, CLAVE_MODO_CALENDARIO, celdaDe,
+  nivelDeSeries, etiquetaCelda, etiquetaRacha, diasEntrenados, segmentosEncendidos,
+  lunesDe, diaSemanaLunes, diaCorto, celdaDe,
+  ultimosDias, totalesCeldas, ultimoDiaEntrenado, formatoToneladas, sumarDias,
+  ventanaSinInfo, textoPieSemana, textoUltimoEntreno, textoComparar,
 } from '../utils/constancia';
 
 const HOY = '2026-12-16'; // miércoles
@@ -21,54 +23,9 @@ describe('semana y calendario', () => {
     expect(lunesDe('2026-12-14')).toBe('2026-12-14');
   });
 
-  it('calendario: 84 celdas, empieza en lunes 11 semanas antes y termina en el domingo de esta semana', () => {
-    const c = construirCalendario({ hoy: HOY, dias: [] });
-    expect(c).toHaveLength(84);
-    expect(c[0].fecha).toBe('2026-09-28');
-    expect(c[0].fila).toBe(0);
-    expect(c[83].fecha).toBe('2026-12-20');
-    expect(c[83].fila).toBe(6);
-    expect(c[83].col).toBe(11);
-    // índice = columna * 7 + fila
-    expect(c[7 * 5 + 2].fecha).toBe('2026-11-04');
-  });
-
-  it('marca hoy y futuros y vuelca los datos', () => {
-    const c = construirCalendario({ hoy: HOY, dias: [{ fecha: '2026-12-15', entrenos: 2, series: 14, cargaTotal: 9000 }] });
-    expect(c.filter((x) => x.hoy).map((x) => x.fecha)).toEqual([HOY]);
-    expect(c.filter((x) => x.futuro).map((x) => x.fecha)).toEqual(['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20']);
-    const d = c.find((x) => x.fecha === '2026-12-15')!;
-    expect([d.entrenos, d.series, d.nivel]).toEqual([2, 14, 3]);
-  });
-
-  it('hoy en domingo: la semana termina hoy y no hay futuros', () => {
-    const c = construirCalendario({ hoy: '2026-12-20', dias: [] });
-    expect(c[83].fecha).toBe('2026-12-20');
-    expect(c.some((x) => x.futuro)).toBe(false);
-  });
-
-  it('hoy en lunes: solo hoy es no futuro de la última columna', () => {
-    const c = construirCalendario({ hoy: '2026-12-14', dias: [] });
-    expect(c.slice(77).filter((x) => !x.futuro).map((x) => x.fecha)).toEqual(['2026-12-14']);
-  });
-
-  it('cruza el año', () => {
-    const c = construirCalendario({ hoy: '2027-01-03', dias: [] });
-    expect(c[0].fecha).toBe('2026-10-12');
-    expect(c[83].fecha).toBe('2027-01-03');
-  });
-
-  it('tira semanal: lunes a domingo de la semana actual', () => {
-    const s = construirSemana({ hoy: HOY, dias: [{ fecha: '2026-12-14', entrenos: 1, series: 20, cargaTotal: 1 }, { fecha: '2026-12-13', entrenos: 1, series: 5, cargaTotal: 1 }] });
-    expect(s.map((x) => x.fecha)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20']);
-    expect(s[0].nivel).toBe(4);
-    expect(s[2].hoy).toBe(true);
-    expect(s.map((x) => x.futuro)).toEqual([false, false, false, true, true, true, true]);
-  });
-
   it('días entrenados y transcurridos', () => {
-    const c = construirCalendario({ hoy: HOY, dias: [{ fecha: HOY, entrenos: 1, series: 3, cargaTotal: 1 }, { fecha: '2026-10-01', entrenos: 1, series: 3, cargaTotal: 1 }] });
-    expect(diasEntrenados(c)).toEqual({ entrenados: 2, transcurridos: 80 });
+    const c = ultimosDias([{ fecha: HOY, entrenos: 1, series: 3, cargaTotal: 1 }, { fecha: '2026-12-12', entrenos: 1, series: 3, cargaTotal: 1 }], HOY);
+    expect(diasEntrenados(c)).toEqual({ entrenados: 2, transcurridos: 7 });
   });
 });
 
@@ -101,14 +58,101 @@ describe('barras LED', () => {
   });
 });
 
-describe('modo del calendario', () => {
-  beforeEach(() => localStorage.clear());
-  it('por defecto detallada; se guarda y se lee', () => {
-    expect(leerModoCalendario()).toBe('detallada');
-    guardarModoCalendario('color');
-    expect(localStorage.getItem(CLAVE_MODO_CALENDARIO)).toBe('color');
-    expect(leerModoCalendario()).toBe('color');
-    localStorage.setItem(CLAVE_MODO_CALENDARIO, 'basura');
-    expect(leerModoCalendario()).toBe('detallada');
+describe('ultimosDias (portada: últimos 7 días)', () => {
+  const dias = [
+    { fecha: '2026-12-14', entrenos: 1, series: 14, cargaTotal: 5000 },
+    { fecha: '2026-12-16', entrenos: 2, series: 20, cargaTotal: 8400 },
+    { fecha: '2026-12-09', entrenos: 1, series: 9, cargaTotal: 999 }, // fuera de la ventana
+  ];
+
+  it('siete días que terminan en hoy, del más antiguo al más reciente', () => {
+    const c = ultimosDias(dias, '2026-12-16');
+    expect(c).toHaveLength(7);
+    expect(c[0].fecha).toBe('2026-12-10');
+    expect(c[6].fecha).toBe('2026-12-16');
+    expect(c[6].hoy).toBe(true);
+    expect(c.filter((x) => x.hoy)).toHaveLength(1);
+    expect(c.some((x) => x.futuro)).toBe(false);
+  });
+
+  it('hoy queda a la derecha cualquier día de la semana', () => {
+    for (let i = 0; i < 7; i++) {
+      const hoy = sumarDias('2026-12-14', i); // lunes a domingo
+      const c = ultimosDias([], hoy);
+      expect(c[6].fecha).toBe(hoy);
+      expect(c[6].hoy).toBe(true);
+      expect(diaSemanaLunes(c[6].fecha)).toBe(i);
+    }
+  });
+
+  it('cruza el cambio de mes y de año', () => {
+    const c = ultimosDias([], '2027-01-02');
+    expect(c[0].fecha).toBe('2026-12-27');
+  });
+
+  it('instantánea de hace 3 días: la ventana avanza a hoy y los días sin información quedan apagados', () => {
+    const c = ultimosDias(dias, '2026-12-19', 7, '2026-12-16');
+    expect(c.map((x) => x.fecha)[0]).toBe('2026-12-13');
+    expect(c[6].fecha).toBe('2026-12-19');
+    expect(c.filter((x) => x.sinDatos).map((x) => x.fecha)).toEqual(['2026-12-17', '2026-12-18', '2026-12-19']);
+    expect(etiquetaCelda(c[6])).toBe('sáb 19 dic (hoy): sin datos');
+    expect(totalesCeldas(c).sesiones).toBe(3);
+  });
+
+  it('totales: sesiones, series y volumen en toneladas', () => {
+    const t = totalesCeldas(ultimosDias(dias, '2026-12-16'));
+    expect(t).toEqual({ sesiones: 3, series: 34, volumenT: 13.4 });
+    expect(formatoToneladas(t.volumenT)).toBe('13,4');
+    expect(formatoToneladas(0)).toBe('0,0');
+  });
+
+  it('último día entrenado', () => {
+    expect(ultimoDiaEntrenado(dias, '2026-12-16')).toBe('2026-12-16');
+    expect(ultimoDiaEntrenado(dias, '2026-12-15')).toBe('2026-12-14');
+    expect(ultimoDiaEntrenado([], '2026-12-16')).toBeNull();
+  });
+});
+
+describe('portada: instantáneas antiguas y textos', () => {
+  const dias = [{ fecha: '2026-12-16', entrenos: 1, series: 10, cargaTotal: 1000 }];
+
+  it('desfase de 6 días: aún hay un día con información; de 7, ninguno', () => {
+    expect(ventanaSinInfo(ultimosDias(dias, '2026-12-22', 7, '2026-12-16'))).toBe(false);
+    expect(ventanaSinInfo(ultimosDias(dias, '2026-12-23', 7, '2026-12-16'))).toBe(true);
+    expect(ventanaSinInfo(ultimosDias(dias, '2026-12-30', 7, '2026-12-16'))).toBe(true);
+    expect(ventanaSinInfo([])).toBe(false);
+  });
+
+  it('cambio de año: las siete fechas son consecutivas', () => {
+    expect(ultimosDias([], '2027-01-03').map((c) => c.fecha)).toEqual(
+      ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);
+  });
+
+  it('año bisiesto: pasa por el 29 de febrero', () => {
+    expect(ultimosDias([], '2028-03-02').map((c) => c.fecha)).toEqual(
+      ['2028-02-25', '2028-02-26', '2028-02-27', '2028-02-28', '2028-02-29', '2028-03-01', '2028-03-02']);
+  });
+
+  it('pie de racha: con y sin récords', () => {
+    expect(textoPieSemana({ actual: 3, minDias: 2 })).toBe('Racha: 3 semanas');
+    expect(textoPieSemana({ actual: 1, minDias: 2 }, 0)).toBe('Racha: 1 semana');
+    expect(textoPieSemana({ actual: 0, minDias: 2 })).toBe('');
+    expect(textoPieSemana({ actual: 0, minDias: 2 }, 2)).toBe('2 récords');
+    expect(textoPieSemana({ actual: 3, minDias: 2 }, 1)).toBe('Racha: 3 semanas · 1 récord');
+    expect(textoPieSemana({ actual: 3, minDias: 2 }, 4)).toBe('Racha: 3 semanas · 4 récords');
+  });
+
+  it('último entreno: siempre un texto cierto', () => {
+    expect(textoUltimoEntreno('2026-12-04')).toBe('Último entreno: vie 4 dic');
+    expect(textoUltimoEntreno(null)).toBe('Sin entrenos en las últimas 12 semanas');
+  });
+
+  it('texto de la tarjeta Comparar', () => {
+    expect(textoComparar({ activas: 0, porConfirmar: 0 })).toBe('Tus semanas frente a las de otra persona');
+    expect(textoComparar({ activas: 1, porConfirmar: 0, apodo: 'Marta' })).toBe('Con Marta');
+    expect(textoComparar({ activas: 1, porConfirmar: 0, apodo: ' ' })).toBe('Con 1 persona');
+    expect(textoComparar({ activas: 3, porConfirmar: 0, apodo: 'Marta' })).toBe('Con 3 personas');
+    expect(textoComparar({ activas: 1, porConfirmar: 1, apodo: 'Marta' })).toBe('Marta ha usado tu código');
+    expect(textoComparar({ activas: 0, porConfirmar: 1 })).toBe('Una persona ha usado tu código');
   });
 });

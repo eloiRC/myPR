@@ -85,10 +85,10 @@ export const useAuthStore = defineStore('auth', () => {
         localStorage.removeItem('userId');
         localStorage.removeItem('exp');
         // Datos ligados al usuario que no deben pasar a otra cuenta en este dispositivo:
-        // ajustes del temporizador (y su migración pendiente), chats del entrenador y vista por entreno
+        // ajustes del temporizador (y su migración pendiente), chats del entrenador, vista por entreno y copias de Estadísticas
         try {
             Object.keys(localStorage)
-                .filter(k => k.startsWith('mypr_rest_timer_') || k.startsWith('mypr_coach_') || k.startsWith('chatHistory') || k.startsWith('isFirstMessage') || k.startsWith('mypr_entreno_vista:') || k.startsWith('mypr_entreno_abierto:') || k.startsWith('mypr_entreno_marcas:'))
+                .filter(k => k.startsWith('mypr_rest_timer_') || k.startsWith('mypr_coach_') || k.startsWith('chatHistory') || k.startsWith('isFirstMessage') || k.startsWith('mypr_entreno_vista:') || k.startsWith('mypr_entreno_abierto:') || k.startsWith('mypr_entreno_marcas:') || k.startsWith('mypr_estadisticas:'))
                 .forEach(k => localStorage.removeItem(k));
         } catch { /* sin almacenamiento disponible */ }
         // Opcional: router.push('/login');

@@ -177,8 +177,13 @@ function planificarBase(ops: Operacion[], nueva: Operacion, mapa: MapaIds, ahora
       if (prev) {
         plan.anadir = null;
         // Solo se anula si el primer toggle nunca salió; si pudo aplicarse, el valor final se manda igualmente
-        if (prev.previa !== undefined && nueva.completada === prev.previa && nuncaEnviada(prev)) plan.borrar.push(prev.seq!);
-        else plan.poner.push({ ...prev, completada: nueva.completada, ...(nueva.rir !== undefined ? { rir: nueva.rir } : {}) });
+        if (prev.completada && !nueva.completada && prev.previa === false && nuncaEnviada(prev)) plan.borrar.push(prev.seq!);
+        else {
+          // La hora de la última marca gana; desmarcar la elimina (marcar, desmarcar y marcar deja la hora del último marcar)
+          const { fetaEl: _antigua, ...resto } = prev;
+          const fetaEl = nueva.completada ? (nueva.fetaEl ?? prev.fetaEl) : undefined;
+          plan.poner.push({ ...resto, completada: nueva.completada, ...(nueva.rir !== undefined ? { rir: nueva.rir } : {}), ...(fetaEl !== undefined ? { fetaEl } : {}) });
+        }
         return plan;
       }
       const alta = ops.find(o => altaDeSerie(o, nueva.serieId, c));

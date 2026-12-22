@@ -40,6 +40,15 @@
   --cal-3: #A0C22E;
   --cal-4: #C8F23A;
 
+  /* Comparar (excepción documentada, solo en /comparar): lima = tú, azul = la otra persona. Entre sí contrastan 2,1:1 (< 3:1),
+     así que el color nunca es la única señal: círculo y trazo continuo frente a rombo, trazo discontinuo y trama.
+     Contraste del texto: lima 13,4:1 sobre n1 y azul 6,4:1; --on-cmp sobre lima 14,7:1 y sobre azul 7,0:1. */
+  --cmp-yo: #C8F23A;
+  --cmp-yo-area: rgba(200, 242, 58, 0.20);
+  --cmp-otro: #5B9DFF;
+  --cmp-otro-area: rgba(91, 157, 255, 0.22);
+  --on-cmp: #0E1014;
+
   /* Alias semánticos (los usan las pantallas existentes) */
   --bg-primary: var(--n0);
   --bg-secondary: var(--n1);

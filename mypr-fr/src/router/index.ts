@@ -7,24 +7,11 @@ import Ejercicios from '../views/Ejercicios.vue';
 import DetalleEjercicio from '../views/DetalleEjercicio.vue';
 import User from '../views/User.vue';
 import Plan from '../views/Plan.vue';
+import Estadisticas from '../views/Estadisticas.vue';
+import Comparar from '../views/Comparar.vue';
 import NoEncontrado from '../views/NoEncontrado.vue';
 import { tituloDocumento } from '../utils/titulo';
-import { useAuthStore } from '../stores/auth'; // Importar el store
-import { asegurarOffline, SIN_ID } from '../composables/useOffline';
-
-// Función para verificar si el usuario está autenticado usando Pinia
-const requireAuth = async (_to: any, _from: any, next: any) => {
-    const authStore = useAuthStore(); // Usar el store aquí dentro
-    if (!authStore.isAuthenticated) {
-        next('/login');
-    } else {
-        // Capa offline: una cola por usuario (tras login o restaurar sesión); si estaba en pausa por un 401 se reanuda
-        // Con tope: si la cola tarda (IndexedDB bloqueada…) la navegación sigue; las vistas leen la cola cuando exista
-        const uid = authStore.userId ?? authStore.userInfo?.UserId ?? SIN_ID;
-        await Promise.race([asegurarOffline(uid).catch(() => null), new Promise(r => setTimeout(r, 6000))]);
-        next();
-    }
-};
+import { requireAuth } from './guard';
 
 const router = createRouter({
     history: createWebHistory(),
@@ -81,6 +68,22 @@ const router = createRouter({
             name: 'plan',
             meta: { title: 'Plan' },
             component: Plan,
+            beforeEnter: requireAuth
+        },
+        {
+            // Sin entrada en la barra inferior (activa «Entrenos»): se llega desde la tarjeta «Últimos 7 días» de la portada. El rango va en la URL (?r= o ?desde=&hasta=)
+            path: '/estadisticas',
+            name: 'estadisticas',
+            meta: { title: 'Estadísticas' },
+            component: Estadisticas,
+            beforeEnter: requireAuth
+        },
+        {
+            // La persona elegida va en memoria, no en la URL
+            path: '/comparar',
+            name: 'comparar',
+            meta: { title: 'Comparar' },
+            component: Comparar,
             beforeEnter: requireAuth
         },
         {

@@ -139,11 +139,12 @@ export function crearEjecutorCola(cola: ColaOffline, entrenoId: number): Ejecuto
       haptico.hecha();
       tras = s.SerieId;
       // Hora real de la marca (la de la orden nativa si la hay) para el tiempo total del entreno
-      registrarMarca(det.entreno.EntrenoId, Math.floor((tsMs ?? Date.now()) / 1000));
+      const instanteMs = tsMs ?? Date.now();
+      registrarMarca(det.entreno.EntrenoId, Math.floor(instanteMs / 1000));
       const info = infoTrasHecha(det.series, s.SerieId, (id) => id === s.SerieId || esHecha(id), entrenoId, ejercicioDe);
       // Sin descanso tras la última serie: la notificación avisa «Entreno completado»
       if (info.proxima) restTimer.iniciarAuto(s, ejercicioDe(s.ExerciciId), info);
-      await cola.encolar({ kind: 'marcarSerieCompletada', serieId: s.SerieId, entrenoId: det.entreno.EntrenoId, completada: true, previa: false });
+      await cola.encolar({ kind: 'marcarSerieCompletada', serieId: s.SerieId, entrenoId: det.entreno.EntrenoId, completada: true, previa: false, fetaEl: instanteMs });
     },
     async proxima() {
       const { det, ejercicioDe, esHecha } = await leer();

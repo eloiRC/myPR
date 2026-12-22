@@ -20,6 +20,11 @@ colors:
   on-red: "#0E1014"
   judge-white: "#F2F4F8"
   seg-off: "#232733"
+  cmp-yo: "#C8F23A"
+  cmp-yo-area: "rgba(200, 242, 58, 0.20)"
+  cmp-otro: "#5B9DFF"
+  cmp-otro-area: "rgba(91, 157, 255, 0.22)"
+  on-cmp: "#0E1014"
 typography:
   display:
     fontFamily: "'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif"
@@ -197,7 +202,7 @@ Una carcasa de neutros fríos de pizarra con ligero tinte azul y tres señales (
 
 **The Nine Steps Rule.** Los neutros salen solo de `n0`..`n8`. Un gris que no está en la escala es un defecto.
 
-**The Grey Data Rule.** Los datos de las gráficas se dibujan en `n7` y los récords en tinta de jueces; el lima no pinta datos porque no son accionables. Chart.js necesita literales: `src/utils/chartTheme.ts` los repite con un comentario que nombra el token de cada uno.
+**The Grey Data Rule.** Los datos de las gráficas se dibujan en `n7` y los récords en tinta de jueces; el lima no pinta datos porque no son accionables. Chart.js necesita literales: `src/utils/chartTheme.ts` los repite con un comentario que nombra el token de cada uno. **Única excepción: la página Comparar** (ver «Comparar (excepción de color)»).
 
 **The Contrast Rule.** Todo texto cumple 4,5:1 (sobre `n0`: `n8` 17,3:1, `n7` 9,3:1, `n6` 6,6:1, lima 14,7:1, coral 7,5:1; sobre `n1`: `n8` 15,8:1, `n7` 8,5:1, `n6` 6,0:1; carbón sobre lima 14,7:1) y los límites de controles 3:1 (`n5` sobre `n1` 3,9:1). `n6` baja a 4,6:1 sobre `n3`: no usar `n6` sobre fondos más claros que `n3`.
 
@@ -294,8 +299,12 @@ Tres pilotos circulares: apagados en `n2` con aro `n5`, encendidos en tinta de j
 ### State Vocabulary
 Un vocabulario de estado fijo para cada serie: **pendiente** (aro `n5` vacío), **en curso** (luz y borde lima), **hecha** (disco de tinta con check, cifras atenuadas a `n7`; en tarjetas, etiqueta «HECHA»), **PR** (etiqueta con contorno de tinta de jueces). La tira del marcador repite el código: `n3` pendiente, lima en curso (celda de 10 px), tinta hecha (6 px). Además es la navegación del entreno: la banda es fija arriba, tocar o arrastrar sobre la tira lleva a esa serie (scroll en lista, tarjeta en tarjetas), un cursor más alto marca la que se está viendo, los tramos de distinto ejercicio se separan con un hueco y una etiqueta con el nombre acompaña al dedo. El descanso ocupa la segunda lectura de la banda (toca para iniciar o pausar; −15/+15/cerrar cuelgan bajo la banda sin empujar el contenido) y el tiempo de sesión se consulta en Datos del entreno. Ambos relojes sobreviven a recargar la página.
 
-### Constancia (portada)
-Bajo el título de Entrenos: tres marcadores de dígitos (racha en semanas, entrenos del mes, récords de 30 días: ejercicios cuya marca máxima vigente se alcanzó por primera vez en los últimos 30 días, uno por ejercicio; repetir una marca ya lograda no suma), la tira de la semana (lunes a domingo, hoy con marco lima), el calendario de 12 semanas y cinco barras LED de series por grupo (una serie cuenta en cada grupo de su ejercicio; el total del encabezado cuenta series distintas; la mayor en `n8`, el resto en `n7`). El calendario tiene dos vistas guardadas en `mypr_calendario_modo`: **Detallada** (por defecto; celda hundida con 0 a 4 barras en el tono de su nivel) y **Solo color** (celda lisa, como GitHub). Niveles por series del día: 0 / 1 a 6 / 7 a 12 / 13 a 18 / 19 o más. Rampa lima `--cal-0..4` (luminosidad creciente, mismo tono que `--led-amber`); contraste de cada paso contra la tarjeta `n1`:
+### Constancia (portada y Estadísticas)
+La portada de Entrenos abre con **Últimos 7 días** (`UltimosSieteDias.vue`): hoy y los 6 días anteriores, hoy siempre a la derecha con marco lima de 2 px; cada día son 4 barras encendidas en `n7` según su nivel; debajo, sesiones, series y volumen en toneladas con `SegDisplay`, y el pie «Racha: N semanas» (más «· N récords» si llega). Toda la tarjeta es un enlace a `/estadisticas` con una sola parada de tabulador (el título lleva el `RouterLink` y su `::after` cubre la tarjeta). Debajo van las tarjetas **Plan** y **Comparar** (esta solo si el resumen trae el campo `comparar`) y la lista de entrenos.
+
+La página **Estadísticas** (`/estadisticas`, 30 días por defecto) reúne lo que antes estaba en la portada, gobernado por un solo selector de rango (7 d, 30 d, 90 d, 1 año, todo o fechas a mano): cifras del rango frente al período anterior, el calendario de constancia, los récords, el reparto por grupo muscular (cinco barras LED de series o volumen; una serie cuenta en cada grupo de su ejercicio; la mayor en `n8`, el resto en `n7`) y, al final, la Revisión semanal del entrenador. La racha (semanas seguidas, de lunes a domingo, con 2 o más días de entreno; la actual y la mejor son de todo el historial y no cambian con el rango) se lee en el propio calendario y en el pie de Últimos 7 días; los antiguos tres marcadores de dígitos se eliminaron.
+
+El **calendario** (`CalendarioConstancia.vue`) tiene una única vista, **solo color** (celda lisa, como GitHub; ya no existe la vista «Detallada» ni la preferencia `mypr_calendario_modo`), con tantas semanas como pida el rango: 12 columnas hasta 12 semanas, repartidas hasta 16, celdas fijas de 14 px con desplazamiento hasta 53 semanas y, más allá, un año natural por vista con «Año anterior» y «Año siguiente» de 44 px. Los días fuera del rango se atenúan y lo dicen en su etiqueta. Niveles por series del día: 0 / 1 a 6 / 7 a 12 / 13 a 18 / 19 o más. Rampa lima `--cal-0..4` (luminosidad creciente, mismo tono que `--led-amber`); contraste de cada paso contra la tarjeta `n1`:
 
 | Token | Valor | Contraste vs `n1` |
 |---|---|---|
@@ -305,7 +314,22 @@ Bajo el título de Entrenos: tres marcadores de dígitos (racha en semanas, entr
 | `--cal-3` | `#A0C22E` | 8,5:1 |
 | `--cal-4` | `#C8F23A` | 13,4:1 |
 
-Entre pasos contiguos la relación es de ~1,5:1 (con 5 pasos entre 3,6 y 13,4 no cabe 3:1), por eso el nivel se repite en las barras (Detallada), en la etiqueta de cada celda («mié 16 dic: 14 series, nivel 3») y en la tabla alternativa. Rejilla con foco itinerante (flechas, Inicio y Fin), lectura en dígitos con día anterior y siguiente de 44 px, entrada escalonada solo con `prefers-reduced-motion: no-preference`.
+Entre pasos contiguos la relación es de ~1,5:1 (con 5 pasos entre 3,6 y 13,4 no cabe 3:1), por eso el nivel se repite en la etiqueta de cada celda («mié 16 dic: 14 series, nivel 3») y en la tabla alternativa («Ver tabla», la vía táctil cómoda cuando las celdas son menores de 44 px). Rejilla con foco itinerante (flechas, Inicio y Fin), lectura en dígitos con día anterior y siguiente de 44 px, entrada escalonada solo con `prefers-reduced-motion: no-preference`.
+
+### Comparar (excepción de color)
+La página `/comparar` es la **única** donde el lima pinta datos y donde existe un segundo color de datos. Vive aislada en `styles/comparar.css` (clases `cmp-*`, importada solo por `views/Comparar.vue`):
+
+| Token | Valor | Significa | Contraste |
+|---|---|---|---|
+| `--cmp-yo` | `#C8F23A` | **tú** (el mismo lima de la app) | 13,4:1 sobre `n1` |
+| `--cmp-yo-area` | `rgba(200, 242, 58, 0.20)` | relleno de áreas; la información está en el trazo | |
+| `--cmp-otro` | `#5B9DFF` | **la otra persona**, siempre con trama | 6,4:1 sobre `n1`; 4,9:1 sobre `n3` |
+| `--cmp-otro-area` | `rgba(91, 157, 255, 0.22)` | relleno de áreas | |
+| `--on-cmp` | `#0E1014` | texto sobre lima (14,7:1) o azul (7,0:1) | |
+
+Entre sí lima y azul contrastan 2,1:1 (< 3:1), así que **el color nunca es la única señal**: tú = círculo ●, trazo continuo de 2,5 px y relleno liso; la otra persona = rombo ◆, trazo discontinuo `6 4` y relleno con trama diagonal (`repeating-linear-gradient` de cortes duros o `<pattern>` en el radar); además, el texto «Tú» o el apodo. En `forced-colors: active` los trazos pasan a `CanvasText` y se distinguen por continuo o discontinuo y por la marca. Para que el lima signifique solo «tú», los controles activos de la vista comparada (botón principal, selector de rango con `tono="tinta"`) usan tinta `n8` y el foco `judge-white`. Coral solo para terminar una conexión y para errores; nada de «pierdes», calaveras ni medallas de último puesto (se nombra a quien va por delante).
+
+**Comparación con consentimiento** (ver PRODUCT.md): código de invitación, aceptación y confirmación de identidad; solo agregados por semanas cerradas; nada de la otra persona se guarda en el dispositivo. El radar es SVG propio (`RadarZonas.vue`, geometría en `utils/radar.ts`), con resumen en `role="img"` y tabla equivalente en «Ver tabla».
 
 ### Bottom Sheet
 Sustituye a todos los modales. Sube desde abajo (0.28s, `cubic-bezier(0.22, 1, 0.36, 1)`) sobre un fondo `--scrim` (`rgba(0, 0, 0, 0.65)`, negro translúcido); chapa `n1`, junta superior, esquinas de 4 px solo arriba, asa de 4 px en `n4`, título condensado y botón de cierre de 44 px. Se cierra con el fondo, Escape o el botón y devuelve el foco. Alto automático o casi completo para el chat.
@@ -330,7 +354,8 @@ Las series se reordenan manteniendo pulsado 450 ms sin moverse más de 10 px; mo
 ### Don't:
 - **Don't** usar halos, `text-shadow`, sombras de color ni degradados; una señal encendida es un relleno plano.
 - **Don't** redondear más de 6 px un contenedor ni usar formas de píldora; solo los pilotos son círculos.
-- **Don't** usar el lima para datos, decoración o estado "hecha"; ni la tinta de jueces como color de texto general.
+- **Don't** usar el lima para datos, decoración o estado "hecha"; ni la tinta de jueces como color de texto general. Única excepción: la página Comparar, donde lima = tú y azul con trama = la otra persona.
+- **Don't** usar el azul `--cmp-otro` ni las tramas fuera de `/comparar`, ni usar uno de los dos colores de Comparar sin su forma (círculo/rombo, continuo/discontinuo, liso/trama).
 - **Don't** abrir modales centrados.
 - **Don't** usar emojis como iconos ni imágenes de ejercicios.
 - **Don't** añadir un botón de mover para reordenar; se reordena con pulsación larga.

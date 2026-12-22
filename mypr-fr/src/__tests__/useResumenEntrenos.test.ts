@@ -56,3 +56,46 @@ describe('useResumenEntrenos', () => {
     expect(r.resumen.value?.hoy).toBe('2026-12-17');
   });
 });
+
+describe('Comparar en la instantánea: nada de la otra persona en el dispositivo', () => {
+  const conComparar = (hoy: string) => ({ ...resumen(hoy), comparar: { activas: 1, porConfirmar: 1, apodo: 'Marta' } });
+
+  it('resumenParaGuardar quita el apodo y conserva los contadores', async () => {
+    const { resumenParaGuardar } = await import('../utils/constancia');
+    const g = resumenParaGuardar(conComparar('2026-12-16') as any);
+    expect(g.comparar).toEqual({ activas: 1, porConfirmar: 1 });
+    expect(JSON.stringify(g)).not.toContain('Marta');
+    expect(resumenParaGuardar(resumen('2026-12-16') as any).comparar).toBeUndefined();
+  });
+
+  it('en vivo se enseña el apodo, pero se guarda sin él', async () => {
+    const guardados: unknown[] = [];
+    const cola = { db: { leerSnapshot: async () => null } };
+    vi.resetModules();
+    vi.doMock('../services/api', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }));
+    vi.doMock('../composables/useOffline', () => ({ useOffline: () => ({ cola: { value: cola } }) }));
+    vi.doMock('../offline/glue', () => ({
+      esFalloDeRed: () => false,
+      refrescarLectura: async (_c: unknown, fn: () => Promise<{ datos: unknown }>) => { guardados.push((await fn()).datos); },
+    }));
+    const { useResumenEntrenos: uso } = await import('../composables/useResumenEntrenos');
+    apiFetch.mockResolvedValue(conComparar('2026-12-16'));
+    const r = uso();
+    await r.cargar();
+    expect(r.resumen.value?.comparar?.apodo).toBe('Marta');
+    expect(JSON.stringify(guardados)).not.toContain('Marta');
+    expect((guardados[0] as any).comparar).toEqual({ activas: 1, porConfirmar: 1 });
+  });
+
+  it('una copia antigua con apodo se lee sin él', async () => {
+    const cola = { db: { leerSnapshot: async () => ({ resumen: conComparar('2026-12-16') }) } };
+    vi.resetModules();
+    vi.doMock('../services/api', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }));
+    vi.doMock('../composables/useOffline', () => ({ useOffline: () => ({ cola: { value: cola } }) }));
+    vi.doMock('../offline/glue', () => ({ esFalloDeRed: () => true, refrescarLectura: async () => { throw new Error('sin red'); } }));
+    const { useResumenEntrenos: uso } = await import('../composables/useResumenEntrenos');
+    const r = uso();
+    await r.cargar();
+    expect(r.resumen.value?.comparar).toEqual({ activas: 1, porConfirmar: 1 });
+  });
+});

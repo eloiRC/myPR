@@ -37,7 +37,8 @@ El entrenador IA actúa dentro del entreno: añade, edita y borra series con her
 
 - Frontend: Vue 3 + TypeScript + Vite, PWA. Backend: Cloudflare Worker (Hono) + D1 (Europa) + Queues. IA: Claude Haiku 5.5 (GPT-6 Luna preparado).
 - Idioma: español.
-- Datos: entrenos, series (kg, reps, carga, PR, hecha, descanso), ejercicios del usuario con grupos musculares, memoria del entrenador.
+- Datos: entrenos, series (kg, reps, carga, PR, hecha, hora real en que se marcó, descanso), ejercicios del usuario con grupos musculares, memoria del entrenador.
+- **Comparar con otra persona, solo con consentimiento de las dos**: no hay buscador ni lista de usuarios; se conecta quien recibe un código por fuera de la app (crear el código y aceptarlo son los dos consentimientos, y quien invitó confirma quién es). Solo se comparten agregados por semanas cerradas (constancia, sesiones y series, duración redondeada, series por zona del cuerpo y, si las dos personas lo permiten, la mejor marca en ejercicios que hacen las dos); nunca correo, notas, días u horas concretos, kilos totales ni nada del entrenador IA. Cualquiera de las dos puede cortar al momento, sin aviso a la otra. Nada de la otra persona se guarda en el dispositivo.
 - Gráficas con Chart.js.
 - Biblioteca de ejercicios con imágenes: aparcada (sin imágenes de ejercicios por ahora).
 - Garmin/Strava: eliminado, no vuelve a corto plazo.
@@ -62,9 +63,10 @@ El entrenador IA actúa dentro del entreno: añade, edita y borra series con her
 
 1. **Registrar en segundos.** Cada acción frecuente (añadir, repetir, marcar hecha) cabe en un toque o dos con el pulgar.
 2. **El entreno manda.** La pantalla del entreno es el centro; el chat y las estadísticas la sirven, no compiten con ella.
-3. **El récord se celebra.** Un PR es el momento emocional de la app y se nota.
+3. **El récord se celebra.** Un PR es el momento emocional de la app y se nota. Comparar nunca humilla: se nombra a quien va por delante, jamás a quien va por detrás.
 4. **Nada se pierde.** Respuestas del entrenador, series y posición se conservan aunque se cierre la app o se pierda la cobertura.
-5. **Claridad antes que adorno.** Lectura rápida bajo luz de gimnasio y con prisa.
+5. **Tus datos son tuyos.** Nadie ve nada de otra cuenta sin un código y dos consentimientos; lo que se comparte se dice antes de crear o aceptar el código y se puede dejar de compartir cuando se quiera.
+6. **Claridad antes que adorno.** Lectura rápida bajo luz de gimnasio y con prisa.
 
 ## Accessibility & Inclusion
 

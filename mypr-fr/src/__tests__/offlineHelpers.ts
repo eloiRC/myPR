@@ -99,7 +99,7 @@ export class ServidorFalso implements Transporte {
       return existia ? { message: 'Serie Borrada', deleted: true, cargaTotal: 0 } : { message: 'Serie NO Borrada', deleted: false };
     });
   }
-  marcarSerieCompletada(b: { serieId: number; completada: boolean; rir?: number | null }) {
+  marcarSerieCompletada(b: { serieId: number; completada: boolean; rir?: number | null; fetaEl?: number }) {
     return this.ejecutar('marcarSerieCompletada', b, () => {
       const s = this.series.get(b.serieId);
       if (!s) throw http(404, 'Serie no encontrada');

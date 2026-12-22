@@ -266,3 +266,7 @@
 
 /* El selector de RIR vive dentro de la tarjeta o bajo la fila de la serie (ver RirRapido.vue): no hay capa flotante */
 .detalle-entreno .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* ---- Entreno vacío: crear con el coach ---- */
+.detalle-entreno .vacio { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+.detalle-entreno .crear-con-coach { width: 100%; max-width: 24rem; min-height: 3.5rem; font-size: 1.05rem; gap: 0.5rem; }

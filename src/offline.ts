@@ -24,3 +24,14 @@ export function resolverDataCliente(data: unknown, ahoraSeg: number = Math.floor
   if (seg < ahoraSeg - DATA_CLIENTE_MAX_ATRAS_SEG || seg > ahoraSeg + DATA_CLIENTE_MAX_ADELANTE_SEG) return ahoraSeg;
   return seg;
 }
+
+/**
+ * Hora real (segundos Unix) en que se marcó una serie, enviada por el cliente en milisegundos (o segundos).
+ * Devuelve null si falta o no es válida: número finito dentro de [ahora-7d, ahora+5min] (el mismo margen que la fecha del cliente).
+ */
+export function resolverFetaEl(valor: unknown, ahoraSeg: number = Math.floor(Date.now() / 1000)): number | null {
+  if (typeof valor !== 'number' || !Number.isFinite(valor) || valor <= 0) return null;
+  const seg = Math.floor(valor > 1e11 ? valor / 1000 : valor);
+  if (seg < ahoraSeg - DATA_CLIENTE_MAX_ATRAS_SEG || seg > ahoraSeg + DATA_CLIENTE_MAX_ADELANTE_SEG) return null;
+  return seg;
+}

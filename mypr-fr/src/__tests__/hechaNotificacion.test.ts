@@ -3,6 +3,8 @@ import { proximaSerie, infoTrasHecha } from '../utils/entreno';
 import { canonDe } from '../offline/outbox';
 import { procesarOrden, crearControladorHecha, MAX_EDAD_ORDEN_MS, type EjecutorHecha, type DepsHecha } from '../composables/useHechaNativa';
 import { normalizarOrden } from '../native/descanso';
+import { crearEjecutorCola } from '../composables/useHechaNativa';
+import { entorno, EJERCICIOS } from './offlineHelpers';
 
 const ejercicios: Record<number, { Nom: string; Unitat?: string; UsaPes?: number }> = {
   1: { Nom: 'Press banca' },
@@ -212,5 +214,28 @@ describe('normalizarOrden', () => {
     expect(normalizarOrden({ serieId: -5, entrenoId: 2, ts: 10 })).toEqual({ serieId: -5, entrenoId: 2, ts: 10 });
     expect(normalizarOrden({ serieId: 1 })).toBeNull();
     expect(normalizarOrden(null)).toBeNull();
+  });
+});
+
+describe('crearEjecutorCola: hora real de la marca (fetaEl)', () => {
+  const sembrar = () => entorno({ snapshot: {
+    ejercicios: EJERCICIOS,
+    entrenos: [{ EntrenoId: 7, UserId: 1, Data: 1, CargaTotal: 600, Nom: 'x', Descripcio: null, Puntuacio: null }],
+    series: [{ SerieId: 50, UserId: 1, EntrenoId: 7, ExerciciId: 1, Kg: 60, Reps: 10, Carga: 600, PR: false, Completada: 0, Data: 1 }],
+  } as any });
+  it('la operación lleva el instante de la orden (tsMs)', async () => {
+    const { cola } = await sembrar();
+    await crearEjecutorCola(cola, 7).marcar(50, 1_760_000_000_123);
+    const ops = await cola.operaciones();
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toMatchObject({ kind: 'marcarSerieCompletada', completada: true, fetaEl: 1_760_000_000_123 });
+  });
+  it('sin tsMs usa Date.now()', async () => {
+    const { cola } = await sembrar();
+    const antes = Date.now();
+    await crearEjecutorCola(cola, 7).marcar(50);
+    const f = ((await cola.operaciones())[0] as any).fetaEl as number;
+    expect(f).toBeGreaterThanOrEqual(antes);
+    expect(f).toBeLessThanOrEqual(Date.now());
   });
 });

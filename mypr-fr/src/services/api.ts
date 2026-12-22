@@ -19,8 +19,15 @@ export class ApiError extends Error {
   /** true si la respuesta de error era un JSON de nuestra API (con `message`/`error`); false si viene de un proxy, un portal cautivo o un 404 por defecto */
   readonly esDeApi: boolean;
 
-  constructor(kind: ApiErrorKind, message: string, status: number | null = null, esDeApi = false) {
+  /** Causa estable que envía el Worker (p. ej. 'propio', 'pareja'): las decisiones del cliente no deben depender del texto */
+  readonly motivo: string | null;
+  /** Espera sugerida en segundos (429). Se lee del cuerpo: Retry-After puede no ser legible por CORS desde el APK */
+  readonly reintentarEnSeg: number | null;
+
+  constructor(kind: ApiErrorKind, message: string, status: number | null = null, esDeApi = false, motivo: string | null = null, reintentarEnSeg: number | null = null) {
     super(message);
+    this.motivo = motivo;
+    this.reintentarEnSeg = reintentarEnSeg;
     this.name = 'ApiError';
     this.kind = kind;
     this.status = status;
@@ -109,15 +116,19 @@ export async function apiFetch<T = any>(
   if (!res.ok) {
     let errorMsg: string;
     let esDeApi = false;
+    let motivo: string | null = null;
+    let reintentarEnSeg: number | null = null;
     try {
       const errData = await res.json();
       esDeApi = typeof errData?.message === 'string' || typeof errData?.error === 'string';
       errorMsg = errData.message || errData.error || `Error ${res.status}`;
+      motivo = typeof errData?.motivo === 'string' ? errData.motivo : null;
+      reintentarEnSeg = typeof errData?.reintentarEnSeg === 'number' ? errData.reintentarEnSeg : null;
     } catch {
       errorMsg = (await res.text().catch(() => '')) || `Error ${res.status}`;
     }
     avisarSiNoAutorizado(res, conToken);
-    throw new ApiError(res.status === 401 ? 'auth' : 'http', errorMsg, res.status, esDeApi);
+    throw new ApiError(res.status === 401 ? 'auth' : 'http', errorMsg, res.status, esDeApi, motivo, reintentarEnSeg);
   }
 
   return res.json();

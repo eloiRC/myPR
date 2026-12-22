@@ -6,7 +6,7 @@ import { Dumbbell, ListChecks, UserRound } from 'lucide-vue-next';
 const route = useRoute();
 
 const items = [
-  { to: '/entrenos', label: 'Entrenos', icon: Dumbbell, prefijos: ['/entrenos', '/entreno/'] },
+  { to: '/entrenos', label: 'Entrenos', icon: Dumbbell, prefijos: ['/entrenos', '/entreno/', '/estadisticas', '/comparar', '/plan'] },
   { to: '/ejercicios', label: 'Ejercicios', icon: ListChecks, prefijos: ['/ejercicios', '/ejercicio/'] },
   { to: '/user', label: 'Perfil', icon: UserRound, prefijos: ['/user'] },
 ];

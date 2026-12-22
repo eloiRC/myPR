@@ -1,0 +1,73 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<title>MyPR · Página de entreno · diseño oscuro (como la home)</title>
+<style>
+:root{--bg:#141218;--ink:#E6E0E9;--var:#CAC4D0;--prim:#D0BCFF;--onprim:#381E72;--c1:#2B2930;--c2:#36343B;--c3:#3A2F4D;--pink:#EFB8C8;--onpink:#492532;--mint:#A8DAB5;--onmint:#0A3818;--sky:#A8C7FA;--sun:#FFE08C}
+*{box-sizing:border-box}body{margin:0;background:#0b0a0e;font-family:Figtree,'Google Sans',system-ui,sans-serif;color:var(--ink);display:flex;justify-content:center}
+.app{width:100%;max-width:420px;min-height:100vh;background:var(--bg);padding:0 16px 120px;position:relative}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.bar{display:flex;align-items:center;gap:12px;height:96px;padding:30px 0 0}.ib{width:44px;height:44px;border-radius:50%;background:var(--c2);display:grid;place-items:center;color:var(--prim)}
+h1{flex:1;font-size:32px;font-weight:600;margin:0;letter-spacing:-.5px}
+.card{border-radius:32px;padding:18px 20px;margin-bottom:12px;background:var(--c1)}
+.row{display:flex;justify-content:space-between;align-items:center}.lbl{font-size:14px;font-weight:600;color:var(--var)}
+.hero{display:flex;gap:16px;align-items:center;margin-top:12px}
+.ring{width:96px;height:96px;border-radius:50%;background:conic-gradient(var(--prim) 0 25%,var(--c2) 25% 100%);display:grid;place-items:center;flex:none}.ring div{width:74px;height:74px;border-radius:50%;background:var(--c1);display:grid;place-items:center;text-align:center;line-height:1}.ring b{font-size:26px;font-weight:700}.ring small{display:block;font-size:11px;color:var(--var);margin-top:3px}
+.kv{display:grid;gap:8px;flex:1}.kv div{display:flex;justify-content:space-between;background:var(--c2);border-radius:16px;padding:8px 14px;font-size:14px;color:var(--var)}.kv b{color:var(--ink);font-weight:700}
+.rest{background:var(--c3)}.rest .big{font-size:56px;font-weight:800;letter-spacing:-3px;line-height:1;margin:4px 0 10px}
+.seg{display:flex;gap:6px;margin-bottom:12px}.seg i{flex:1;height:10px;border-radius:99px;background:#ffffff1f}.seg i.f{background:var(--pink)}
+.ctl{display:flex;gap:8px}.p{height:42px;padding:0 18px;border-radius:99px;background:#ffffff18;font-weight:700;display:flex;align-items:center;font-size:14px}.p.main{background:var(--prim);color:var(--onprim);margin-left:auto}
+.tog{display:flex;gap:8px;margin:0 0 12px;align-items:center}.sg{display:flex;flex:1;background:var(--c2);border-radius:99px;padding:4px}.sg button{flex:1;height:40px;border:0;border-radius:99px;background:none;color:var(--var);font:inherit;font-weight:700;font-size:14px}.sg button.on{background:var(--prim);color:var(--onprim)}
+.sq{width:48px;height:48px;border-radius:50%;background:var(--c2);display:grid;place-items:center;color:var(--prim)}
+.car{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:0 16px 4px;scrollbar-width:none}.car::-webkit-scrollbar{display:none}
+.sc{flex:0 0 88%;scroll-snap-align:center;background:var(--c1);border-radius:32px;padding:18px;text-align:center;display:flex;flex-direction:column}
+.name{font-size:22px;font-weight:700;letter-spacing:-.4px;display:inline-flex;align-items:center;gap:6px;justify-content:center}.name svg{width:18px;height:18px;color:var(--prim)}
+.chips{display:flex;gap:6px;justify-content:center;margin:8px 0}.chip{font-size:12px;font-weight:700;padding:3px 12px;border-radius:99px;background:var(--sky);color:#062E6F}.chip.m{background:var(--mint);color:var(--onmint)}
+.nums{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0 8px}.nums div{line-height:.9}.nums b{display:block;font-size:84px;font-weight:800;letter-spacing:-4px}.nums small{font-size:14px;font-weight:700;color:var(--var)}.nums .x{font-size:32px;font-weight:800;color:#6f6a7c;margin-top:-16px}
+.tags{display:flex;gap:6px;justify-content:center;align-items:center;margin-bottom:12px;font-size:13px;color:var(--var);font-weight:600}.tag{background:var(--sun);color:#3B2F00;font-size:11px;font-weight:800;padding:2px 9px;border-radius:99px}.tag.l{background:var(--c2);color:var(--ink)}
+.rir{display:flex;align-items:center;gap:6px;background:#ffffff0f;border-radius:22px;padding:8px 10px;margin-bottom:12px}.rir span{font-size:12px;color:var(--var);font-weight:700;margin-right:2px}.rir b{flex:1;height:38px;border-radius:99px;background:var(--c2);display:grid;place-items:center;font-size:14px}.rir b.sel{background:var(--pink);color:var(--onpink)}
+.acts{display:flex;gap:8px}.hecha{flex:1;height:58px;border:0;border-radius:99px;background:var(--prim);color:var(--onprim);font:inherit;font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center;gap:10px}.sc.done .hecha{background:var(--c2);color:var(--var)}
+.ed{width:58px;height:58px;border-radius:50%;background:var(--c2);display:grid;place-items:center;color:var(--prim)}
+.dots{display:flex;justify-content:center;gap:6px;margin:12px 0 4px}.dots i{width:8px;height:8px;border-radius:99px;background:#4a4650}.dots i.on{width:26px;background:var(--prim)}
+.jump{display:flex;gap:8px;margin:12px 4px 0;align-items:center;font-size:13px;font-weight:700;color:var(--var)}.jump i{width:38px;height:38px;border-radius:50%;background:var(--c2);display:grid;place-items:center;font-style:normal;font-size:14px;color:var(--ink)}.jump i.d{background:var(--mint);color:var(--onmint)}.jump i.c{outline:2.5px solid var(--prim);outline-offset:2px}
+.lista{display:none}.ex{background:var(--c1);border-radius:32px;padding:18px;margin-bottom:12px}.eh{display:flex;align-items:center;gap:12px;margin-bottom:12px}.eh b{font-size:19px;font-weight:700;display:block}.more{margin-left:auto;height:36px;padding:0 14px;border-radius:99px;background:var(--c2);color:var(--prim);font-weight:700;font-size:13px;display:flex;align-items:center}
+.s{display:grid;grid-template-columns:30px 1fr 1fr 48px;gap:8px;align-items:center;margin-bottom:8px;font-weight:600}.n{width:30px;height:30px;border-radius:50%;background:var(--c2);display:grid;place-items:center;font-size:13px;color:var(--var)}.f{background:var(--c2);border-radius:16px;height:46px;display:grid;place-items:center;font-size:17px}.ok{width:48px;height:48px;border-radius:50%;background:var(--c2);display:grid;place-items:center;color:var(--var)}
+.s.d .f{background:#ffffff0d;color:var(--var)}.s.d .ok,.s.d .n{background:var(--mint);color:var(--onmint)}.s.c .f{background:#4A4458;outline:2px solid var(--prim)}.s.c .ok{background:var(--prim);color:var(--onprim)}
+body.lista .car,body.lista .dots,body.lista .jump{display:none}body.lista .lista{display:block}
+.coach{position:fixed;bottom:22px;left:max(16px,calc(50% - 194px));width:60px;height:60px;border-radius:50%;background:var(--pink);color:var(--onpink);display:grid;place-items:center}
+.fab{position:fixed;bottom:22px;right:max(16px,calc(50% - 194px));height:60px;padding:0 22px;border-radius:20px;background:var(--prim);color:var(--onprim);display:flex;align-items:center;gap:10px;font-weight:800}
+</style></head><body><div class="app">
+<div class="bar"><div class="ib"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></div><h1>Torso</h1><div class="ib"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg></div></div>
+<div class="card"><div class="row"><span class="lbl">Dom 21 dic · en curso</span></div><div class="hero"><div class="ring"><div><span><b>2</b><small>de 8 series</small></span></div></div><div class="kv"><div>Tiempo<b>38 min</b></div><div>Volumen<b>1,3 t</b></div><div>Ejercicios<b>1 de 3</b></div></div></div>
+<div class="card rest"><div class="lbl" style="color:#D9C8F5">Descanso</div><div class="big">01:24</div><div class="seg"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i></div><div class="ctl"><span class="p">−15 s</span><span class="p">+15 s</span><span class="p main">Saltar</span></div></div>
+<div class="tog"><div class="sg"><button id="bL">Lista</button><button id="bT" class="on">Tarjetas</button></div><div class="sq"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div>
+
+<div class="car" id="car">
+ <div class="sc"><span class="name">Press banca <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span><div class="chips"><span class="chip">Pecho</span><span class="chip">Tríceps</span></div>
+  <div class="nums"><div><b>82,5</b><small>kg</small></div><span class="x">×</span><div><b>8</b><small>reps</small></div></div>
+  <div class="tags"><span class="tag">PR</span><span class="tag l">RIR 2</span>660 kg en total</div>
+  <div class="rir"><span>RIR</span><b>0</b><b>1</b><b class="sel">2</b><b>3</b><b>4+</b></div>
+  <div class="acts"><button class="hecha"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Hecha</button><div class="ed"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg></div></div></div>
+ <div class="sc"><span class="name">Press banca</span><div class="chips"><span class="chip">Pecho</span></div><div class="nums"><div><b>82,5</b><small>kg</small></div><span class="x">×</span><div><b>8</b><small>reps</small></div></div><div class="tags">Serie 4</div><div class="acts"><button class="hecha">Hecha</button><div class="ed"></div></div></div>
+ <div class="sc"><span class="name">Remo con barra</span><div class="chips"><span class="chip m">Espalda</span></div><div class="nums"><div><b>60</b><small>kg</small></div><span class="x">×</span><div><b>10</b><small>reps</small></div></div><div class="tags">Serie 1</div><div class="acts"><button class="hecha">Hecha</button><div class="ed"></div></div></div>
+</div>
+<div class="dots" id="dots"><i class="on"></i><i></i><i></i></div>
+<div class="jump"><span>Press banca</span><i class="d">1</i><i class="d">2</i><i class="c">3</i><i>4</i></div>
+
+<div class="lista">
+ <div class="ex"><div class="eh"><div><b>Press banca</b><span class="chip" style="display:inline-block;margin-top:3px">Pecho</span></div><span class="more">Ver más ›</span></div>
+  <div class="s d"><span class="n">1</span><div class="f">80 kg</div><div class="f">8</div><div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div></div>
+  <div class="s d"><span class="n">2</span><div class="f">80 kg</div><div class="f">8</div><div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div></div>
+  <div class="s c"><span class="n">3</span><div class="f">82,5 kg</div><div class="f">8</div><div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div></div>
+  <div class="s"><span class="n">4</span><div class="f">82,5 kg</div><div class="f">8</div><div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div></div></div>
+ <div class="ex"><div class="eh"><div><b>Remo con barra</b><span class="chip m" style="display:inline-block;margin-top:3px">Espalda</span></div><span class="more">Ver más ›</span></div>
+  <div class="s"><span class="n">1</span><div class="f">60 kg</div><div class="f">10</div><div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div></div>
+  <div class="s"><span class="n">2</span><div class="f">60 kg</div><div class="f">10</div><div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div></div></div>
+</div>
+<div class="coach"><svg viewBox="0 0 24 24"><path d="M5 5h14v10H10l-5 4z"/></svg></div><div class="fab"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h13l-3 4 3 4H5"/></svg>Terminar</div>
+</div>
+<script>
+const car=document.getElementById('car'),dots=[...document.querySelectorAll('#dots i')];
+car.addEventListener('scroll',()=>{const i=Math.round(car.scrollLeft/(car.firstElementChild.offsetWidth+12));dots.forEach((d,k)=>d.classList.toggle('on',k===i))});
+bL.onclick=()=>{document.body.classList.add('lista');bL.classList.add('on');bT.classList.remove('on')};
+bT.onclick=()=>{document.body.classList.remove('lista');bT.classList.add('on');bL.classList.remove('on')};
+document.querySelectorAll('.hecha').forEach(b=>b.onclick=()=>{const c=b.closest('.sc');c.classList.toggle('done');b.lastChild.textContent=c.classList.contains('done')?'Desmarcar':'Hecha'});
+</script></body></html>

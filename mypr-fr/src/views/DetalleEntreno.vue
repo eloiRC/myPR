@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Plus, Flag } from 'lucide-vue-next';
+import { Plus, Flag, Sparkles } from 'lucide-vue-next';
+import { usePlan } from '../composables/usePlan';
+import { hayBloqueActivo } from '../utils/chatPlan';
 import { useAuthStore } from '../stores/auth';
 import { guardarNuevoEjercicio } from '../utils/ejercicioUtils';
 import { apiFetch } from '../services/api';
@@ -146,6 +148,14 @@ const marcasSesion = ref<MarcasSesion | null>(null);
 
 const restTimer = useRestTimer();
 const { coachHabilitado } = useCoachAcceso();
+// Entreno vacío: el botón verde abre el chat del coach (con bloque activo, con las preguntas «¿Cómo vienes hoy?»)
+const planVista = usePlan();
+const bloqueActivoVista = computed(() => hayBloqueActivo(planVista.bloque.value));
+const crearConElCoach = () => {
+  const query: Record<string, any> = { ...route.query, chat: '1' };
+  if (bloqueActivoVista.value) query.prompt = 'hoy'; else delete query.prompt;
+  void router.replace({ query });
+};
 const offline = useOffline();
 // Coach: solo con el entreno ya en el servidor y la cola vacía (si no, trabajaría con datos que aún no existen allí)
 
@@ -306,9 +316,11 @@ const toggleCompletadoCard = async (serieId: number, opciones: { sinDescansoSiUl
     if (serie) serie.Completada = state ? 1 : 0;
   };
   const marcasPrevias = leerMarcas(entrenoId.value);
+  // Un único instante para la duración local y para la hora real que se guarda en el servidor
+  const ahoraMs = opciones.tsMs ?? Date.now();
   setLocal(newState);
   ultimaMarcada = newState ? serieId : null;
-  if (newState) marcasSesion.value = registrarMarca(entrenoId.value, Math.floor((opciones.tsMs ?? Date.now()) / 1000));
+  if (newState) marcasSesion.value = registrarMarca(entrenoId.value, Math.floor(ahoraMs / 1000));
   else if (!series.value.some(s => isCompletada(s.SerieId))) { borrarMarcas(entrenoId.value); marcasSesion.value = null; }
   if (newState) haptico.hecha(); else haptico.tick();
   if (newState) {
@@ -333,7 +345,7 @@ const toggleCompletadoCard = async (serieId: number, opciones: { sinDescansoSiUl
     // `previa`: el valor que ve el usuario ahora (instantánea + cola), para que marcar y desmarcar sin enviar se anule
     // Al desmarcar se borra el RIR que tuviera; al marcar no se manda (queda sin dato hasta que el usuario lo elija)
     const tieneRir = (series.value.find(s => s.SerieId === serieId) as any)?.Rir != null;
-    await colaRequerida().encolar({ kind: 'marcarSerieCompletada', serieId, entrenoId: entrenoId.value, completada: newState, previa: currentState, ...(!newState && tieneRir ? { rir: null } : {}) });
+    await colaRequerida().encolar({ kind: 'marcarSerieCompletada', serieId, entrenoId: entrenoId.value, completada: newState, previa: currentState, ...(!newState && tieneRir ? { rir: null } : {}), ...(newState ? { fetaEl: ahoraMs } : {}) });
     if (!newState && rirOferta.value === serieId) cerrarRir();
     await cargarDesdeVista();
     return true;
@@ -1064,7 +1076,10 @@ const irAEjercicio = (id: number) => router.push(`/ejercicio/${id}`);
         @editar="abrirEdicion"
         @ir-ejercicio="irAEjercicio"
       />
-      <div v-else-if="modoVisualizacion === 'tarjetas'" class="estado"><p>Este entreno aún no tiene series.</p></div>
+      <div v-else class="estado vacio">
+        <p>Este entreno aún no tiene series.</p>
+        <button v-if="coachHabilitado && entrenoId > 0" type="button" class="btn btn-primary crear-con-coach" @click="crearConElCoach"><Sparkles :size="20" :stroke-width="2.25" aria-hidden="true" />{{ bloqueActivoVista ? 'Crear entreno según el plan' : 'Crear entreno con el entrenador' }}</button>
+      </div>
 
       <div v-if="!ajustado" class="anadir">
         <button type="button" class="btn btn-secondary anadir-btn" @click="abrirFormularioSerie"><Plus :size="20" :stroke-width="2.5" aria-hidden="true" />Añadir serie</button>

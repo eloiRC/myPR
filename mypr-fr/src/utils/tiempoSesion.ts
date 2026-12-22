@@ -1,6 +1,6 @@
 // Duración real de un entreno: desde la PRIMERA serie marcada como hecha hasta la ÚLTIMA.
-// Las series se crean al montar el entreno (su `Data` es la de creación, no la de hacerla) y el servidor no guarda
-// cuándo se marcó cada una, así que los instantes de la primera y la última marca se recuerdan en este dispositivo.
+// Las series se crean al montar el entreno (su `Data` es la de creación, no la de hacerla) y los instantes
+// de la primera y la última marca se recuerdan en este dispositivo (el servidor guarda además Series.FetaEl, desde la 0023).
 import { MAX_SESION_SEG } from './entreno';
 
 export interface MarcasSesion {

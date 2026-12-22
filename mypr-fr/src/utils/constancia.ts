@@ -1,5 +1,8 @@
-// Lógica pura de la portada «Constancia»: niveles, calendario de 12 semanas, tira semanal y etiquetas.
+// Lógica pura de la portada y de Estadísticas: niveles, ventana de 7 días, etiquetas y resumen de Comparar.
 // Las fechas son días locales YYYY-MM-DD (los calcula el servidor con el desplazamiento horario del cliente).
+// La aritmética de fechas vive en rango.ts (única fuente); aquí solo se reexporta para no cambiar los imports.
+import { sumarDias, diaSemanaLunes, lunesDe } from './rango';
+export { sumarDias, diaSemanaLunes, lunesDe };
 
 export interface DiaResumen { fecha: string; entrenos: number; series: number; cargaTotal: number }
 export interface GrupoResumen { grupoId: number; nombre: string; series: number }
@@ -8,13 +11,17 @@ export interface ResumenEntrenos {
   desde: string;
   dias: DiaResumen[];
   racha: { actual: number; mejor: number; minDias: number };
-  prs: { total: number; ultimos30: number };
+  prs: { total: number; ultimos30: number; /** Opcional: récords de los últimos 7 días */ ultimos7?: number };
   entrenosMes: number;
   entrenosTotal: number;
   grupos: GrupoResumen[];
   /** Series distintas de los últimos 30 días (sin repetir las que cuentan en varios grupos) */
   seriesDistintas: number;
+  /** Opcional: llega cuando el Worker lo incluya; sin él la tarjeta Comparar no se muestra */
+  comparar?: ResumenComparar | null;
 }
+/** Estado de Comparar para la tarjeta de la portada */
+export interface ResumenComparar { activas: number; porConfirmar: number; apodo?: string | null }
 
 /** Series mínimas de cada nivel 1..4 (0 = sin series). Una sesión típica son 12 a 20 series. */
 export const UMBRALES_NIVEL = [1, 7, 13, 19] as const;
@@ -33,13 +40,6 @@ const MESES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'jul
 /** Etiquetas de las filas del calendario, de lunes a domingo (X = miércoles, como en el diseño) */
 export const INICIALES_SEMANA = ['L', 'M', 'X', 'J', 'V', 'S', 'D'] as const;
 
-const DIA_MS = 86400000;
-export const numeroDia = (fecha: string) => Math.round(Date.parse(fecha + 'T00:00:00Z') / DIA_MS);
-export const fechaDeNumero = (n: number) => new Date(n * DIA_MS).toISOString().slice(0, 10);
-export const sumarDias = (fecha: string, n: number) => fechaDeNumero(numeroDia(fecha) + n);
-/** 0 = lunes … 6 = domingo */
-export const diaSemanaLunes = (fecha: string) => (numeroDia(fecha) + 3) % 7;
-export const lunesDe = (fecha: string) => sumarDias(fecha, -diaSemanaLunes(fecha));
 
 /** «mié 16 dic» */
 export function diaCorto(fecha: string): string {
@@ -61,6 +61,10 @@ export interface CeldaDia {
   nivel: Nivel;
   hoy: boolean;
   futuro: boolean;
+  /** Carga del día en kg (solo la rellenan las ventanas que la necesitan) */
+  cargaTotal?: number;
+  /** El resumen disponible es anterior a este día: no hay información (no es «sin entreno») */
+  sinDatos?: boolean;
   /** Índice de semana (columna) y de día (fila, 0 = lunes) */
   col: number;
   fila: number;
@@ -73,42 +77,51 @@ export function celdaDe(fecha: string, hoy: string, dato?: DiaResumen): CeldaDia
 }
 
 /**
- * Calendario de `semanas` columnas (por defecto 12) que termina en la semana de `hoy`; lunes arriba.
- * Devuelve las celdas por semanas: celdas[col * 7 + fila]. Los días posteriores a hoy van marcados como futuro.
+ * Los últimos `n` días (7 por defecto) que terminan en `hoy`, del más antiguo al más reciente: hoy es siempre el último.
+ * `hastaDatos` es el último día que cubre el resumen (su `hoy`): los posteriores se marcan `sinDatos`
+ * (instantánea guardada de hace unos días). Sin él se entiende que el resumen llega hasta `hoy`.
  */
-export function construirCalendario(r: Pick<ResumenEntrenos, 'hoy' | 'dias'>, semanas = 12): CeldaDia[] {
-  const inicio = sumarDias(lunesDe(r.hoy), -(semanas - 1) * 7);
-  const porFecha = new Map(r.dias.map((d) => [d.fecha, d]));
-  const out: CeldaDia[] = [];
-  for (let i = 0; i < semanas * 7; i++) {
-    const c = celdaDe(sumarDias(inicio, i), r.hoy, porFecha.get(sumarDias(inicio, i)));
-    c.col = Math.floor(i / 7);
-    out.push(c);
-  }
-  return out;
-}
-
-/** Semana en curso, de lunes a domingo. */
-export function construirSemana(r: Pick<ResumenEntrenos, 'hoy' | 'dias'>): CeldaDia[] {
-  const lunes = lunesDe(r.hoy);
-  const porFecha = new Map(r.dias.map((d) => [d.fecha, d]));
-  return Array.from({ length: 7 }, (_, i) => {
-    const f = sumarDias(lunes, i);
-    return celdaDe(f, r.hoy, porFecha.get(f));
+export function ultimosDias(dias: DiaResumen[], hoy: string, n = 7, hastaDatos: string = hoy): CeldaDia[] {
+  const porFecha = new Map(dias.map((d) => [d.fecha, d]));
+  return Array.from({ length: n }, (_, i) => {
+    const fecha = sumarDias(hoy, i - (n - 1));
+    const dato = porFecha.get(fecha);
+    const c = celdaDe(fecha, hoy, dato);
+    c.col = i;
+    c.cargaTotal = dato?.cargaTotal ?? 0;
+    if (fecha > hastaDatos) c.sinDatos = true;
+    return c;
   });
 }
+
+/** Sesiones, series y volumen (toneladas) de una ventana de celdas */
+export function totalesCeldas(celdas: CeldaDia[]): { sesiones: number; series: number; volumenT: number } {
+  let sesiones = 0, series = 0, kg = 0;
+  for (const c of celdas) { sesiones += c.entrenos; series += c.series; kg += c.cargaTotal ?? 0; }
+  return { sesiones, series, volumenT: kg / 1000 };
+}
+
+/** Último día con entreno que no pasa de `hoy` (null si no hay ninguno en los días del resumen) */
+export function ultimoDiaEntrenado(dias: DiaResumen[], hoy: string): string | null {
+  let r: string | null = null;
+  for (const d of dias) if (d.entrenos > 0 && d.fecha <= hoy && (r === null || d.fecha > r)) r = d.fecha;
+  return r;
+}
+
+/** Toneladas con un decimal y coma: «21,4» */
+export const formatoToneladas = (t: number) => (Math.round(t * 10) / 10).toFixed(1).replace('.', ',');
 
 /** Etiqueta accesible: «mié 16 dic: 14 series, nivel 3». */
 export function etiquetaCelda(c: CeldaDia): string {
   if (c.futuro) return `${diaCorto(c.fecha)}: aún no`;
   const hoy = c.hoy ? ' (hoy)' : '';
+  if (c.sinDatos) return `${diaCorto(c.fecha)}${hoy}: sin datos`;
   if (c.series === 0 && c.entrenos === 0) return `${diaCorto(c.fecha)}${hoy}: sin entreno, nivel 0`;
   const entr = c.entrenos > 1 ? `${c.entrenos} entrenos, ` : '';
   return `${diaCorto(c.fecha)}${hoy}: ${entr}${c.series} ${c.series === 1 ? 'serie' : 'series'}, nivel ${c.nivel}`;
 }
 
 export const pluralSeries = (n: number) => `${n} ${n === 1 ? 'serie' : 'series'}`;
-export const pluralEntrenos = (n: number) => `${n} ${n === 1 ? 'entreno' : 'entrenos'}`;
 
 /** Días con entreno y días transcurridos de la ventana (hasta hoy incluido): «44 de 82». */
 export function diasEntrenados(celdas: CeldaDia[]): { entrenados: number; transcurridos: number } {
@@ -124,8 +137,6 @@ export function diasEntrenados(celdas: CeldaDia[]): { entrenados: number; transc
 
 /** «1 semana» / «6 semanas» */
 export const etiquetaRacha = (n: number) => `${n} ${n === 1 ? 'semana' : 'semanas'}`;
-/** Pie de los marcadores: regla de la racha, en pocas palabras. */
-export const reglaRacha = (minDias: number) => `Racha: semanas seguidas (lun a dom) con ${minDias} o más días de entreno`;
 
 /** Segmentos encendidos de una barra LED de `total` segmentos (al menos 1 si hay valor). */
 export function segmentosEncendidos(valor: number, maximo: number, total = 24): number {
@@ -133,15 +144,39 @@ export function segmentosEncendidos(valor: number, maximo: number, total = 24): 
   return Math.max(1, Math.min(total, Math.round((valor / maximo) * total)));
 }
 
-// Preferencia de vista del calendario
-export type ModoCalendario = 'detallada' | 'color';
-export const CLAVE_MODO_CALENDARIO = 'mypr_calendario_modo';
-export function leerModoCalendario(): ModoCalendario {
-  try { return localStorage.getItem(CLAVE_MODO_CALENDARIO) === 'color' ? 'color' : 'detallada'; } catch { return 'detallada'; }
-}
-export function guardarModoCalendario(m: ModoCalendario) {
-  try { localStorage.setItem(CLAVE_MODO_CALENDARIO, m); } catch { /* sin almacenamiento: no se guarda */ }
-}
-
 /** Desplazamiento UTC del dispositivo en minutos al este (España en invierno: 60) */
 export const desplazamientoLocalMin = () => -new Date().getTimezoneOffset();
+
+/** ¿Ninguno de los días de la ventana tiene información? (instantánea más antigua que la ventana) */
+export const ventanaSinInfo = (celdas: CeldaDia[]) => celdas.length > 0 && celdas.every((c) => c.sinDatos);
+
+/** Pie de la tarjeta de 7 días: racha y, si llegan, récords. «0 / ausente» no añade nada. */
+export function textoPieSemana(racha: { actual: number; minDias: number }, recordsUlt7?: number): string {
+  if (racha.actual <= 0 && !(recordsUlt7 && recordsUlt7 > 0)) return ''; // nada que decir: el detalle vive en Estadísticas
+  const base = racha.actual > 0 ? `Racha: ${etiquetaRacha(racha.actual)}` : '';
+  const n = recordsUlt7 ?? 0;
+  const rec = `${n} ${n === 1 ? 'récord' : 'récords'}`;
+  return n > 0 ? (base ? `${base} · ${rec}` : rec) : base;
+}
+
+/** Línea de «último entreno»: siempre cierta aunque `dias` solo recoja sesiones con series */
+export const textoUltimoEntreno = (ultimo: string | null) =>
+  ultimo ? `Último entreno: ${diaCorto(ultimo)}` : 'Sin entrenos en las últimas 12 semanas';
+
+/** Texto secundario de la tarjeta Comparar de la portada (§2.4) */
+export function textoComparar(c: ResumenComparar): string {
+  const nombre = c.apodo?.trim();
+  if (c.porConfirmar > 0) return nombre ? `${nombre} ha usado tu código` : 'Una persona ha usado tu código';
+  if (c.activas === 1) return nombre ? `Con ${nombre}` : 'Con 1 persona';
+  if (c.activas > 1) return `Con ${c.activas} personas`;
+  return 'Tus semanas frente a las de otra persona';
+}
+
+/**
+ * Copia del resumen apta para guardar en el dispositivo: de Comparar solo quedan contadores anónimos.
+ * El apodo de la otra persona vive únicamente en memoria (respuesta en vivo), nunca en la instantánea sin red.
+ */
+export function resumenParaGuardar<T extends { comparar?: ResumenComparar | null }>(r: T): T {
+  if (!r.comparar) return r;
+  return { ...r, comparar: { activas: r.comparar.activas, porConfirmar: r.comparar.porConfirmar } };
+}

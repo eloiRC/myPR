@@ -172,7 +172,9 @@ export const updateRestTimer = z.object({
 export const toggleSerieCompletada = z.object({
   serieId: z.number().min(1),
   completada: z.boolean(),
-  rir: rirOpt
+  rir: rirOpt,
+  // Instante real (ms epoch) en que se marcó como hecha; opcional: los clientes antiguos no lo mandan
+  fetaEl: z.number().nullable().optional()
 })
 
 export const chatStatus = z.object({

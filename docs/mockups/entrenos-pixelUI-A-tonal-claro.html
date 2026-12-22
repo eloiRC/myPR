@@ -1,0 +1,42 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet"><title>MyPR · Entrenos · Pixel UI A (Material You claro)</title>
+<style>
+:root{--surface:#FDF8FF;--ink:#1D1B20;--var:#49454F;--prim:#6750A4;--onprim:#fff;--pc:#EADDFF;--onpc:#21005D;--sc:#E8DEF8;--tc:#FFD8E4;--ontc:#31111D;--mint:#C9F0DC;--onmint:#0B3B26;--low:#F7F2FA;--out:#CAC4D0}
+*{box-sizing:border-box}body{margin:0;background:#E7E0EC;font-family:Figtree,'Google Sans',system-ui,sans-serif;color:var(--ink);display:flex;justify-content:center}
+.app{width:100%;max-width:420px;min-height:100vh;background:var(--surface);padding:0 16px 110px;position:relative}
+.bar{display:flex;align-items:flex-end;justify-content:space-between;height:120px;padding:0 8px 14px}
+h1{font-size:32px;font-weight:600;margin:0;letter-spacing:-.5px}
+.icon{width:44px;height:44px;border-radius:50%;background:var(--sc);display:grid;place-items:center;color:var(--onpc)}
+.card{border-radius:28px;padding:20px;margin-bottom:12px}
+.week{background:var(--pc);color:var(--onpc)}
+.row{display:flex;justify-content:space-between;align-items:center}
+.lbl{font-size:14px;font-weight:600;letter-spacing:.1px}
+.chev{width:32px;height:32px;border-radius:50%;background:#ffffff99;display:grid;place-items:center}
+.nums{display:flex;gap:10px;margin:14px 0 16px}
+.n{flex:1;background:#ffffffaa;border-radius:20px;padding:12px 14px}.n b{display:block;font-size:28px;font-weight:700;letter-spacing:-.5px}.n span{font-size:13px;opacity:.8}
+.days{display:flex;justify-content:space-between}.d{text-align:center;font-size:12px;font-weight:600}.d i{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;margin-top:6px;border:2px solid #21005D44;font-style:normal}
+.d.on i{background:var(--prim);color:#fff;border-color:transparent}.d.t i{border-color:var(--prim);border-width:2.5px}
+.hint{margin-top:14px;font-size:14px;font-weight:600;display:flex;justify-content:flex-end;gap:6px}
+.plan{background:var(--tc);color:var(--ontc)}.plan .t{font-size:22px;font-weight:700;margin:6px 0 12px}
+.prog{height:12px;border-radius:99px;background:#ffffff99;overflow:hidden}.prog u{display:block;width:17%;height:100%;border-radius:99px;background:#7D5260}
+.next{margin-top:12px;font-size:15px}.next b{font-weight:700}
+.cmp{display:flex;align-items:center;justify-content:center;gap:10px;height:56px;border-radius:99px;border:1.5px solid var(--out);color:var(--prim);font-weight:700;font-size:15px;margin:6px 0 22px}
+.sec{font-size:14px;font-weight:700;color:var(--var);margin:0 8px 10px}
+.it{display:flex;align-items:center;gap:14px;background:var(--low);border-radius:24px;padding:14px 16px;margin-bottom:8px}
+.av{width:44px;height:44px;border-radius:16px;background:var(--mint);color:var(--onmint);display:grid;place-items:center;font-weight:800}
+.it b{font-size:16px;font-weight:600;display:block}.it small{color:var(--var);font-size:13px}.pr{margin-left:auto;background:#FFE08C;color:#3B2F00;font-size:12px;font-weight:800;padding:5px 10px;border-radius:99px}
+.fab{position:fixed;bottom:22px;right:max(16px,calc(50% - 194px));height:60px;padding:0 22px;border-radius:20px;background:var(--prim);color:#fff;display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;box-shadow:0 6px 16px #6750A455}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+</style></head><body><div class="app">
+<div class="bar"><h1>Mis entrenos</h1><div class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></div></div>
+<div class="card week"><div class="row"><span class="lbl">Últimos 7 días</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+<div class="nums"><div class="n"><b>4</b><span>sesiones</span></div><div class="n"><b>38</b><span>series</span></div><div class="n"><b>12,4 t</b><span>volumen</span></div></div>
+<div class="days"><div class="d on">L<i><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></i></div><div class="d">M<i></i></div><div class="d on">X<i><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></i></div><div class="d on">J<i><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></i></div><div class="d">V<i></i></div><div class="d on">S<i><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></i></div><div class="d t">D<i></i></div></div>
+<div class="hint">Resumen y estadísticas</div></div>
+<div class="card plan"><div class="row"><span class="lbl">Plan</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="t">Hyrox + Fuerza</div><div class="prog"><u></u></div><div class="next">Semana 1 de 6 · Siguiente: <b>Torso</b></div></div>
+<div class="cmp"><svg viewBox="0 0 24 24"><path d="M7 7h12M15 3l4 4-4 4M17 17H5M9 13l-4 4 4 4"/></svg>Comparar con otro usuario</div>
+<div class="sec">Tus entrenos</div>
+<div class="it"><div class="av">H</div><div><b>Hyrox · Estaciones</b><small>Ayer · 9 ejercicios · 1 h 12 min</small></div><span class="pr">PR</span></div>
+<div class="it"><div class="av" style="background:var(--tc);color:var(--ontc)">P</div><div><b>Piernas</b><small>Vie 18 · 7 ejercicios · 58 min</small></div></div>
+<div class="it"><div class="av" style="background:var(--sc);color:var(--onpc)">T</div><div><b>Torso</b><small>Mié 16 · 6 ejercicios · 49 min</small></div></div>
+<div class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nuevo entreno</div>
+</div></body></html>
