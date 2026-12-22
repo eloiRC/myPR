@@ -11,7 +11,7 @@
 		"enabled": true
 	},
   // Proveedor del coach IA: "anthropic" (claude-haiku-5-5) u "openai" (gpt-6-luna). LLM_MODEL (opcional) sobrescribe el modelo.
-  // Cada usuario elige su modelo en Perfil (catálogo en src/llm/models.ts); estas variables solo fijan el de por defecto.
+  // Cada usuario elige su modelo en Perfil (catálogo en src/llm/models.ts); el de por defecto es DEFAULT_MODEL_ID (DeepSeek V4.1 Flash).
   // Claves (secretos, wrangler secret put <NAME>): ANTHROPIC_API_KEY (modelos Claude) y OPENROUTER_API_KEY (resto de modelos).
   "vars": {
     "LLM_PROVIDER": "anthropic",

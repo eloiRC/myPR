@@ -27,7 +27,7 @@ describe('modeloParaPlan: chat × plan × COACH_PLAN_PRO × claves', () => {
     [HAIKU, 'off', null, 'ambas', HAIKU, false],
     [SONNET, undefined, null, 'ambas', SONNET, false],
     [SONNET, 'off', null, 'ambas', SONNET, false],
-    [null, undefined, null, 'ambas', null, false], // sin modelo guardado: el por defecto (Haiku) no se fuerza
+    [null, undefined, null, 'ambas', PRO, true], // sin modelo guardado: el por defecto es Flash, así que sube a Pro
     [null, 'off', null, 'ambas', null, false],
     // Plan elegido y disponible: manda sobre el chat y sobre COACH_PLAN_PRO (que solo apaga el automático)
     [FLASH, undefined, SONNET, 'ambas', SONNET, true],
@@ -67,7 +67,8 @@ describe('modeloRespaldoPlan', () => {
     // [usado, chat, claves, esperado]
     [FLASH, FLASH, 'ambas', PRO],
     [HAIKU, HAIKU, 'ambas', PRO],
-    [PRO, PRO, 'ambas', HAIKU],
+    [PRO, PRO, 'ambas', FLASH],
+    [PRO, PRO, 'anthropic', HAIKU],             // sin OpenRouter queda Haiku como último respaldo
     [PRO, SONNET, 'ambas', SONNET],             // prefiere el modelo del chat si es distinto
     [SONNET, SONNET, 'anthropic', HAIKU],       // salta los que no tienen clave
     [HAIKU, FLASH, 'anthropic', null],          // ni Flash ni Pro tienen clave y Haiku es el usado

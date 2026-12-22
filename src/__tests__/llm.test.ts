@@ -285,9 +285,9 @@ describe('runToolLoop', () => {
 });
 
 describe('modelo elegido por el usuario', () => {
-  it('sin elección o desconocido: usa el por defecto o el del entorno', () => {
-    expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'k' }, null).model).toBe('claude-haiku-5-5');
-    expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'k' }, 'no-existe').model).toBe('claude-haiku-5-5');
+  it('sin elección o desconocido: usa el por defecto (DeepSeek Flash)', () => {
+    expect(resolveModelConfig({ OPENROUTER_API_KEY: 'k' }, null).model).toBe('deepseek/deepseek-v4.1-flash-1017');
+    expect(resolveModelConfig({ OPENROUTER_API_KEY: 'k' }, 'no-existe').model).toBe('deepseek/deepseek-v4.1-flash-1017');
   });
   it('catálogo reducido: Haiku, Sonnet (5.6 y el 5.5 retirado), DeepSeek Flash y DeepSeek Pro', () => {
     expect(MODEL_CATALOG.map(m => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'deepseek-v4.1-flash', 'deepseek-v4-pro']);
@@ -310,7 +310,7 @@ describe('modelo elegido por el usuario', () => {
   it('un modelo guardado que ya no existe (Grok, GPT) cae al por defecto', () => {
     for (const viejo of ['grok-4.7', 'gpt-6-luna', 'gpt-6.1-sol-low']) {
       expect(findModel(viejo)).toBeUndefined();
-      expect(resolveModelConfig({ ANTHROPIC_API_KEY: 'a' }, viejo).model).toBe('claude-haiku-5-5');
+      expect(resolveModelConfig({ OPENROUTER_API_KEY: 'o' }, viejo).model).toBe('deepseek/deepseek-v4.1-flash-1017');
       expect(modelAvailable({ ANTHROPIC_API_KEY: 'a', OPENROUTER_API_KEY: 'o' }, viejo)).toBe(false);
     }
   });

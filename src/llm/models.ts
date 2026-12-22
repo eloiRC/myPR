@@ -61,12 +61,16 @@ export const MODEL_CATALOG: CatalogModel[] = [
 export const modelosOfrecidos = (...elegidos: (string | null | undefined)[]): CatalogModel[] =>
   MODEL_CATALOG.filter(m => !m.retirado || elegidos.includes(m.id));
 
-export const DEFAULT_MODEL_ID = 'claude-haiku-5-5';
+/** Modelo de quien no ha elegido ninguno (o tiene guardado uno que ya no existe) */
+export const DEFAULT_MODEL_ID = 'deepseek-v4.1-flash';
+
+/** Último respaldo del plan: va por otro proveedor, por si falla OpenRouter o falta su clave */
+const RESPALDO_FINAL_ID = 'claude-haiku-5-5';
 
 /**
  * Creación de planes (chat en modo plan): modelo grande con razonamiento alto. Un bloque son semanas, ejes, rangos y
  * volumen coherentes entre sí y Flash falla más a menudo (por eso antes solo era el respaldo). Decisión de alcance:
- * - Usuario con un modelo DeepSeek (Flash o Pro): todo el trabajo en modo plan va con Pro + esfuerzo alto
+ * - Usuario con un modelo DeepSeek (Flash o Pro) o sin modelo elegido (el por defecto es Flash): todo el trabajo en modo plan va con Pro + esfuerzo alto
  *   (también las preguntas de la entrevista que hace el plan; el coste extra se acepta porque es poco frecuente).
  * - Usuario con Haiku/Sonnet: se respeta su elección (ya la hizo a propósito y Anthropic razona de forma adaptativa).
  * COACH_PLAN_PRO=off en el entorno lo desactiva (vuelve al modelo del usuario con el respaldo Flash -> Pro).
@@ -114,10 +118,10 @@ export function modeloParaPlan(
 
 /**
  * Respaldo del modo plan: primer candidato distinto del modelo usado y con clave entre
- * [modelo del chat, DeepSeek V4 Pro, modelo por defecto]. null si no hay ninguno.
+ * [modelo del chat, DeepSeek V4 Pro, modelo por defecto, Haiku]. null si no hay ninguno.
  */
 export function modeloRespaldoPlan(usadoId: string | null | undefined, chatId: string | null | undefined, disponible?: (id: string) => boolean): string | null {
-  for (const id of [chatId, PLAN_PRO.modelId, DEFAULT_MODEL_ID]) {
+  for (const id of [chatId, PLAN_PRO.modelId, DEFAULT_MODEL_ID, RESPALDO_FINAL_ID]) {
     const m = findModel(id);
     if (m && m.id !== usadoId && (!disponible || disponible(m.id))) return m.id;
   }

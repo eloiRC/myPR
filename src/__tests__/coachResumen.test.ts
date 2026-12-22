@@ -307,7 +307,7 @@ describe('resumenEntreno (D1)', () => {
   it('calcula las cifras en código, redacta con un turno sin herramientas, lo guarda y registra el consumo', async () => {
     const { e2 } = await montarEntreno();
     const r = await resumenEntreno(deps(), 1, e2);
-    expect(r).toMatchObject({ tipo: 'entreno', referencia: String(e2), fuente: 'ia', guardado: true, obsoleto: false, modelo: 'claude-haiku-5-5' });
+    expect(r).toMatchObject({ tipo: 'entreno', referencia: String(e2), fuente: 'ia', guardado: true, obsoleto: false, modelo: 'deepseek-v4.1-flash' });
     expect(r.texto).toBe('Buen entreno. Sube peso en el press.');
     expect(r.datos.prs).toEqual([expect.objectContaining({ ejercicio: 'Press banca', tipo: 'peso', valor: 62.5, anterior: 60 })]);
     expect(r.datos.bajoPrevisto.noHechas).toEqual([{ ejercicioId: 2, ejercicio: 'Sentadilla', planeadas: 2, hechas: 1 }]);
@@ -321,7 +321,7 @@ describe('resumenEntreno (D1)', () => {
     expect(uso.results).toHaveLength(1);
     expect(uso.results[0]).toMatchObject({ UserId: 1, Mode: 'resumen', InputTokens: 800, OutputTokens: 120 });
     const fila = await db.prepare('SELECT * FROM CoachSummary').first();
-    expect(fila).toMatchObject({ UserId: 1, Tipo: 'entreno', Referencia: String(e2), Modelo: 'claude-haiku-5-5' });
+    expect(fila).toMatchObject({ UserId: 1, Tipo: 'entreno', Referencia: String(e2), Modelo: 'deepseek-v4.1-flash' });
   });
   it('idempotente: la segunda petición devuelve lo guardado sin llamar al modelo y regenerar sí', async () => {
     const { e2 } = await montarEntreno();

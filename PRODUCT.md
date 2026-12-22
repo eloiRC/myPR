@@ -35,7 +35,7 @@ El entrenador IA actúa dentro del entreno: añade, edita y borra series con her
 
 ## Capabilities and Constraints
 
-- Frontend: Vue 3 + TypeScript + Vite, PWA. Backend: Cloudflare Worker (Hono) + D1 (Europa) + Queues. IA: Claude Haiku 5.5 (GPT-6 Luna preparado).
+- Frontend: Vue 3 + TypeScript + Vite, PWA. Backend: Cloudflare Worker (Hono) + D1 (Europa) + Queues. IA: DeepSeek V4.1 Flash por defecto; cada usuario puede elegir otro modelo en Perfil.
 - Idioma: español.
 - Datos: entrenos, series (kg, reps, carga, PR, hecha, hora real en que se marcó, descanso), ejercicios del usuario con grupos musculares, memoria del entrenador.
 - **Comparar con otra persona, solo con consentimiento de las dos**: no hay buscador ni lista de usuarios; se conecta quien recibe un código por fuera de la app (crear el código y aceptarlo son los dos consentimientos, y quien invitó confirma quién es). Solo se comparten agregados por semanas cerradas (constancia, sesiones y series, duración redondeada, series por zona del cuerpo y, si las dos personas lo permiten, la mejor marca en ejercicios que hacen las dos); nunca correo, notas, días u horas concretos, kilos totales ni nada del entrenador IA. Cualquiera de las dos puede cortar al momento, sin aviso a la otra. Nada de la otra persona se guarda en el dispositivo.
