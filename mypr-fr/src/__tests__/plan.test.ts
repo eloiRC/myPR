@@ -246,6 +246,57 @@ describe('red y caché', () => {
     expect((await confirmarPropuesta(p)).mensaje).toBe('No se pudo aplicar la propuesta. Inténtalo de nuevo.');
   });
 
+  it('borrar: quita el plan que se ve, y sin red tras borrar no reaparece', async () => {
+    const f = vi.fn().mockImplementation(() => Promise.resolve(json(200, RAW)));
+    vi.stubGlobal('fetch', f);
+    const plan = usePlan();
+    await plan.cargar();
+    expect(plan.bloque.value?.id).toBe(4);
+
+    f.mockImplementation((u: string) => Promise.resolve(u.includes('/delete') ? json(409, { error: true, message: 'El plan ha cambiado.' }) : json(200, RAW)));
+    expect(await plan.borrar()).toEqual({ ok: false, mensaje: 'El plan ha cambiado.' });
+    expect(plan.bloque.value?.id).toBe(4);
+
+    f.mockImplementation((u: string) => (u.includes('/delete') ? Promise.resolve(json(200, { ok: true })) : Promise.reject(new TypeError('x'))));
+    expect((await plan.borrar()).ok).toBe(true);
+    expect(plan.bloque.value).toBeNull();
+    expect(JSON.parse(f.mock.calls.find((c) => String(c[0]).includes('/delete'))![1].body)).toEqual({ blockId: 4 });
+    expect(leerCachePlan()).toBeNull();
+    expect((await plan.borrar()).ok).toBe(false);
+  });
+
+  it('borrar: una lectura anterior que termina después no resucita el plan, y «no disponible» no cuenta como borrado', async () => {
+    const f = vi.fn().mockImplementation(() => Promise.resolve(json(200, RAW)));
+    vi.stubGlobal('fetch', f);
+    const plan = usePlan();
+    await plan.cargar();
+    f.mockImplementation((u: string) => (u.includes('/delete') ? Promise.resolve(json(500, { error: 'x' })) : Promise.resolve(json(404, { error: 'x' }))));
+    expect((await plan.borrar()).ok).toBe(false);
+
+    f.mockImplementation(() => Promise.resolve(json(200, RAW)));
+    await plan.cargar();
+    let soltar!: (r: Response) => void;
+    let lecturas = 0;
+    f.mockImplementation((u: string) => (u.includes('/delete') ? Promise.resolve(json(200, { ok: true })) : ++lecturas === 1 ? new Promise<Response>((r) => { soltar = r; }) : Promise.reject(new TypeError('x'))));
+    const vieja = plan.cargar();
+    const b = plan.borrar();
+    await vi.waitFor(() => expect(plan.bloque.value).toBeNull());
+    soltar(json(200, RAW));
+    await vieja;
+    expect((await b).ok).toBe(true);
+    expect(plan.bloque.value).toBeNull();
+    expect(leerCachePlan()).toBeNull();
+  });
+
+  it('borrar: si se pierde la respuesta pero el servidor borró el plan, cuenta como hecho', async () => {
+    const f = vi.fn().mockImplementation(() => Promise.resolve(json(200, RAW)));
+    vi.stubGlobal('fetch', f);
+    const plan = usePlan();
+    await plan.cargar();
+    f.mockImplementation((u: string) => (u.includes('/delete') ? Promise.reject(new TypeError('x')) : Promise.resolve(json(200, { ...RAW, bloque: null }))));
+    expect((await plan.borrar()).ok).toBe(true);
+  });
+
   it('caché: guarda, lee y descarta lo corrupto', () => {
     expect(leerCachePlan()).toBeNull();
     guardarCachePlan(RAW, 123);

@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue';
 import {
-  cargarPlan, confirmarPropuesta, descartarPropuesta, guardarCachePlan, leerCachePlan, normalizarEstadoPlan,
+  MENSAJE_BORRADO, borrarCachePlan, cargarPlan, confirmarPropuesta, descartarPropuesta, borrarPlan, guardarCachePlan, leerCachePlan, normalizarEstadoPlan,
   type EstadoPlan, type Propuesta, type ResultadoAccion,
 } from '../utils/bloque';
 
@@ -89,6 +89,31 @@ async function resolver(p: Propuesta, accion: 'confirmar' | 'descartar'): Promis
   }
 }
 
+/** Borra el plan que se está viendo. Se relee siempre: si algo falló, puede que el plan ya fuera otro */
+async function borrar(): Promise<ResultadoAccion> {
+  if (resolviendo.value) return { ok: false, mensaje: 'Espera un momento: ya se está aplicando otra acción.' };
+  const id = estado.value?.bloque?.id;
+  if (!id) return { ok: false, mensaje: 'Actualiza el plan y vuelve a intentarlo.' };
+  resolviendo.value = true;
+  try {
+    const r = await borrarPlan(id);
+    // Borrado: fuera el plan y su copia guardada, antes y después de releer (sin red, o con una lectura anterior en vuelo, volvería a salir)
+    const quitar = () => {
+      if (!r.ok || estado.value?.bloque?.id !== id) return;
+      estado.value = { ...estado.value, bloque: null };
+      borrarCachePlan();
+    };
+    quitar();
+    await cargar(true);
+    quitar();
+    // Se perdió la respuesta pero el servidor sí lo borró
+    if (!r.ok && estado.value?.disponible && !estado.value.bloque) return { ok: true, mensaje: MENSAJE_BORRADO };
+    return r;
+  } finally {
+    resolviendo.value = false;
+  }
+}
+
 /** Solo para pruebas */
 export function reiniciarPlan(): void {
   estado.value = null; cargando.value = false; cargado.value = false; error.value = ''; sinRed.value = false;
@@ -104,5 +129,6 @@ export function usePlan() {
     cargar,
     confirmar: (p: Propuesta) => resolver(p, 'confirmar'),
     descartar: (p: Propuesta) => resolver(p, 'descartar'),
+    borrar,
   };
 }

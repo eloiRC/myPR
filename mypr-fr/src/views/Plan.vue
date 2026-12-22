@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Pantalla Plan: el bloque de entrenamiento del entrenador IA (base flexible, no un horario). Solo lectura + propuesta pendiente + chat.
+// Pantalla Plan: el bloque de entrenamiento del entrenador IA (base flexible, no un horario). Lectura, propuesta pendiente, chat y borrar el plan.
 // Se llega desde la tarjeta «Plan» de la portada (no hay pestaña en la barra inferior). Sin conexión se enseña la última respuesta guardada.
 import { ref, computed, onMounted, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -17,6 +17,7 @@ import HoyToca from '../components/plan/HoyToca.vue';
 import SemanaPlan from '../components/plan/SemanaPlan.vue';
 import CumplimientoPlan from '../components/plan/CumplimientoPlan.vue';
 import CambiosPlan from '../components/plan/CambiosPlan.vue';
+import HojaBorrarPlan from '../components/plan/HojaBorrarPlan.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -25,6 +26,8 @@ const plan = usePlan();
 const { estado, cargando, cargado, error, sinRed, sinAcceso, guardadoEn, desdeCache, resolviendo, bloque, propuesta } = plan;
 
 onMounted(() => { void plan.cargar(); });
+// Al volver la red se relee: si no, los botones seguirían bloqueados
+watch(online, (v) => { if (v) void plan.cargar(); });
 
 // Sin red (o con la última lectura fallida por la red): solo lectura
 const sinConexion = computed(() => !online.value || sinRed.value);
@@ -55,6 +58,23 @@ const prepararEntreno = async () => {
 };
 
 const abrirChat = () => { void router.replace({ query: { ...route.query, chat: '1' } }); };
+
+// Borrar el plan (abajo del todo); cambiarlo por otro se pide en el chat
+const borrarAbierto = ref(false);
+const falloBorrar = ref('');
+const nombreBorrar = ref('');
+const abrirBorrar = () => { falloBorrar.value = ''; resultado.value = ''; nombreBorrar.value = bloque.value?.nombre ?? ''; borrarAbierto.value = true; };
+const borrar = async () => {
+  falloBorrar.value = '';
+  const r = await plan.borrar();
+  if (!r.ok && bloque.value) { falloBorrar.value = r.mensaje; return; }
+  borrarAbierto.value = false;
+  resultadoOk.value = r.ok;
+  resultado.value = r.mensaje;
+  await nextTick();
+  window.scrollTo({ top: 0 });
+  raiz.value?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+};
 const volver = () => router.push('/entrenos');
 
 // Al cerrar el chat el foco vuelve al botón que lo abrió (lo hace la hoja); aquí solo se recarga el plan tras cada respuesta
@@ -148,8 +168,19 @@ watch(sinAcceso, async (v) => { if (v) { await nextTick(); raiz.value?.querySele
         <SemanaPlan v-if="bloque.estaSemana && bloque.fase === 'en_curso'" :semana="bloque.estaSemana" />
         <CumplimientoPlan v-if="bloque.cumplimiento" :cumplimiento="bloque.cumplimiento" />
         <CambiosPlan v-if="bloque.cambios.length" :cambios="bloque.cambios" />
+        <button type="button" class="btn btn-quiet-danger borrar" aria-haspopup="dialog" :disabled="sinConexion" @click="abrirBorrar">Borrar plan</button>
       </template>
     </template>
+
+    <HojaBorrarPlan
+      :open="borrarAbierto"
+      :nombre="nombreBorrar"
+      :ocupado="resolviendo"
+      :sin-red="sinConexion"
+      :fallo="falloBorrar"
+      @close="borrarAbierto = false"
+      @borrar="borrar"
+    />
 
     <!-- El chat del plan (hoja inferior, se abre con ?chat=1) -->
     <Chatbot v-if="!sinAcceso" modo="plan" :hay-bloque="cargado ? !!bloque : undefined" @refresh="alRefrescar" />
@@ -163,6 +194,7 @@ watch(sinAcceso, async (v) => { if (v) { await nextTick(); raiz.value?.querySele
 .icono { width: var(--touch-min); height: var(--touch-min); flex-shrink: 0; display: grid; place-items: center; background: var(--n1); border: 1px solid var(--n3); border-radius: var(--radius-md); color: var(--n7); cursor: pointer; }
 .icono:hover { background: var(--n3); color: var(--n8); }
 .icono:focus-visible { outline: 2px solid var(--judge-white); outline-offset: 2px; }
+.borrar { width: 100%; min-height: var(--touch-min); }
 .aviso, .resultado { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; background: var(--n2); border: 1px solid var(--n5); border-radius: var(--radius-md); color: var(--n8); font-size: 0.9rem; }
 .resultado { border-color: var(--led-amber); }
 .resultado.mal { border-color: var(--led-red); color: var(--led-red); }

@@ -67,6 +67,8 @@ export interface Propuesta {
   creadaEn: number | null;
 }
 export interface Bloque {
+  /** null en copias guardadas sin él: entonces no se puede borrar hasta recargar */
+  id: number | null;
   nombre: string;
   objetivo: string;
   fechaInicio: string;
@@ -291,6 +293,7 @@ function normalizarBloque(raw: Obj, resto: Obj): Bloque | null {
   const fase: FaseBloque = faseCruda === 'previo' || faseCruda === 'proximo' ? 'proximo' : faseCruda === 'terminado' ? 'terminado' : 'en_curso';
   const semanaActual = Math.max(0, entero(raw.semanaActual));
   return {
+    id: entero(raw.id) > 0 ? entero(raw.id) : null,
     nombre,
     objetivo: texto(raw.objetivo, 40),
     fechaInicio: fechaIso(raw.fechaInicio),
@@ -378,6 +381,22 @@ async function resolverPropuesta(accion: 'confirmar' | 'descartar', p: Propuesta
 export const confirmarPropuesta = (p: Propuesta) => resolverPropuesta('confirmar', p);
 export const descartarPropuesta = (p: Propuesta) => resolverPropuesta('descartar', p);
 
+// ---------- Borrar el plan ----------
+
+export const MENSAJE_BORRADO = 'Plan borrado. Tus entrenos siguen guardados.';
+
+/** Borra el plan (no los entrenos). Nunca lanza. */
+export async function borrarPlan(blockId: number): Promise<ResultadoAccion> {
+  try {
+    await apiFetch('/api/block/delete', { blockId }, { timeoutMs: TIMEOUT_MS });
+    return { ok: true, mensaje: MENSAJE_BORRADO };
+  } catch (e) {
+    if (e instanceof ApiError && (e.kind === 'red' || e.kind === 'timeout')) return { ok: false, mensaje: 'Necesita conexión. Inténtalo de nuevo cuando vuelva la red.' };
+    if (e instanceof ApiError && e.esDeApi && [404, 409].includes(e.status ?? 0) && e.message && e.message.length <= 200) return { ok: false, mensaje: e.message };
+    return { ok: false, mensaje: 'No se pudo borrar el plan. Inténtalo de nuevo.' };
+  }
+}
+
 // ---------- Caché local (solo lectura sin conexión) ----------
 
 // El prefijo mypr_coach_ lo borra el cierre de sesión (stores/auth.ts)
@@ -400,6 +419,10 @@ export function leerCachePlan(): CachePlan | null {
     try { localStorage.removeItem(CLAVE_CACHE_PLAN); } catch { /* nada */ }
     return null;
   }
+}
+
+export function borrarCachePlan(): void {
+  try { localStorage.removeItem(CLAVE_CACHE_PLAN); } catch { /* sin almacenamiento */ }
 }
 
 /** «hace 2 h», «hace 5 min», «hace un momento», «hace 3 días» */

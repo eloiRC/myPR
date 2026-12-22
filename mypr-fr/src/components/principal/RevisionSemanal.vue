@@ -74,7 +74,7 @@ const grupos = computed(() => (datos.value?.volumen ?? []).slice(0, 6));
           <p v-for="(l, i) in lineas" :key="i">{{ l }}</p>
         </div>
         <p v-if="resp?.fuente === 'respaldo' && resp.error" class="nota">{{ MENSAJE_SIN_REDACTAR }}</p>
-        <p v-if="resp?.obsoleto" class="nota">Hay entrenos nuevos desde que se generó esta revisión.</p>
+        <p v-if="resp?.obsoleto" class="nota">Han cambiado los entrenos o el plan desde que se generó esta revisión.</p>
 
         <div class="acciones">
           <button ref="boton" type="button" class="btn" :class="resp?.texto ? 'btn-secondary' : 'btn-primary'" :disabled="ocupado" @click="pulsar">

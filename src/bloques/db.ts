@@ -84,7 +84,7 @@ export async function leerPropuesta(db: D1Database, userId: number, proposalId: 
 }
 
 export async function leerPropuestaPendiente(db: D1Database, userId: number): Promise<PropuestaFila | null> {
-  const r = await db.prepare(`SELECT * FROM BlockProposal WHERE UserId = ? AND Estado = 'pendiente' ORDER BY CreatedAt DESC, ProposalId DESC LIMIT 1`).bind(userId).first();
+  const r = await db.prepare(`SELECT * FROM BlockProposal WHERE UserId = ? AND Estado = 'pendiente' AND (BlockId IS NULL OR EXISTS (SELECT 1 FROM TrainingBlock b WHERE b.BlockId = BlockProposal.BlockId AND b.UserId = BlockProposal.UserId AND b.Estado = 'activo')) ORDER BY CreatedAt DESC, ProposalId DESC LIMIT 1`).bind(userId).first();
   return r ? filaAPropuesta(r) : null;
 }
 
@@ -220,6 +220,31 @@ export async function descartarPropuesta(db: D1Database, a: { userId: number; pr
   if (p.estado !== 'pendiente') return { ok: true, estado: p.estado, descartada: p.estado === 'descartada' };
   await db.prepare(`UPDATE BlockProposal SET Estado = 'descartada', ResueltaPor = 'boton', ResolvedAt = ? WHERE ProposalId = ? AND UserId = ? AND Estado = 'pendiente'`).bind(a.nowSec, a.proposalId, a.userId).run();
   return { ok: true, estado: 'descartada', descartada: true };
+}
+
+export type ResultadoGestion = { ok: true } | { ok: false; status: 404 | 409; error: string };
+
+const BLOQUE_CAMBIADO = 'El plan ha cambiado mientras tanto. Míralo de nuevo y repite la acción.';
+
+/** Descarta los cambios pendientes de un bloque que deja de estar activo (una propuesta de bloque nuevo se conserva). Se ejecuta tras cancelarlo */
+const descartarCambiosDe = (db: D1Database, userId: number, blockId: number, nowSec: number) =>
+  db.prepare(`UPDATE BlockProposal SET Estado = 'descartada', ResueltaPor = 'boton', ResolvedAt = ? WHERE UserId = ? AND BlockId = ? AND Estado = 'pendiente' AND EXISTS (SELECT 1 FROM TrainingBlock WHERE BlockId = ? AND UserId = ? AND Estado = 'cancelado')`)
+    .bind(nowSec, userId, blockId, blockId, userId);
+
+/** Quita el bloque activo (queda como 'cancelado'; los entrenos y sus series no se tocan). Idempotente si ya estaba cancelado. */
+export async function borrarBloque(db: D1Database, a: { userId: number; blockId: number; nowSec: number }): Promise<ResultadoGestion> {
+  const { userId, blockId, nowSec } = a;
+  const b = await leerBloque(db, userId, blockId);
+  if (!b) return { ok: false, status: 404, error: 'No se encuentra ese plan.' };
+  if (b.estado === 'cancelado' && b.motivoCierre === 'borrado') return { ok: true };
+  if (b.estado !== 'activo') return { ok: false, status: 409, error: BLOQUE_CAMBIADO };
+  // Version no sube: forma parte de la firma de los resúmenes guardados y los marcaría como desactualizados sin motivo
+  await db.batch([
+    db.prepare(`UPDATE TrainingBlock SET Estado = 'cancelado', MotivoCierre = 'borrado', ClosedAt = ?, UpdatedAt = ? WHERE BlockId = ? AND UserId = ? AND Estado = 'activo'`).bind(nowSec, nowSec, blockId, userId),
+    descartarCambiosDe(db, userId, blockId, nowSec),
+  ]);
+  const d = await leerBloque(db, userId, blockId);
+  return d?.estado === 'cancelado' && d.motivoCierre === 'borrado' ? { ok: true } : { ok: false, status: 409, error: BLOQUE_CAMBIADO };
 }
 
 /** Cambios aplicados del bloque (historial para la pantalla Plan y get_block) */

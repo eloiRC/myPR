@@ -300,6 +300,9 @@ export const getUltimasSesiones = z.object({
 export const blockQuery = z.object({
   tzOffsetMin: z.coerce.number().int().min(-840).max(840).default(0)
 })
+export const blockAction = z.object({
+  blockId: z.number().int().positive()
+})
 export const blockProposalAction = z.object({
   proposalId: z.number().int().positive()
 })

@@ -3,7 +3,7 @@ import { logger } from 'hono/logger'
 import { zValidator } from '@hono/zod-validator'
 import { HTTPException } from 'hono/http-exception'
 import { cors } from 'hono/cors'
-import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete, getResumenEntrenos, coachUsageQuery, resumenEntreno, revisionSemanal, blockQuery, blockProposalAction, getExercicis, getUltimasSesiones } from './schema'
+import { nouExercici, petition, getEntrenos, novaSerie, getEntreno, editSerie, signup, login, deleteSerie, editExercici, getGrupsMusculars, getExercici, archivarExercici, getPesosHistorial, nouEntreno, editEntreno, getCargaHistorial, chatGPT, getUser, deleteEntreno, reorderSerie, setOrdenSeries, nouEntrenoOffline, toggleSerieCompletada, updateRestTimer, updateLlmModel, chatStatus, memoryList, memoryCreate, memoryUpdate, memoryDelete, getResumenEntrenos, coachUsageQuery, resumenEntreno, revisionSemanal, blockQuery, blockAction, blockProposalAction, getExercicis, getUltimasSesiones } from './schema'
 import { inicioDeHoy, ultimoUsoPorEjercicio, ultimasSesiones } from './usoEjercicios'
 import { hashPassword, verifyPassword, generateJWT, verifyJWT } from './jwt'
 import { setCookie, deleteCookie, getCookie } from 'hono/cookie'
@@ -20,7 +20,7 @@ import { convertHistory } from './llm/history'
 import { executeTool, TOOL_DEFS, TERMINAL_TOOLS, type ToolContext } from './coachTools'
 import { COACH_PERSONA, buildVolatileContext, renderPlanActivo, renderParaHoy, renderPuntoDePartida } from './coachPrompt'
 import { cargarContextoBloque, type ContextoBloque } from './bloques/contexto'
-import { cargarContextoPlan, confirmarPropuesta, descartarPropuesta, historialCambios, leerPropuesta } from './bloques/db'
+import { borrarBloque, cargarContextoPlan, confirmarPropuesta, descartarPropuesta, historialCambios, leerPropuesta } from './bloques/db'
 import { construirVistaBloque, vistaSinBloque } from './bloques/vista'
 import type { LlmProvider } from './llm/types'
 import { medirProveedor, registrarUso, leerUso } from './coachUsage'
@@ -1244,6 +1244,21 @@ app.post('/api/block/proposal/discard', zValidator('json', blockProposalAction),
   } catch (error) {
     if (error instanceof HTTPException) throw error;
     console.error('Error al descartar la propuesta:', error);
+    throw new HTTPException(500, { message: 'error sql query' });
+  }
+});
+
+// Quitar el plan desde su pantalla. Cambiarlo por otro va por el chat (propose_block).
+app.post('/api/block/delete', zValidator('json', blockAction), async (c) => {
+  const userId = Number(c.get('jwtPayload').UserId);
+  requireCoach(c.env, userId);
+  try {
+    const r = await borrarBloque(c.env.DB, { userId, blockId: c.req.valid('json').blockId, nowSec: Math.floor(Date.now() / 1000) });
+    if (!r.ok) throw new HTTPException(r.status, { message: r.error });
+    return c.json({ ok: true });
+  } catch (error) {
+    if (error instanceof HTTPException) throw error;
+    console.error('Error al borrar el plan:', error);
     throw new HTTPException(500, { message: 'error sql query' });
   }
 });
